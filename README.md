@@ -12,7 +12,8 @@ Plain JavaScript ES modules, Node 22, no dependencies.
 
 ```
 npm test        # faithfulness tests for The Cellars, rules and dice odds, plus a random-play crash test
-npm run build   # bundles src/ into dist/index.html
+npm install     # once: three.js and esbuild, used by the build
+npm run build   # bundles src/ (and three.js) into dist/index.html
 npm run fuzz    # longer random-play run (300 games)
 ```
 
@@ -25,4 +26,5 @@ npm run fuzz    # longer random-play run (300 games)
 - `src/engine.js` – rules engine (`act(state, action)`); illegal moves throw `RuleError`.
 - `src/bridged.js` – every piece of content or rule invented to fill a gap, shown with a "Bridged" badge in the UI.
 - `src/ui.js`, `src/style.css` – the browser interface.
+- `src/map3d.js` – the 3D board (three.js): floors, walls, doors, props and pawns. The flat SVG map is still there: turn off "3D map" in the ⚙ menu, or open with `#flat`.
 - `test/` – unit tests. `tools/fuzz.mjs` – random-play fuzzer.

@@ -16,7 +16,8 @@ async function loadPlaywright() {
   return null;
 }
 async function launch(chromium) {
-  const tries = [{}, { executablePath: process.env.BH_CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] }, { executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }];
+  const gl = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];  // WebGL for the 3D map without a GPU
+  const tries = [{ args: gl }, { executablePath: process.env.BH_CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox', ...gl] }, { executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox', ...gl] }];
   for (const o of tries) { try { return await chromium.launch(o); } catch (_) { /* next */ } }
   return null;
 }
@@ -36,11 +37,11 @@ const SEED = seedWithBasic();
 if (browser) execFileSync('node', ['build.mjs'], { cwd: root });
 const url = 'file://' + path.join(root, 'dist/index.html') + '#seed=' + SEED;
 
-async function openGame({ touchAction } = {}) {
+async function openGame({ touchAction, flat = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p = await ctx.newPage();
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-  await p.goto(url); await p.waitForSelector('.hero-pick');
+  await p.goto(url + (flat ? '&flat' : '')); await p.waitForSelector('.hero-pick');
   // Terrence's turn; tap through the Sun deck
   await p.locator('.hero-pick').first().tap();
   await p.waitForSelector('.stage-bg'); await p.locator('.stage-bg').tap(); await p.waitForSelector('.stage-bg', { state: 'detached' });
@@ -195,6 +196,85 @@ test('entering a new room plays the reveal: outline traces in and a "New room di
   const after = await g.p.evaluate(() => { const el = document.querySelector('polygon[data-tap="area:hallway"]'); const b = document.querySelector('.discovered'); return { fill: getComputedStyle(el).fillOpacity, banner: b ? getComputedStyle(b).opacity : '0' }; });
   assert.equal(Number(after.fill), 1, 'the floor has faded fully in');
   assert.equal(Number(after.banner), 0, 'the banner has faded away');
+  await g.ctx.close();
+});
+
+// ---------------------------------------------------------------- the 3D map (the default view)
+const settle = (g) => g.p.waitForTimeout(1400);   // camera eases to its new spot
+const at = (g, key) => g.p.evaluate((k) => bhMap.screenOf(k), key);
+const bw3d = (g) => g.p.evaluate(() => bhMap.creatures().find((c) => c.type === 'brewzur' || /^bw/i.test(c.id) || /BW/.test(c.type)));
+
+test('3D: the map is a WebGL board with floors, walls, doorways and pawns', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  const info = await g.p.evaluate(() => ({ mode: window.bhMap && bhMap.mode, canvas: !!document.querySelector('.map3d canvas, canvas.map3d, .map3d'), floors: bhMap.floors(), ghosts: bhMap.ghosts(), pawns: bhMap.pawns(), walls: bhMap.walls() }));
+  assert.equal(info.mode, '3d');
+  assert.ok(info.canvas, 'a canvas is on screen');
+  assert.deepEqual(info.floors, ['entrance'], 'only the Entrance is revealed at the start');
+  assert.ok(info.ghosts.includes('area:hallway'), 'the Hallway doorway is shown as a ghost');
+  assert.deepEqual(info.pawns, ['troll', 'thief', 'wizard']);
+  assert.ok(info.walls >= 4, 'the room has walls');
+  assert.equal(await g.p.locator('svg.map polygon.area').count(), 0, 'the flat map is not drawn');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('3D: dragging Basic onto a doorway moves the pawn with a lift-and-carry, and reveals the room', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.drag(g.basic(), await at(g, 'area:hallway'), { release: false });
+  assert.ok((await g.p.evaluate(() => bhMap.marked().target)).includes('area:hallway'), 'the doorway glows as a target');
+  await g.touch('touchEnd'); await g.p.waitForTimeout(350);
+  assert.equal(await g.area(), 'Hallway');
+  const mid = await g.p.evaluate(() => ({ moving: bhMap.moving('troll'), lift: bhMap.lift('troll'), revealing: bhMap.revealing() }));
+  assert.ok(mid.moving, 'the pawn is gliding');
+  assert.ok(mid.lift > 0.05, `the pawn is lifted off the board (y=${mid.lift})`);
+  assert.ok(mid.revealing.includes('hallway'), 'the Hallway is revealing');
+  assert.match(await g.p.locator('.discovered').innerText(), /New room discovered[\s\S]*Hallway/i);
+  await g.p.waitForTimeout(2600);
+  const end = await g.p.evaluate(() => ({ moving: bhMap.moving('troll'), lift: bhMap.lift('troll'), floors: bhMap.floors(), op: bhMap.floorOpacity('hallway') }));
+  assert.equal(end.moving, false); assert.ok(Math.abs(end.lift) < 0.01, 'set back down');
+  assert.ok(end.floors.includes('hallway')); assert.equal(end.op, 1, 'the floor has faded fully in');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('3D: dragging onto an enemy pawn snaps to it and previews its actions; release opens the menu', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  const bw = await bw3d(g); assert.ok(bw, 'a Brew-zur stands in the Hallway');
+  const pt = await at(g, 'creature:' + bw.id);
+  await g.drag(g.basic(), { x: pt.x + 12, y: pt.y + 10 }, { release: false });
+  assert.ok((await g.p.evaluate(() => bhMap.marked().snap)).includes('creature:' + bw.id), 'snapped to the enemy');
+  assert.deepEqual(await g.p.locator('.radial.preview .rpill').allInnerTexts(), ['Attack', 'Size up\ndiscard']);
+  await g.touch('touchEnd'); await g.p.waitForTimeout(250);
+  await g.p.locator('.radial.solid .rpill', { hasText: 'Attack' }).tap(); await g.p.waitForTimeout(300);
+  assert.equal(await g.p.locator('.radial').count(), 0);
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('3D: tapping the floor or a doorway only selects; tapping an enemy pawn shows its info', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  const c = await g.p.evaluate(() => bhMap.areaCentre('entrance'));
+  await g.p.touchscreen.tap(c.x + 30, c.y + 30); await g.p.waitForTimeout(250);
+  const d = await at(g, 'area:hallway'); await g.p.touchscreen.tap(d.x, d.y); await g.p.waitForTimeout(250);
+  assert.equal(await g.p.locator('.verbs, .radial, .confirm-bar').count(), 0);
+  assert.equal(await g.area(), 'The Entrance', 'tapping a doorway does not move you');
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  const bw = await bw3d(g); const pt = await at(g, 'creature:' + bw.id);
+  await g.p.touchscreen.tap(pt.x, pt.y); await g.p.waitForTimeout(250);
+  assert.equal(await g.p.locator('.creature-info').count(), 1);
+  assert.equal(await g.p.locator('.verbs, .radial, .confirm-bar').count(), 0);
+  await g.ctx.close();
+});
+
+test('3D: dropping on your own room anchors at the room centre; dropping off the board changes nothing', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  const me = await at(g, 'hero:troll'); const centre = await g.p.evaluate(() => bhMap.areaCentre('entrance'));
+  await g.drag(g.basic(), me, { release: false });
+  const ret = await g.p.locator('.reticle').boundingBox();
+  const off = Math.hypot(ret.x + ret.width / 2 - centre.x, ret.y + ret.height / 2 - centre.y);
+  assert.ok(off < 6, `reticle at the room centre (off by ${off.toFixed(1)}px)`);
+  await g.touch('touchMove', 20, 140); await g.touch('touchEnd'); await g.p.waitForTimeout(250);
+  assert.equal(await g.p.locator('.radial').count(), 0);
+  assert.equal(await g.area(), 'The Entrance');
+  assert.equal(await g.p.locator('.drag-wrap').count(), 0, 'drag layer cleaned up');
   await g.ctx.close();
 });
 

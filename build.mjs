@@ -1,5 +1,6 @@
 // Bundles src/ into dist/index.html (one self-contained file).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { buildSync } from 'esbuild';
 const order = ['src/rng.js', 'src/variants.js', 'src/dice.js', 'src/data/units.js', 'src/data/cards.js', 'src/data/cellars.js', 'src/art.js', 'src/bridged.js', 'src/engine.js', 'src/actions.js'];
 let code = '';
 const engineExports = [];
@@ -11,7 +12,11 @@ for (const f of order) {
   code += `\n// ---- ${f}\n${t}`;
 }
 code += `\nconst E = { ${engineExports.join(', ')} };\n`;
+// three.js (only what vendor/three-entry.js lists), as a global THREE
+const three = buildSync({ entryPoints: ['vendor/three-entry.js'], bundle: true, minify: true, format: 'iife', globalName: 'THREE', write: false, legalComments: 'none' }).outputFiles[0].text;
+code = three + code;
 code += readFileSync('src/ui.js', 'utf8');
+code += '\n' + readFileSync('src/map3d.js', 'utf8');
 const css = readFileSync('src/style.css', 'utf8');
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

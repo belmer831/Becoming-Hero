@@ -3,7 +3,7 @@
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  tilt: true, knownAreas: null, revealAt: {}, discovered: null, tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  map3d: true, tilt: false, knownAreas: null, revealAt: {}, discovered: null, tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -88,7 +88,7 @@ function render() {
   const st = s();
   root.append(hud(st));
   ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets : null;
-  const mv = mapView(st);
+  const mv = ui.map3d && typeof THREE !== 'undefined' && map3dSupported() ? map3dView(st) : mapView(st);
   root.append(mv);
   root.append(dock(st));
   const fd = findingDialog(st); if (fd) mv.append(fd);
@@ -331,20 +331,20 @@ function mapView(st) {
   for (const id of Object.keys(ui.tokenPos)) if (!seenTokens.has(id)) delete ui.tokenPos[id];
   ui.board = svgBoard(g);
   enablePan(g);
-  const zoomBy = (f) => { ui.view.scale = Math.min(4, Math.max(0.5, ui.view.scale * f)); render(); };
   g.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+  if (ui.radial) g.append(svg('circle', { cx: ui.radial.at[0], cy: ui.radial.at[1], r: 34, class: 'tap-mark' }));
+  return mapChrome(st, g, ui.tilt ? ' tilt' : '');
+}
+const zoomBy = (f) => { ui.view.scale = Math.min(4, Math.max(0.5, ui.view.scale * f)); render(); };
+// Everything that floats over the map, whichever renderer draws it.
+function mapChrome(st, mapEl, extraClass = '') {
   const fab = h('div', { class: 'map-fab' },
     findingsFor(st, selectedArea(st)).length ? h('button', { class: 'eye-drawer', title: 'What you found here', onclick: () => { ui.findOpen = selectedArea(st); render(); } }, html(EYE_SVG)) : null,
     h('button', { title: ui.view.mode === 'close' ? 'Show the whole level' : 'Close-up on the active hero', onclick: () => { ui.view.mode = ui.view.mode === 'close' ? 'level' : 'close'; render(); } }, ui.view.mode === 'close' ? '⤢' : '⌖'),
     h('button', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
     h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'));
-  const ps = pendingState(st);
-  if (ui.radial) g.append(svg('circle', { cx: ui.radial.at[0], cy: ui.radial.at[1], r: 34, class: 'tap-mark' }));
-  if (ps && ui.pending) { const [mx, my] = ui.pending.at; g.append(svg('circle', { cx: mx, cy: my, r: 34, class: 'tap-mark' })); }
-  const wrap = h('div', { class: 'map-wrap' + (ui.tilt ? ' tilt' : '') }, g, fab, toastView(st), discoveredBanner());
-  const ov = ps ? verbOverlay(st, g, wrap) : null; if (ov) wrap.append(ov);
-  const cb = ps ? confirmBar(st) : null; if (cb) wrap.append(cb);
-  const rad = radialMenu(st, g, wrap); if (rad) wrap.append(rad);
+  const wrap = h('div', { class: 'map-wrap' + extraClass }, mapEl, fab, toastView(st), discoveredBanner());
+  const rad = radialMenu(st, null, wrap); if (rad) wrap.append(rad);
   const ci = creatureInfo(st); if (ci) wrap.append(ci);
   return wrap;
 }
@@ -715,8 +715,8 @@ function modal() {
 
 // ------------------------------------------------------------------ boot
 function boot(data) {
-  try { ui.sunQuick = localStorage.getItem('bh-sun-quick') === '1'; ui.tilt = localStorage.getItem('bh-tilt') !== '0'; } catch (_) {}
-  if (/flat/.test(location.hash || '')) ui.tilt = false;
+  try { ui.sunQuick = localStorage.getItem('bh-sun-quick') === '1'; ui.map3d = localStorage.getItem('bh-3d') !== '0'; } catch (_) {}
+  if (/flat/.test(location.hash || '')) ui.map3d = false;
   if (data && data.s && data.s.heroes) { ui.s = data.s; ui.sunSeen = ui.s.sunSeq || 0; ui.findSeen = ui.s.findingSeq || 0; render(); return; }
   // #seed=N starts a fresh, repeatable game (used by the browser tests)
   const seeded = /seed=(\d+)/.exec(location.hash || '');
@@ -1091,7 +1091,7 @@ function sheetFor(st, sh) {
         h('button', { onclick: () => { ui.sheet = { kind: 'manual' }; render(); } }, 'Manual tools'),
         h('button', { onclick: () => { ui.sheet = { kind: 'odds' }; render(); } }, 'Dice odds'),
         h('button', { onclick: go(() => { ui.modal = 'sun'; }) }, 'Sun Tracker'),
-        h('label', { class: 'menu-toggle' }, h('input', { type: 'checkbox', checked: ui.tilt ? true : null, onchange: (ev) => { ui.tilt = ev.target.checked; try { localStorage.setItem('bh-tilt', ui.tilt ? '1' : '0'); } catch (_) {} render(); } }), ' Tabletop view (tilted map, standing pawns)'),
+        h('label', { class: 'menu-toggle' }, h('input', { type: 'checkbox', checked: ui.map3d ? true : null, onchange: (ev) => { ui.map3d = ev.target.checked; try { localStorage.setItem('bh-3d', ui.map3d ? '1' : '0'); } catch (_) {} render(); } }), ' 3D map (off: flat map)'),
         h('button', { class: 'danger' + (ui.restartArmed ? ' armed' : ''), onclick: () => {
           if (!ui.restartArmed) { ui.restartArmed = true; render(); setTimeout(() => { if (ui.restartArmed) { ui.restartArmed = false; render(); } }, 4000); return; }
           ui.restartArmed = false; ui.sheet = null; ui.modal = null; ui.pending = null; ui.radial = null; ui.inspect = null; ui.view = { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }; newGame(s().variants);
