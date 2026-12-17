@@ -40,6 +40,8 @@ function newGame(variants, seed) {
 function dispatch(action) {
   const snap = JSON.stringify(ui.s);
   ui.toastFrom = ui.s.log.length; ui.pending = null; ui.radial = null;
+  // who acts, for the board's attack effects (a smashed prop or door has no attack roll to name the attacker)
+  ui.fxActor = action.type === 'playCard' || action.type === 'discardFor' ? action.hero : action.type === 'dmPlayCard' ? ui.s.dm.active : null;
   try {
     E.act(ui.s, action);
     ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();

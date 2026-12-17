@@ -7020,6 +7020,8 @@ function newGame(variants, seed) {
 function dispatch(action) {
   const snap = JSON.stringify(ui.s);
   ui.toastFrom = ui.s.log.length; ui.pending = null; ui.radial = null;
+  // who acts, for the board's attack effects (a smashed prop or door has no attack roll to name the attacker)
+  ui.fxActor = action.type === 'playCard' || action.type === 'discardFor' ? action.hero : action.type === 'dmPlayCard' ? ui.s.dm.active : null;
   try {
     E.act(ui.s, action);
     ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();
@@ -8613,15 +8615,30 @@ function map3dView(st) {
 }
 
 // ---------------------------------------------------------------- textures
-function textTexture(text, { font = '700 64px "Alegreya Sans", sans-serif', color = '#2b2118', pad = 12, bg = null, round = false, w = null, h = 96 } = {}) {
+function textTexture(text, { font = '700 64px "Alegreya Sans", sans-serif', color = '#2b2118', pad = 12, bg = null, round = false, w = null, h = 96, stroke = null } = {}) {
   const c = document.createElement('canvas'); const x = c.getContext('2d');
   x.font = font; const tw = Math.ceil(x.measureText(text).width) + pad * 2;
   c.width = w || tw; c.height = h;
   x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
   if (bg) { x.fillStyle = bg; if (round) { x.beginPath(); x.arc(c.width / 2, c.height / 2, Math.min(c.width, c.height) / 2 - 2, 0, Math.PI * 2); x.fill(); } else x.fillRect(0, 0, c.width, c.height); }
+  if (stroke) { x.lineJoin = 'round'; x.lineWidth = 10; x.strokeStyle = stroke; x.strokeText(text, c.width / 2, c.height / 2 + 2); }
   x.fillStyle = color; x.fillText(text, c.width / 2, c.height / 2 + 2);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return { tex: t, aspect: c.width / c.height };
+}
+// Health over a pawn: one pip per point of health, lit for what is left
+function healthTexture(left, cap, asleep) {
+  const pip = 22, gap = 6, w = cap * pip + (cap - 1) * gap + 16 + (asleep ? 52 : 0), hgt = 40;
+  const c = document.createElement('canvas'); c.width = w; c.height = hgt; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(15,12,10,.78)'; x.beginPath(); x.roundRect(0, 0, w, hgt, 12); x.fill();
+  for (let i = 0; i < cap; i++) {
+    const px = 8 + i * (pip + gap);
+    x.fillStyle = i < left ? '#e0453a' : '#3a2d28'; x.beginPath(); x.roundRect(px, 9, pip, hgt - 18, 5); x.fill();
+    if (i < left) { x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(px + 3, 11, pip - 6, 4); }
+  }
+  if (asleep) { x.fillStyle = '#cfd8f2'; x.font = '700 26px "Alegreya Sans", sans-serif'; x.textBaseline = 'middle'; x.fillText('Zz', w - 46, hgt / 2 + 1); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return { tex: t, aspect: w / hgt };
 }
 const portraitTex = {};
 function portraitTexture(id) {
@@ -8905,6 +8922,11 @@ function createMap3d() {
       seen.add(u.id); layoutPos[u.id] = [x, y];
       let p = pawns[u.id];
       if (!p) { p = pawns[u.id] = makePawn(u); units.add(p); p.position.copy(W3(x, y)); p.userData.at = [x, y]; }
+      if (p.userData.dying) { // brought back (undo): stand it up again
+        p.userData.dying = null; p.rotation.x = 0; p.position.y = 0;
+        for (const m of [p.userData.body.material, p.userData.face.material]) { m.opacity = 1; m.transparent = m === p.userData.face.material; }
+        if (p.userData.wound) p.userData.wound.visible = true;
+      }
       const prev = p.userData.at;
       if (prev[0] !== x || prev[1] !== y) {
         const cur = p.position.clone(); cur.y = 0;
@@ -8923,17 +8945,110 @@ function createMap3d() {
       p.userData.baseRing = active || picked; p.userData.baseColor = picked ? '#ffff66' : '#ffffff';
       woundTag(p, u);
     }
-    for (const id of Object.keys(pawns)) if (!seen.has(id)) { units.remove(pawns[id]); delete pawns[id]; delete glides[id]; }
+    for (const id of Object.keys(pawns)) {
+      if (seen.has(id) || pawns[id].userData.dying) continue;
+      // a creature that just fell topples and fades instead of vanishing
+      if (st.creatures[id] && st.creatures[id].dead && !pawns[id].userData.dying) { pawns[id].userData.dying = performance.now(); kick(1000); continue; }
+      units.remove(pawns[id]); delete pawns[id]; delete glides[id];
+    }
+  }
+
+  // ---- attack effects: a lunge or a shot, a hit flash with the damage floating up, things breaking apart
+  const fxGroup = new THREE.Group(); scene.add(fxGroup); const fx = [];
+  const prev = { wounds: null, props: null, doors: null, pendingKey: '', pendingTargets: null };
+  function addFx(obj, dur, update, delay = 0) { obj.visible = !delay; fxGroup.add(obj); fx.push({ obj, t0: performance.now() + delay, dur, update }); kick(dur + delay + 60); }
+  function floatText(text, color, at, delay = 0) {
+    const { tex, aspect } = textTexture(text, { font: '800 80px "Alegreya Sans", sans-serif', color, stroke: 'rgba(10,8,6,.9)', h: 110 });
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })); sp.renderOrder = 12;
+    const hh = 0.2; sp.scale.set(hh * aspect, hh, 1); sp.position.copy(at);
+    addFx(sp, 1300, (t) => { sp.position.y = at.y + 0.45 * Math.sqrt(t); sp.material.opacity = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3; const k = t < 0.12 ? 0.6 + 3.4 * t : 1; sp.scale.set(hh * aspect * k, hh * k, 1); }, delay);
+    fx[fx.length - 1].dispose = () => { tex.dispose(); sp.material.dispose(); };
+  }
+  function debris(xy, colors, n = 12, delay = 0) {
+    const base = W3(xy[0], xy[1], 0.12);
+    for (let i = 0; i < n; i++) {
+      const sz = 0.025 + Math.random() * 0.04;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sz, sz * (0.5 + Math.random()), sz * 1.6), mat(colors[i % colors.length]));
+      const a = Math.random() * Math.PI * 2, sp = 0.5 + Math.random() * 0.9;
+      const v = new THREE.Vector3(Math.cos(a) * sp, 1.4 + Math.random() * 1.2, Math.sin(a) * sp); const spin = new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9);
+      m.position.copy(base); m.castShadow = true;
+      addFx(m, 1100, (t) => {
+        const tt = t * 1.1; m.position.set(base.x + v.x * tt * 0.5, Math.max(0.012, base.y + v.y * tt - 4.2 * tt * tt), base.z + v.z * tt * 0.5);
+        m.rotation.set(spin.x * tt, spin.y * tt, spin.z * tt); if (t > 0.75) m.scale.setScalar(1 - (t - 0.75) / 0.25);
+      }, delay);
+      fx[fx.length - 1].dispose = () => m.geometry.dispose();
+    }
+    // a puff of dust
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshBasicMaterial({ color: '#cbb89a', transparent: true, opacity: 0.5, depthWrite: false }));
+    puff.position.copy(base);
+    addFx(puff, 700, (t) => { puff.scale.setScalar(0.4 + 1.6 * t); puff.material.opacity = 0.5 * (1 - t); }, delay);
+    fx[fx.length - 1].dispose = () => { puff.geometry.dispose(); puff.material.dispose(); };
+  }
+  const PROP_COLORS = { keg: ['#8a5a2b', '#5c3a1b', '#2b2b2b'], greatKeg: ['#8a5a2b', '#5c3a1b', '#2b2b2b'], table: ['#8a5a2b', '#6b4422'], chest: ['#6b4422', '#c9a227'], bed: ['#8a5a2b', '#d8cbb0'], bookshelf: ['#6b4422', '#b5651d', '#3f6b8a', '#7a2e2e'] };
+  function unitXY(kind, id) { const u = kind === 'hero' ? st0.heroes[id] : st0.creatures[id]; return u && (layoutPos[id] || tapPoint(st0, { kind: 'area', area: u.area })); }
+  function strike(actorId, to, ranged) {
+    const p = pawns[actorId]; if (!p || !to) return 0;
+    const from = p.userData.at; const dir = W3(to[0], to[1]).sub(W3(from[0], from[1])); dir.y = 0;
+    if (dir.length() < 1e-3) dir.set(0, 0, -1);
+    if (!ranged) { p.userData.lunge = { t0: performance.now(), dir: dir.clone().normalize().multiplyScalar(Math.min(0.28, dir.length() * 0.6)) }; kick(600); return 260; }
+    // a shot flies from the attacker to the target
+    const bolt = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), new THREE.MeshBasicMaterial({ color: '#ffe08a' }));
+    const a = W3(from[0], from[1], 0.5), b = W3(to[0], to[1], 0.4);
+    addFx(bolt, 380, (t) => { bolt.position.lerpVectors(a, b, t); bolt.position.y += Math.sin(t * Math.PI) * 0.25; });
+    fx[fx.length - 1].dispose = () => { bolt.geometry.dispose(); bolt.material.dispose(); };
+    p.userData.lunge = { t0: performance.now(), dir: dir.clone().normalize().multiplyScalar(0.06) };
+    return 380;
+  }
+  function hit(id, dmg, delay = 0) {
+    const p = pawns[id]; if (!p) return;
+    const at = p.position.clone(); at.y = 1.0;
+    floatText(dmg > 0 ? `−${dmg}` : 'Blocked', dmg > 0 ? '#ff5a4a' : '#cfd8f2', at, delay);
+    p.userData.hitAt = performance.now() + delay; kick(900 + delay);
+  }
+  function detectEvents(st) {
+    const wounds = {}; for (const u of [...Object.values(st.heroes), ...Object.values(st.creatures)]) wounds[u.id] = u.wounds;
+    const props = Object.fromEntries(Object.values(st.props).map((p) => [p.id, !!p.destroyed]));
+    const doors = Object.fromEntries(Object.entries(st.doors).map(([id, d]) => [id, d.damage || 0]));
+    const P = st.pending; const pkey = P ? JSON.stringify([P.attacker, P.roll, P.opts && P.opts.cardName]) : '';
+    if (prev.wounds && !ui.fxQuiet) {
+      const actor = ui.fxActor; ui.fxActor = null;
+      // a new attack roll: the attacker strikes at its first target
+      if (pkey && pkey !== prev.pendingKey && P.attacker && P.attacker.id && P.targets.length) {
+        const t0 = P.targets[0]; const to = unitXY(t0.kind, t0.id);
+        const att = P.attacker.kind === 'hero' ? st.heroes[P.attacker.id] : st.creatures[P.attacker.id];
+        const tu = t0.kind === 'hero' ? st.heroes[t0.id] : st.creatures[t0.id];
+        strike(P.attacker.id, to, att && tu && att.area !== tu.area);
+      }
+      // furniture smashed, doors battered
+      for (const [id, gone] of Object.entries(props)) if (gone && prev.props[id] === false) {
+        const pr = st.props[id]; const xy = propPos(pr);
+        const lag = actor ? strike(actor, xy, false) : 0;
+        debris(xy, PROP_COLORS[pr.kind] || ['#8a5a2b'], pr.kind === 'table' || pr.kind === 'bed' ? 16 : 12, lag);
+      }
+      for (const [id, dmg] of Object.entries(doors)) if (dmg > (prev.doors[id] || 0)) {
+        const at = CONNECTIONS.find((c) => c.id === id).door.at; const lag = actor ? strike(actor, at, false) : 0;
+        debris(at, st.doors[id].open ? ['#6b4422', '#5a4636', '#2b2b2b'] : ['#6b4422'], st.doors[id].open ? 14 : 5, lag);
+        floatText(`−${dmg - (prev.doors[id] || 0)}`, '#ffb347', W3(at[0], at[1], 0.5), lag);
+      }
+      // damage lands: float the number over each hurt unit; a target that took none blocked it
+      for (const [id, w] of Object.entries(wounds)) if (w > (prev.wounds[id] ?? w)) hit(id, w - prev.wounds[id]);
+      if (prev.pendingKey && !pkey && prev.pendingTargets) for (const t of prev.pendingTargets) if ((wounds[t.id] ?? 0) <= (prev.wounds[t.id] ?? 0) && pawns[t.id]) hit(t.id, 0);
+    }
+    prev.wounds = wounds; prev.props = props; prev.doors = doors; prev.pendingKey = pkey; prev.pendingTargets = P ? P.targets : null;
   }
   function woundTag(p, u) {
-    const key = `${u.wounds}|${u.asleep ? 1 : 0}`;
+    // enemies always show their health; heroes only once hurt (their hearts are in the hero chip)
+    const cap = E.woundCap(st0, u); const left = Math.max(0, cap - u.wounds); const hero = !u.type;
+    const key = `${left}|${cap}|${u.asleep ? 1 : 0}`;
     if (p.userData.woundKey === key) return; p.userData.woundKey = key;
     if (p.userData.wound) { p.remove(p.userData.wound); p.userData.wound.material.map.dispose(); p.userData.wound.material.dispose(); p.userData.wound = null; }
-    const txt = u.wounds ? '✖' + u.wounds : (u.asleep ? 'Zz' : '');
-    if (!txt) return;
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(txt, { font: '700 70px "Alegreya Sans", sans-serif', color: u.wounds ? '#ff6b5a' : '#cfd8f2', w: 160, h: 96 }).tex }));
-    sp.scale.set(0.26, 0.156, 1); sp.position.set(0.18, 0.86, 0); p.add(sp); p.userData.wound = sp;
+    if (hero && !u.wounds) return;
+    const { tex, aspect } = healthTexture(left, cap, !!u.asleep);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    const hh = 0.105; sp.scale.set(hh * aspect, hh, 1); sp.position.set(0, 0.9, 0); sp.renderOrder = 5;
+    p.add(sp); p.userData.wound = sp; p.userData.health = { left, cap };
   }
+
   const pickList = () => boardPicks.concat(Object.values(pawns).flatMap((p) => [p.userData.body, p.userData.head]));
 
   // Close-up: a fixed zoom (labels stay readable) centred on the active hero's room; pan to look around.
@@ -9004,6 +9119,35 @@ function createMap3d() {
       p.rotation.x = g.hop ? Math.sin(carry * Math.PI) * 0.18 : 0;
       p.rotation.z = (p.userData.restZ || 0) + (g.hop ? Math.sin(carry * Math.PI * 2) * 0.06 : 0);
       if (t >= 1) { p.position.copy(g.to); p.rotation.x = 0; p.rotation.z = p.userData.restZ || 0; delete glides[id]; } else busy = true;
+    }
+    for (const p of Object.values(pawns)) {
+      const u = p.userData;
+      if (u.lunge) {
+        const t = (now - u.lunge.t0) / 420;
+        if (t >= 1) { u.lunge = null; if (!glides[u.id]) p.position.copy(W3(u.at[0], u.at[1])); }
+        else { busy = true; const k = t < 0.35 ? t / 0.35 : 1 - (t - 0.35) / 0.65; const base = glides[u.id] ? p.position.clone() : W3(u.at[0], u.at[1]); p.position.copy(base).addScaledVector(u.lunge.dir, k * k); p.position.y = 0.06 * Math.sin(Math.min(1, t / 0.35) * Math.PI); }
+      }
+      if (u.hitAt != null) {
+        const t = (now - u.hitAt) / 600;
+        if (t >= 1) { u.hitAt = null; u.body.material.emissive.set('#000000'); p.rotation.z = u.restZ || 0; }
+        else if (t >= 0) { busy = true; u.body.material.emissive.setRGB(0.9 * (1 - t), 0.08 * (1 - t), 0.04 * (1 - t)); p.rotation.z = (u.restZ || 0) + Math.sin(t * 38) * 0.14 * (1 - t); }
+        else busy = true;
+      }
+      if (u.dying) {
+        const t = (now - u.dying) / 950; busy = true;
+        if (t >= 1) { units.remove(p); delete pawns[u.id]; continue; }
+        const e = ease(Math.min(1, t / 0.55));
+        p.rotation.x = e * Math.PI / 2.1; p.position.y = -0.02 - 0.1 * Math.max(0, (t - 0.55) / 0.45);
+        for (const m of [u.body.material, u.face.material]) { m.transparent = true; m.opacity = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45; }
+        if (u.wound) u.wound.visible = false;
+      }
+    }
+    for (let i = fx.length - 1; i >= 0; i--) {
+      const f = fx[i]; const t = (now - f.t0) / f.dur;
+      if (t < 0) { busy = true; continue; }
+      f.obj.visible = true;
+      if (t >= 1) { fxGroup.remove(f.obj); if (f.dispose) f.dispose(); fx.splice(i, 1); continue; }
+      f.update(t); busy = true;
     }
     const tgt = marked['drag-target'], snap = marked['drag-snap']; const card = ui.cardTargets || new Set();
     const pulse = 0.5 + 0.5 * Math.sin(now / 220);
@@ -9176,6 +9320,11 @@ function createMap3d() {
     creatures: () => Object.values(st0.creatures || {}).filter((c) => pawns[c.id]).map((c) => ({ id: c.id, type: c.type, area: c.area })),
     props: () => board.children.filter((o) => o.userData.key && o.userData.key.startsWith('prop:')).map((o) => o.userData.key),
     camera: () => (camera === ortho ? 'ortho' : 'persp'),
+    health: (id) => (pawns[id] && pawns[id].userData.health ? { ...pawns[id].userData.health, shown: !!pawns[id].userData.wound } : null),
+    fx: () => fx.length,
+    hitting: (id) => !!(pawns[id] && pawns[id].userData.hitAt != null),
+    lunging: (id) => !!(pawns[id] && pawns[id].userData.lunge),
+    dying: (id) => !!(pawns[id] && pawns[id].userData.dying),
     dist: () => cam.wantDist,
     tags: () => (camera === ortho ? [...tagsEl.children].map((t) => ({ text: t.textContent, size: parseFloat(getComputedStyle(t).fontSize) })) : []),
     labelsVisible: () => Object.values(floors).some((f) => f.label && f.label.visible),
@@ -9190,10 +9339,12 @@ function createMap3d() {
     attach(wrap) { wrapEl = wrap; wrap.append(tagsEl); requestAnimationFrame(() => { resize(); kick(400); }); },
     sync(st, vis) {
       st0 = st;
+      const wasPawns = { ...pawns };
       const key = [Object.keys(AREAS).filter((id) => vis(id)).join(','), JSON.stringify(st.doors), Object.values(st.props).filter((p) => p.destroyed).map((p) => p.id).join(','),
         ui.dmSees, Object.keys(revealedAreas(st)).length, Object.values(st.zones).map((z) => (z.active ? 1 : 0)).join(''), st.flags.hiddenDoorKnown, st.flags.powderKnown, st.flags.springKnown].join('|');
       if (key !== boardKey) { boardKey = key; buildBoard(st, vis); }
       syncUnits(st, vis);
+      detectEvents(st); void wasPawns;
       cameraGoal(st);
       kick(300);
     },

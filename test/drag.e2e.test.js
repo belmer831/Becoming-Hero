@@ -406,4 +406,38 @@ test('3D: while dragging, the snapped target gets the reticle; nothing follows t
   await g.touch('touchEnd'); await g.ctx.close();
 });
 
+// ---------------------------------------------------------------- attacks you can see
+test('3D: every enemy shows its health over its head; attacking lunges, and the result floats up', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  const h0 = await g.p.evaluate(() => bhMap.health('bw-hall'));
+  assert.ok(h0 && h0.shown && h0.cap >= 1 && h0.left === h0.cap, `health pips shown (${JSON.stringify(h0)})`);
+  assert.equal(await g.p.evaluate(() => bhMap.health('troll')), null, 'an unhurt hero shows none (the chip has hearts)');
+  await g.drag(g.basic(), await at(g, 'creature:bw-hall')); await g.p.waitForTimeout(300);
+  await g.p.locator('.radial.solid .rpill', { hasText: 'Attack' }).tap(); await g.p.waitForTimeout(120);
+  assert.ok(await g.p.evaluate(() => bhMap.lunging('troll')), 'Terrence lunges at the Brew-zur');
+  await g.p.waitForTimeout(500);
+  await g.p.locator('button', { hasText: 'Apply damage' }).first().tap(); await g.p.waitForTimeout(150);
+  assert.ok(await g.p.evaluate(() => bhMap.hitting('bw-hall')), 'the target flashes and shakes');
+  assert.ok(await g.p.evaluate(() => bhMap.fx()) >= 1, 'the damage (or "Blocked") floats over it');
+  const h1 = await g.p.evaluate(() => bhMap.health('bw-hall') || { left: 0 });
+  await g.p.waitForTimeout(1500);
+  assert.equal(await g.p.evaluate(() => bhMap.fx()), 0, 'effects clear away');
+  assert.ok(h1.left <= h0.left);
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('3D: smashing furniture breaks it apart before it is gone', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.drag(g.basic(), await at(g, 'area:office')); await settle(g);
+  assert.ok((await g.p.evaluate(() => bhMap.props())).includes('prop:p-off-table'));
+  await g.drag(g.basic(), await at(g, 'prop:p-off-table')); await g.p.waitForTimeout(120);
+  if (await g.p.locator('.radial.solid .rpill:not(.rx)').count()) { await g.p.locator('.radial.solid .rpill', { hasText: /Attack|Smash/ }).first().tap(); await g.p.waitForTimeout(100); }
+  assert.ok(await g.p.evaluate(() => bhMap.fx()) >= 10, 'pieces fly');
+  assert.ok(!(await g.p.evaluate(() => bhMap.props())).includes('prop:p-off-table'), 'the table is gone from the board');
+  await g.p.waitForTimeout(1800);
+  assert.equal(await g.p.evaluate(() => bhMap.fx()), 0);
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
 test.after(async () => { if (browser) await browser.close(); });
