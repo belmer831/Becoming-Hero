@@ -39,7 +39,7 @@ function newGame(variants, seed) {
 }
 function dispatch(action) {
   const snap = JSON.stringify(ui.s);
-  ui.toastFrom = ui.s.log.length; ui.pending = null;
+  ui.toastFrom = ui.s.log.length; ui.pending = null; ui.radial = null;
   try {
     E.act(ui.s, action);
     ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();
@@ -204,14 +204,14 @@ function mapView(st) {
   for (const [id, a] of Object.entries(AREAS)) {
     if (id === 'distillery' || !vis(id)) continue;
     const zone = st.zones[a.zone];
-    g.append(svg('polygon', { points: areaPoly(id).map((p) => p.join(',')).join(' '), fill: ZONE_COLORS[a.zone], stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === id ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + id) ? ' targetable' : ''), onclick: () => pickArea(id) },
+    g.append(svg('polygon', { points: areaPoly(id).map((p) => p.join(',')).join(' '), fill: ZONE_COLORS[a.zone], stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === id ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + id) ? ' targetable' : ''), 'data-tap': 'area:' + id, onclick: () => pickArea(id) },
       svg('title', {}, `${a.name} — ${a.zone} zone${zone.active ? ' (active)' : ''}${zone.cleared ? ' (cleared)' : ''}`)));
   }
   // distillery sits inside the east wing: unseen, it is a dark hole
   const d = AREAS.distillery;
   if (vis('distillery') || vis('eastWing')) {
     const seen = vis('distillery');
-    g.append(svg('polygon', { points: d.poly.map((p) => p.join(',')).join(' '), fill: seen ? ZONE_COLORS.blue : '#0e0c0a', stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === 'distillery' ? ' picked' : ''), onclick: () => (seen ? pickArea('distillery') : null) }, svg('title', {}, seen ? 'The Distillery' : 'Unexplored')));
+    g.append(svg('polygon', { points: d.poly.map((p) => p.join(',')).join(' '), fill: seen ? ZONE_COLORS.blue : '#0e0c0a', stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === 'distillery' ? ' picked' : ''), 'data-tap': seen ? 'area:distillery' : null, onclick: () => (seen ? pickArea('distillery') : null) }, svg('title', {}, seen ? 'The Distillery' : 'Unexplored')));
   }
   // labels
   for (const [id, a] of Object.entries(AREAS)) {
@@ -225,7 +225,7 @@ function mapView(st) {
     const [cx, cy] = propPos(p);
     const powder = p.powder && (ui.dmEyes || st.flags.powderKnown);
     if (ui.cardTargets && ui.cardTargets.has('prop:' + p.id)) g.append(svg('circle', { cx, cy, r: 28, class: 'target-ring' }));
-    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: ui.sel.prop === p.id ? '#ff0' : powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', onclick: () => { ui.sel.prop = p.id; mapTap({ kind: 'prop', id: p.id, area: p.area }); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
+    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: ui.sel.prop === p.id ? '#ff0' : powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', 'data-tap': 'prop:' + p.id, onclick: () => { ui.sel.prop = p.id; mapTap({ kind: 'prop', id: p.id, area: p.area }); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
   }
   // doors between seen areas
   const here = st.activeHero ? st.heroes[st.activeHero].area : null;
@@ -235,7 +235,7 @@ function mapView(st) {
     const [x, y] = c.door.at;
     const color = ds.hidden ? '#7a5' : ds.locked ? '#c33' : ds.open ? '#eee' : '#777';
     const other = here === c.a ? c.b : here === c.b ? c.a : null;
-    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: ui.sel.door === c.id ? '#ff0' : '#111', 'stroke-width': ui.sel.door === c.id ? 5 : 3, class: 'door', onclick: () => { ui.sel.door = c.id; if (other) pickArea(other, c.id); else mapTap({ kind: 'door', door: c.id }); } },
+    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: ui.sel.door === c.id ? '#ff0' : '#111', 'stroke-width': ui.sel.door === c.id ? 5 : 3, class: 'door', 'data-tap': 'door:' + c.id, onclick: () => { ui.sel.door = c.id; if (other) pickArea(other, c.id); else mapTap({ kind: 'door', door: c.id }); } },
       svg('title', {}, `Door ${AREAS[c.a].name} ↔ ${AREAS[c.b].name}: ${ds.hidden ? 'hidden (mortared)' : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed'}${ds.springArmed && (ui.dmEyes || st.flags.springKnown) ? ' · SPRING TRAP' : ''}`)));
   }
   // ghosted doorways into unexplored areas (player view)
@@ -243,7 +243,7 @@ function mapView(st) {
     const ds = st.doors[gd.c.id];
     const [x, y] = gd.c.door.at;
     const picked = ui.sel.to === gd.to;
-    g.append(svg('g', { class: 'ghost-door' + (picked ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + gd.to) ? ' targetable' : ''), onclick: (e) => { e.stopPropagation(); pickArea(gd.to, gd.c.id); } },
+    g.append(svg('g', { class: 'ghost-door' + (picked ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + gd.to) ? ' targetable' : ''), 'data-tap': 'area:' + gd.to, onclick: (e) => { e.stopPropagation(); pickArea(gd.to, gd.c.id); } },
       svg('circle', { cx: x, cy: y, r: 30, class: 'ghost-ring' }),
       svg('circle', { cx: x, cy: y, r: 13, fill: ds.locked ? '#c33' : ds.hidden ? '#7a5' : '#777', stroke: '#111', 'stroke-width': 3 }),
       svg('text', { x, y: y + 6, 'text-anchor': 'middle', class: 'ghost-q' }, '?'),
@@ -267,7 +267,7 @@ function mapView(st) {
       const x = cx + ((i % cols) - (cols - 1) / 2) * 52; const y = cy + Math.floor(i / cols) * 52 + (AREAS[area].room === 'meadhall' && area !== 'meadCenter' ? 10 : 18);
       const hero = !u.type;
       const picked = ui.sel.target === u.id;
-      g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; mapTap({ kind: hero ? 'hero' : 'creature', id: u.id, area: u.area }); } },
+      g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), 'data-tap': (hero ? 'hero:' : 'creature:') + u.id, onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; mapTap({ kind: hero ? 'hero' : 'creature', id: u.id, area: u.area }); } },
         ui.cardTargets && ui.cardTargets.has((hero ? 'hero:' : 'creature:') + u.id) ? svg('circle', { cx: x, cy: y, r: 31, class: 'target-ring' }) : null,
         hero ? heroToken(u.id, x, y, u.downed) : svg('circle', { cx: x, cy: y, r: 23, fill: u.asleep ? '#666' : '#222' }),
         svg('circle', { cx: x, cy: y, r: 23, fill: 'none', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : hero ? HEROES[u.id].color : '#000', 'stroke-width': picked ? 6 : hero ? 4 : 3 }),
@@ -284,10 +284,12 @@ function mapView(st) {
     h('button', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
     h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'));
   const ps = pendingState(st);
+  if (ui.radial) g.append(svg('circle', { cx: ui.radial.at[0], cy: ui.radial.at[1], r: 34, class: 'tap-mark' }));
   if (ps && ui.pending) { const [mx, my] = ui.pending.at; g.append(svg('circle', { cx: mx, cy: my, r: 34, class: 'tap-mark' })); }
   const wrap = h('div', { class: 'map-wrap' }, g, fab, toastView(st));
   const ov = ps ? verbOverlay(st, g, wrap) : null; if (ov) wrap.append(ov);
   const cb = ps ? confirmBar(st) : null; if (cb) wrap.append(cb);
+  const rad = radialMenu(st, g, wrap); if (rad) wrap.append(rad);
   return wrap;
 }
 
@@ -770,14 +772,16 @@ function dock(st) {
     const def = HERO_CARDS[c.key];
     const chosen = ps && ps.choice && ps.choice.c.uid === c.uid;
     const cls = payers ? (chosen ? ' paying' : payers.has(c.uid) ? ' can-pay' : ' dim') : '';
-    hand.append(h('button', { class: `hcard ${(def.type || '').toLowerCase()}${ui.armed === c.uid ? ' armed' : ''}${ui.endDiscards.has(c.uid) ? ' marked' : ''}${cls}`, onclick: () => { if (payers && payers.has(c.uid)) { pickPayer(st, c.uid); return; } ui.pending = null; ui.sheet = { kind: 'card', uid: c.uid }; render(); } },
+    const btn = h('button', { class: `hcard ${(def.type || '').toLowerCase()}${ui.armed === c.uid || (ui.radial && ui.radial.uid === c.uid) ? ' armed' : ''}${ui.endDiscards.has(c.uid) ? ' marked' : ''}${cls}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; return; } if (payers && payers.has(c.uid)) { pickPayer(st, c.uid); return; } ui.pending = null; ui.radial = null; ui.sheet = { kind: 'card', uid: c.uid }; render(); } },
       chosen ? h('span', { class: 'hc-pay' }, ps.choice.group === 'play' ? 'PLAY' : 'DISCARD') : null,
       h('span', { class: 'hc-cost' }, def.cost ?? ''),
       h('b', { class: 'hc-name' }, def.name),
       h('span', { class: 'hc-type' }, def.type),
       h('span', { class: 'hc-text' }, def.text),
       def.impl.kind === 'manual' ? h('span', { class: 'hc-tag' }, 'manual') : null,
-      ui.endDiscards.has(c.uid) ? h('span', { class: 'hc-tag' }, 'discard at end') : null));
+      ui.endDiscards.has(c.uid) ? h('span', { class: 'hc-tag' }, 'discard at end') : null);
+    enableCardDrag(btn, c.uid);
+    hand.append(btn);
   });
   if (!hero.hand.length) hand.append(h('div', { class: 'dock-msg' }, 'No cards in hand. End your turn to draw.'));
   box.append(hand);
@@ -898,6 +902,8 @@ function tapTitle(st, tap) {
 
 function mapTap(tap) {
   const st = s();
+  if (ui.quietUntil && Date.now() < ui.quietUntil) return; // the ghost click after a pill press
+  if (ui.radial) { ui.radial = null; render(); return; }
   if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) { render(); return; }
   if (tap.kind === 'hero' && tap.id === st.activeHero) tap = { kind: 'self' };
   if (ui.sheet && ui.sheet.kind === 'card') ui.armed = ui.sheet.uid;
@@ -1117,4 +1123,171 @@ function floatingCard(st, uid) {
 function cardWhy(st, uid) {
   for (const tap of cardTaps(st)) { const r = contextOptions(st, tap, uid); if (r.why) return r.why; }
   return '';
+}
+
+// ---- drag a card onto the map: a line and reticle snap to what the card can reach,
+// the actions preview there while you hover, and turn solid when you let go.
+function dragTargets(st, uid) {
+  const hero = st.heroes[st.activeHero]; const map = new Map();
+  for (const tap of cardTaps(st)) {
+    const t = tap.onlyDoor ? { kind: 'door', door: tap.door } : tap;
+    let opts = contextOptions(st, t, uid).options;
+    if (tap.onlyDoor) opts = opts.filter((o) => /door/i.test(o.label));
+    if (!opts.length) continue;
+    if (tap.kind === 'self') { map.set('hero:' + hero.id, { tap: t, opts }); map.set('area:' + hero.area, { tap: t, opts }); }
+    else map.set(tapKey(tap), { tap: t, opts });
+  }
+  return map;
+}
+function radialItems(opts) {
+  const verbs = opts.map(verbOf);
+  return opts.map((o, i) => {
+    const dup = verbs.filter((v) => v === verbs[i]).length > 1;
+    let label = dup ? o.label.replace(/^Discard to (\w)/, (_, ch) => ch.toUpperCase()) : verbs[i];
+    if (label.length > 26) label = verbs[i];
+    return { o, label, disc: o.group === 'discard' };
+  });
+}
+// Pills around a centre point. `place(box)` positions the container; children sit on an arc.
+function radialPills(opts, { solid, onPick, onCancel }) {
+  const items = radialItems(opts);
+  const box = h('div', { class: 'radial' + (solid ? ' solid' : ' preview') });
+  const n = items.length;
+  const span = n <= 1 ? 0 : n <= 3 ? 110 : n <= 5 ? 170 : 300;
+  const R = n <= 3 ? 74 : 92;
+  items.forEach((it, i) => {
+    const ang = (-90 - span / 2 + (n <= 1 ? span / 2 : (span * i) / (n - 1))) * Math.PI / 180;
+    const b = h(solid ? 'button' : 'div', { class: 'rpill' + (it.disc ? ' disc' : ''), style: `left:${Math.cos(ang) * R}px;top:${Math.sin(ang) * R}px` },
+      it.label, it.disc ? h('small', {}, 'discard') : null, it.o.extra ? h('small', {}, '+1 card') : null);
+    if (solid) pressable(b, () => onPick(it.o));
+    box.append(b);
+  });
+  if (solid) { const x = h('button', { class: 'rpill rx', title: 'Put the card back' }, '×'); pressable(x, onCancel); box.append(x); }
+  return box;
+}
+// Fire on pointerup (as well as click): after a touch drag some browsers drop the next click.
+function pressable(el, fn) {
+  let down = false, done = false;
+  const go = (e) => { e.stopPropagation(); e.preventDefault(); if (done) return; done = true; ui.quietUntil = Date.now() + 400; fn(); };
+  el.addEventListener('pointerdown', (e) => { down = true; e.stopPropagation(); });
+  el.addEventListener('pointerup', (e) => { if (down) go(e); });
+  el.addEventListener('click', go);
+}
+// keep every pill on screen by nudging the whole menu
+function clampRadial(box, bounds) {
+  let dx = 0, dy = 0;
+  for (const el of box.children) {
+    const r = el.getBoundingClientRect();
+    if (r.left + dx < bounds.left + 6) dx = bounds.left + 6 - r.left;
+    if (r.right + dx > bounds.right - 6) dx = bounds.right - 6 - r.right;
+    if (r.top + dy < bounds.top + 6) dy = bounds.top + 6 - r.top;
+    if (r.bottom + dy > bounds.bottom - 6) dy = bounds.bottom - 6 - r.bottom;
+  }
+  box.style.transform = `translate(${dx}px,${dy}px)`;
+}
+function radialMenu(st, g, wrap) {
+  const R = ui.radial; if (!R || st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) return null;
+  if (!st.heroes[st.activeHero].hand.some((c) => c.uid === R.uid)) { ui.radial = null; return null; }
+  const { options } = contextOptions(st, R.tap, R.uid);
+  if (!options.length) { ui.radial = null; return null; }
+  const box = radialPills(options, { solid: true, onPick: (o) => { ui.radial = null; runOption(o); }, onCancel: () => { ui.radial = null; render(); } });
+  box.style.visibility = 'hidden';
+  requestAnimationFrame(() => {
+    const m = g.getScreenCTM(); if (!m) return;
+    const pt = g.createSVGPoint(); [pt.x, pt.y] = R.at;
+    const sp = pt.matrixTransform(m); const r = wrap.getBoundingClientRect();
+    box.style.left = (sp.x - r.left) + 'px'; box.style.top = (sp.y - r.top) + 'px';
+    clampRadial(box, r);
+    box.style.visibility = 'visible';
+  });
+  return box;
+}
+function enableCardDrag(card, uid) {
+  card.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const st = s(); if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) return;
+    const sx = e.clientX, sy = e.clientY; let drag = null;
+    const begin = () => {
+      const g = document.querySelector('#app svg.map'); if (!g) return null;
+      const targets = dragTargets(st, uid);
+      ui.pending = null; ui.radial = null;
+      if (ui.sheet) { ui.sheet = null; document.querySelectorAll('#app .float-card, #app .sheet-bg').forEach((x) => x.remove()); }
+      document.querySelectorAll('#app .verbs, #app .confirm-bar').forEach((x) => x.remove());
+      const els = [...g.querySelectorAll('[data-tap]')].filter((el) => targets.has(el.getAttribute('data-tap')));
+      els.forEach((el) => el.classList.add('drag-target'));
+      card.classList.add('dragging');
+      const cr = card.getBoundingClientRect();
+      const layer = svg('svg', { class: 'drag-layer', width: '100%', height: '100%' });
+      const line = svg('line', { x1: cr.left + cr.width / 2, y1: cr.top + 8, x2: sx, y2: sy, class: 'drag-line' });
+      const ret = svg('g', { class: 'reticle' }, svg('circle', { r: 26 }), svg('path', { d: 'M-36 0H-16M16 0H36M0 -36V-16M0 16V36' }));
+      const dot = svg('circle', { r: 7, class: 'drag-dot' });
+      layer.append(line, ret, dot);
+      const holder = h('div', { class: 'drag-wrap' }, layer);
+      document.body.append(holder);
+      try { card.setPointerCapture(e.pointerId); } catch (_) {}
+      return { g, targets, els, layer, line, ret, dot, holder, snap: null, preview: null };
+    };
+    const snapAt = (d, x, y) => {
+      const under = new Set(document.elementsFromPoint(x, y));
+      let best = null;
+      for (const el of d.els) {
+        const key = el.getAttribute('data-tap');
+        if (el.tagName === 'polygon') {
+          if (!under.has(el)) continue;
+          const t = d.targets.get(key); const [ax, ay] = tapPoint(st, t.tap.kind === 'self' ? { kind: 'self' } : t.tap);
+          const pt = d.g.createSVGPoint(); pt.x = ax; pt.y = ay; const sp = pt.matrixTransform(d.g.getScreenCTM());
+          if (!best || 60 < best.score) best = { key, el, score: 60, x: sp.x, y: sp.y };
+        } else {
+          const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          const dist = Math.hypot(cx - x, cy - y);
+          if (dist < 64 && (!best || dist < best.score)) best = { key, el, score: dist, x: cx, y: cy };
+        }
+      }
+      return best;
+    };
+    const move = (ev) => {
+      if (!drag) {
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (dy > -14 || Math.abs(dy) < Math.abs(dx) * 1.2) { if (Math.hypot(dx, dy) > 24) cleanup(); return; }
+        drag = begin(); if (!drag) { cleanup(); return; }
+      }
+      ev.preventDefault();
+      const x = ev.clientX, y = ev.clientY;
+      const sn = snapAt(drag, x, y);
+      const tx = sn ? sn.x : x, ty = sn ? sn.y : y;
+      drag.line.setAttribute('x2', tx); drag.line.setAttribute('y2', ty);
+      drag.ret.setAttribute('transform', `translate(${tx},${ty})`);
+      drag.ret.classList.toggle('on', !!sn);
+      drag.dot.setAttribute('cx', x); drag.dot.setAttribute('cy', y);
+      if ((sn && sn.key) !== (drag.snap && drag.snap.key)) {
+        if (drag.snap) drag.snap.el.classList.remove('drag-snap');
+        if (drag.preview) { drag.preview.remove(); drag.preview = null; }
+        if (sn) {
+          sn.el.classList.add('drag-snap');
+          const pv = radialPills(drag.targets.get(sn.key).opts, { solid: false });
+          pv.style.left = sn.x + 'px'; pv.style.top = sn.y + 'px';
+          drag.holder.append(pv); clampRadial(pv, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+          drag.preview = pv;
+        }
+      } else if (sn && drag.preview) { drag.preview.style.left = sn.x + 'px'; drag.preview.style.top = sn.y + 'px'; }
+      drag.snap = sn;
+    };
+    const up = () => {
+      const d = drag; cleanup();
+      if (!d) return;
+      ui.dragSwallow = true; setTimeout(() => { ui.dragSwallow = false; }, 400);
+      d.holder.remove(); d.els.forEach((el) => el.classList.remove('drag-target', 'drag-snap')); card.classList.remove('dragging');
+      if (d.snap) {
+        const t = d.targets.get(d.snap.key);
+        const pt = d.g.createSVGPoint(); pt.x = d.snap.x; pt.y = d.snap.y;
+        const sp = pt.matrixTransform(d.g.getScreenCTM().inverse());
+        ui.radial = { uid, tap: t.tap, at: [sp.x, sp.y] };
+        ui.error = '';
+      } else ui.error = 'Drop the card on a glowing spot to use it.';
+      render();
+    };
+    function cleanup() { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); }
+    const cancel = () => { const d = drag; cleanup(); if (d) { d.holder.remove(); d.els.forEach((el) => el.classList.remove('drag-target', 'drag-snap')); card.classList.remove('dragging'); render(); } };
+    window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
+  });
 }
