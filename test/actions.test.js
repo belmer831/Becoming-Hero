@@ -82,9 +82,9 @@ test('release plans: nothing legal, one action, several actions', () => {
   assert.equal(releasePlan(both).kind, 'auto');
 });
 
-test('Sun deck stays up longer: about 3 s after an ordinary flip, longer after a knockout', () => {
+test('Sun deck hold: about 2 s after an ordinary flip (total on screen ~3.4 s), longer after a knockout', () => {
   assert.equal(sunHoldMs([{ kind: 'turn' }]), SUN_HOLD.normal);
-  assert.ok(SUN_HOLD.normal >= 2500);
+  assert.ok(SUN_HOLD.normal >= 1800 && SUN_HOLD.normal <= 2200);
   assert.equal(sunHoldMs([{ kind: 'turn' }, { kind: 'downed' }]), SUN_HOLD.knockout);
   assert.equal(sunHoldMs([{ kind: 'tko' }]), SUN_HOLD.knockout);
   assert.ok(SUN_HOLD.knockout > SUN_HOLD.normal);
