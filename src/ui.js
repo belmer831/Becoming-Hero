@@ -3,7 +3,7 @@
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -39,6 +39,7 @@ function newGame(variants, seed) {
 }
 function dispatch(action) {
   const snap = JSON.stringify(ui.s);
+  ui.toastFrom = ui.s.log.length;
   try {
     E.act(ui.s, action);
     ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();
@@ -83,14 +84,14 @@ function cardFace(def, { bridged, extra } = {}) {
 // ------------------------------------------------------------------ render
 
 function render() {
-  const root = $('#app'); root.innerHTML = '';
+  const root = $('#app'); root.innerHTML = ''; root.className = 'play';
   const st = s();
-  root.append(topBar(st));
-  root.append(parStrip(st));
-  const main = h('div', { class: 'main' });
-  main.append(h('div', { class: 'left' }, mapView(st), oddsPanel(), logView(st)));
-  main.append(h('div', { class: 'right' }, ui.error ? h('div', { class: 'error' }, ui.error) : null, controls(st), ui.showManual ? manualTools(st) : null));
-  root.append(main);
+  root.append(hud(st));
+  root.append(mapView(st));
+  root.append(dock(st));
+  const block = blockingPanel(st);
+  if (block) root.append(sheetView(null, block, { modal: true }));
+  else if (ui.sheet) { const sh = sheetFor(st, ui.sheet); if (sh) root.append(sh); }
   if (ui.modal === 'sun') root.append(sunStage(st, []));
   else if (ui.modal) root.append(modal());
   else {
@@ -182,7 +183,7 @@ function viewBoxFor(st) {
   const cx = (x0 + x1) / 2 + ui.view.dx, cy = (y0 + y1) / 2 + ui.view.dy;
   return [cx - w / 2, cy - hgt / 2, w, hgt];
 }
-function pickArea(id, doorId) { ui.sel.mapArea = id; ui.sel.to = id; ui.sel.area = id; if (doorId) ui.sel.door = doorId; render(); }
+function pickArea(id, doorId) { ui.sel.mapArea = id; ui.sel.to = id; ui.sel.area = id; if (doorId) ui.sel.door = doorId; mapTap({ kind: 'area', area: id, door: doorId }); }
 
 function mapView(st) {
   const vis = visibleFn(st);
@@ -211,7 +212,7 @@ function mapView(st) {
     if (p.destroyed || !vis(p.area)) continue;
     const [cx, cy] = propPos(p);
     const powder = p.powder && (ui.dmEyes || st.flags.powderKnown);
-    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: ui.sel.prop === p.id ? '#ff0' : powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', onclick: () => { ui.sel.prop = p.id; render(); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
+    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: ui.sel.prop === p.id ? '#ff0' : powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', onclick: () => { ui.sel.prop = p.id; mapTap({ kind: 'prop', id: p.id, area: p.area }); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
   }
   // doors between seen areas
   const here = st.activeHero ? st.heroes[st.activeHero].area : null;
@@ -221,7 +222,7 @@ function mapView(st) {
     const [x, y] = c.door.at;
     const color = ds.hidden ? '#7a5' : ds.locked ? '#c33' : ds.open ? '#eee' : '#777';
     const other = here === c.a ? c.b : here === c.b ? c.a : null;
-    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: ui.sel.door === c.id ? '#ff0' : '#111', 'stroke-width': ui.sel.door === c.id ? 5 : 3, class: 'door', onclick: () => { ui.sel.door = c.id; if (other) pickArea(other, c.id); else render(); } },
+    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: ui.sel.door === c.id ? '#ff0' : '#111', 'stroke-width': ui.sel.door === c.id ? 5 : 3, class: 'door', onclick: () => { ui.sel.door = c.id; if (other) pickArea(other, c.id); else mapTap({ kind: 'door', door: c.id }); } },
       svg('title', {}, `Door ${AREAS[c.a].name} ↔ ${AREAS[c.b].name}: ${ds.hidden ? 'hidden (mortared)' : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed'}${ds.springArmed && (ui.dmEyes || st.flags.springKnown) ? ' · SPRING TRAP' : ''}`)));
   }
   // ghosted doorways into unexplored areas (player view)
@@ -253,7 +254,7 @@ function mapView(st) {
       const x = cx + ((i % cols) - (cols - 1) / 2) * 52; const y = cy + Math.floor(i / cols) * 52 + (AREAS[area].room === 'meadhall' && area !== 'meadCenter' ? 10 : 18);
       const hero = !u.type;
       const picked = ui.sel.target === u.id;
-      g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; render(); } },
+      g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; mapTap({ kind: hero ? 'hero' : 'creature', id: u.id, area: u.area }); } },
         hero ? heroToken(u.id, x, y, u.downed) : svg('circle', { cx: x, cy: y, r: 23, fill: u.asleep ? '#666' : '#222' }),
         svg('circle', { cx: x, cy: y, r: 23, fill: 'none', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : hero ? HEROES[u.id].color : '#000', 'stroke-width': picked ? 6 : hero ? 4 : 3 }),
         hero ? null : svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, CREATURES[u.type].abbr),
@@ -264,17 +265,11 @@ function mapView(st) {
   enablePan(g);
   const zoomBy = (f) => { ui.view.scale = Math.min(4, Math.max(0.5, ui.view.scale * f)); render(); };
   g.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
-  const bar = h('div', { class: 'map-bar' },
-    h('div', { class: 'seg' },
-      h('button', { class: ui.view.mode === 'close' ? 'on' : '', onclick: () => { ui.view.mode = 'close'; render(); } }, 'Close-up'),
-      h('button', { class: ui.view.mode === 'level' ? 'on' : '', onclick: () => { ui.view.mode = 'level'; render(); } }, 'Whole level')),
-    h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'),
+  const fab = h('div', { class: 'map-fab' },
+    h('button', { title: ui.view.mode === 'close' ? 'Show the whole level' : 'Close-up on the active hero', onclick: () => { ui.view.mode = ui.view.mode === 'close' ? 'level' : 'close'; render(); } }, ui.view.mode === 'close' ? '⤢' : '⌖'),
     h('button', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
-    h('button', { onclick: () => { ui.view.key = ''; render(); } }, 'Re-centre'),
-    h('span', { class: 'small' }, ui.dmEyes ? 'DM eyes: whole map shown' : 'Player view'));
-  return h('div', { class: 'map-wrap' }, bar, g, h('div', { class: 'legend' }, ui.dmEyes
-    ? 'Drag to pan. Tap an area to pick a destination, a token to pick a target, a prop or door to target it. Doors: grey closed, white open, red locked, green hidden.'
-    : 'Drag to pan. You see only rooms a hero has entered. Tap a ? doorway to choose it as your destination; the room is revealed when a hero walks in. Doors: grey closed, white open, red locked.'));
+    h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'));
+  return h('div', { class: 'map-wrap' }, g, fab, toastView(st));
 }
 
 function heroToken(id, x, y, downed) {
@@ -425,7 +420,6 @@ function heroControls(st) {
 function dmControls(st) {
   const box = h('div', { class: 'panel dmturn' });
   box.append(h('h3', {}, "Dungeon Master's turn", h('span', { class: 'small' }, ` · activations left ${st.dm.activationsLeft}`)));
-  if (!ui.dmEyes) box.append(h('p', { class: 'small' }, 'The map is in player view. Turn on DM eyes to see where every creature is.'));
   if (!st.dm.active) {
     const can = Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active);
     if (!can.length) box.append(h('p', {}, 'No active creatures. ', st.dm.hand.length >= 3 ? 'With three cards in hand you may summon a Wolf Hound into an empty area of an active zone (discards 3).' : ''),
@@ -698,4 +692,260 @@ function sunStage(st, events) {
   setTimeout(() => bg.querySelector('.onward')?.focus(), 0);
   bg.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') done(); });
   return bg;
+}
+
+// ------------------------------------------------------------------ phone play layout
+
+// Top: the victory track, plus undo and the debug menu.
+function hud(st) {
+  const p = paceText(st);
+  return h('div', { class: 'hud' },
+    h('div', { class: 'hud-track', role: 'button', title: 'Open the Sun Tracker', onclick: () => { ui.modal = 'sun'; render(); } },
+      h('div', { class: 'hud-line' }, h('b', {}, `☀ ${st.sun.remaining}`), h('span', {}, ` left · ${p.vp} VP pace`), h('span', { class: 'hud-round' }, ` · round ${st.round}`)),
+      parTrack(st)),
+    h('button', { class: 'icon', title: 'Undo', disabled: ui.history.length ? null : true, onclick: undo }, '↶'),
+    h('button', { class: 'icon', title: 'Menu', onclick: () => { ui.sheet = { kind: 'menu' }; render(); } }, '⚙'));
+}
+
+// Latest happenings float over the top of the map for a moment.
+function toastView(st) {
+  const box = h('div', { class: 'toasts' });
+  if (ui.error) box.append(h('div', { class: 'toast err', onclick: () => { ui.error = ''; render(); } }, ui.error));
+  const from = Math.min(ui.toastFrom ?? st.log.length, st.log.length);
+  for (const l of st.log.slice(from).filter((x) => x.kind !== 'sun').slice(-3)) box.append(h('div', { class: 'toast fade log-' + l.kind, onclick: () => { ui.sheet = { kind: 'log' }; render(); } }, l.text));
+  return box;
+}
+
+function hearts(st, u) {
+  const cap = E.woundCap(st, u); const left = Math.max(0, cap - u.wounds);
+  return h('span', { class: 'hearts', title: `${left} of ${cap} health left` }, '♥'.repeat(left), h('span', { class: 'lost-h' }, '♥'.repeat(cap - left)));
+}
+
+// Bottom: whose turn / active hero chip and hand / Dungeon Master controls.
+function dock(st) {
+  const box = h('div', { class: 'dock' });
+  if (st.result) { box.append(h('div', { class: 'dock-msg' }, st.result.winner === 'heroes' ? 'The Heroes win!' : 'The Dungeon Master wins')); return box; }
+  if (st.phase === 'dm') {
+    box.append(h('div', { class: 'dm-dock' }, dmControls(st)));
+    return box;
+  }
+  if (!st.activeHero) {
+    const el = E.eligibleHeroes(st);
+    box.append(h('div', { class: 'dock-title' }, 'Whose turn?'),
+      h('div', { class: 'turn-picks' }, ...el.map((id) => h('button', { class: 'hero-pick', style: `border-color:${HEROES[id].color}`, onclick: () => { ui.armed = null; dispatch({ type: 'startHeroTurn', hero: id }); } },
+        html(portraitSvg(id, 64)), h('b', {}, HEROES[id].short), hearts(st, st.heroes[id])))));
+    return box;
+  }
+  const id = st.activeHero; const hero = st.heroes[id]; const stt = E.statsOf(st, hero);
+  box.append(h('div', { class: 'chip-row' },
+    h('button', { class: 'hero-chip', style: `border-color:${HEROES[id].color}`, onclick: () => { ui.sheet = { kind: 'hero', id }; render(); } },
+      html(portraitSvg(id, 44)),
+      h('span', { class: 'chip-text' }, h('b', {}, HEROES[id].short), h('span', {}, ` Str ${stt.str} `), hearts(st, hero),
+        h('small', {}, `${AREAS[hero.area].name} · cards ${hero.played}/${E.playLimit(st, hero)}${hero.downed ? ' · downed' : ''}${hero.nextAttackBonus ? ` · +${hero.nextAttackBonus} die` : ''}`))),
+    h('button', { class: 'end-turn', onclick: () => { const d = [...ui.endDiscards].filter((u) => hero.hand.some((c) => c.uid === u)); ui.endDiscards.clear(); ui.armed = null; dispatch({ type: 'endHeroTurn', hero: id, discard: d }); } }, 'End turn')));
+  if (ui.armed && hero.hand.some((c) => c.uid === ui.armed)) box.append(h('div', { class: 'armed-hint' }, `Tap a door, room, enemy or prop to use ${HERO_CARDS[hero.hand.find((c) => c.uid === ui.armed).key].name}.`, h('button', { onclick: () => { ui.armed = null; render(); } }, 'Cancel')));
+  const hand = h('div', { class: 'hand-fan' });
+  hero.hand.forEach((c) => {
+    const def = HERO_CARDS[c.key];
+    hand.append(h('button', { class: `hcard ${(def.type || '').toLowerCase()}${ui.armed === c.uid ? ' armed' : ''}${ui.endDiscards.has(c.uid) ? ' marked' : ''}`, onclick: () => { ui.sheet = { kind: 'card', uid: c.uid }; render(); } },
+      h('span', { class: 'hc-cost' }, def.cost ?? ''),
+      h('b', { class: 'hc-name' }, def.name),
+      h('span', { class: 'hc-type' }, def.type),
+      h('span', { class: 'hc-text' }, def.text),
+      def.impl.kind === 'manual' ? h('span', { class: 'hc-tag' }, 'manual') : null,
+      ui.endDiscards.has(c.uid) ? h('span', { class: 'hc-tag' }, 'discard at end') : null));
+  });
+  if (!hero.hand.length) hand.append(h('div', { class: 'dock-msg' }, 'No cards in hand. End your turn to draw.'));
+  box.append(hand);
+  return box;
+}
+
+function blockingPanel(st) {
+  if (st.result || st.pending || st.prompt || st.rebound) return controls(st);
+  return null;
+}
+
+function sheetView(title, body, { modal = false, onClose } = {}) {
+  const close = onClose || (() => { ui.sheet = null; render(); });
+  const bg = h('div', { class: 'sheet-bg' + (modal ? ' modal-sheet' : ''), onclick: (e) => { if (e.target === bg && !modal) close(); } },
+    h('div', { class: 'sheet' }, h('div', { class: 'grab' }),
+      title ? h('div', { class: 'sheet-head' }, h('h3', {}, title), modal ? null : h('button', { class: 'icon', onclick: close, title: 'Close' }, '×')) : null,
+      body));
+  return bg;
+}
+
+// Try an action on a copy of the state: returns null if legal, else the rule message.
+function trial(action) {
+  const copy = JSON.parse(JSON.stringify(ui.s));
+  try { E.act(copy, action); return null; } catch (e) { return e.message || 'Not allowed'; }
+}
+const needsExtra = (msg) => /second (discarded )?card|additional cost|another card/i.test(msg || '');
+
+function twoStep(from, to) {
+  for (const mid of adjacentAreas(from)) if (adjacentAreas(mid).includes(to)) return [mid, to];
+  return null;
+}
+
+// Everything the active hero could do with the thing tapped on the map.
+function contextOptions(st, tap) {
+  const id = st.activeHero; const hero = st.heroes[id]; const out = [];
+  const P = (uid, params) => ({ type: 'playCard', hero: id, uid, params });
+  const D = (uid, purpose, params) => ({ type: 'discardFor', hero: id, uid, purpose, params });
+  const add = (c, group, label, act) => out.push({ c, group, label, act });
+  let dest = tap.kind === 'area' ? tap.area : null;
+  if (tap.kind === 'door') { const c = CONNECTIONS.find((x) => x.id === tap.door); dest = c.a === hero.area ? c.b : c.b === hero.area ? c.a : null; }
+  for (const c of hero.hand) {
+    const def = HERO_CARDS[c.key]; const k = def.impl.kind;
+    const attacky = k === 'attack' || k === 'moveAttack' || (def.keywords || []).includes('Cheap Shot');
+    if (dest && dest !== hero.area) {
+      const adj = adjacentAreas(hero.area).includes(dest);
+      const path = adj ? [dest] : twoStep(hero.area, dest);
+      const nm = visibleFn(st)(dest) ? AREAS[dest].name : 'the unexplored room';
+      if (k === 'basic' && adj) add(c, 'play', `Move to ${nm}`, P(c.uid, { mode: 'move', to: dest }));
+      if ((k === 'move' || k === 'moveAttack') && path && path.length <= def.impl.areas) add(c, 'play', `Move to ${nm}`, P(c.uid, { to: path[0], path }));
+      if (adj) add(c, 'discard', `Discard to move to ${nm}`, D(c.uid, 'move', { to: dest }));
+      if (adj) add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
+    }
+    if (tap.door || tap.kind === 'door') {
+      const door = tap.door;
+      if (k === 'basic') add(c, 'play', 'Attack the door', P(c.uid, { mode: 'attack', door }));
+      if (k === 'attack') add(c, 'play', 'Attack the door', P(c.uid, { door }));
+    }
+    if ((tap.kind === 'area' && tap.area === hero.area) || tap.kind === 'self') {
+      if (k === 'basic') add(c, 'play', 'Disarm a trap here', P(c.uid, { mode: 'disarm' }));
+      add(c, 'discard', `Discard to investigate ${AREAS[hero.area].name}`, D(c.uid, 'investigate', {}));
+      add(c, 'discard', 'Discard to disarm a trap here', D(c.uid, 'disarm', {}));
+      if (hero.area === 'distillery' && !st.flags.beardBy) add(c, 'discard', "Discard to snip the Honor Guard's beard", D(c.uid, 'snip', {}));
+      if (k === 'attack' && /allIn/.test(def.impl.targets || '')) add(c, 'play', `${def.name} the room`, P(c.uid, { area: hero.area }));
+      if (['status', 'draw', 'manual'].includes(k) || (k === 'heal')) add(c, 'play', `Play ${def.name}`, P(c.uid, { ally: id }));
+    }
+    if (tap.kind === 'creature') {
+      const cr = st.creatures[tap.id]; const nm = CREATURES[cr.type].name;
+      if (k === 'basic') add(c, 'play', `Attack the ${nm}`, P(c.uid, { mode: 'attack', target: tap.id, area: cr.area }));
+      if (k === 'attack' || k === 'moveAttack') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id, area: cr.area }));
+      if ((def.keywords || []).includes('Cheap Shot')) add(c, 'play', `Cheap Shot the ${nm}`, P(c.uid, { target: tap.id, cheapShot: true }));
+      if (k === 'pullAdjacent' || k === 'spotWeakness') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id }));
+      add(c, 'discard', `Discard to size up the ${nm}`, D(c.uid, 'investigate', { creature: tap.id }));
+      void attacky;
+    }
+    if (tap.kind === 'prop') {
+      const pr = st.props[tap.id];
+      if (k === 'basic') add(c, 'play', `Smash the ${pr.kind}`, P(c.uid, { mode: 'attack', prop: tap.id, area: pr.area }));
+      if (k === 'attack') add(c, 'play', `${def.name}: the ${pr.kind}`, P(c.uid, { prop: tap.id, area: pr.area }));
+    }
+    if (tap.kind === 'hero' && tap.id !== id) {
+      const nm = HEROES[tap.id].short;
+      if (k === 'revive') add(c, 'play', `Revive ${nm}`, P(c.uid, { ally: tap.id }));
+      if (k === 'heal') add(c, 'play', `Heal ${nm}`, P(c.uid, { ally: tap.id }));
+      if (k === 'portal') { add(c, 'play', `Bring ${nm} to you`, P(c.uid, { ally: tap.id, direction: 'toMe' })); add(c, 'play', `Go to ${nm}`, P(c.uid, { ally: tap.id, direction: 'toAlly' })); }
+    }
+  }
+  // keep the legal ones; flag the ones that only need an extra discard
+  const legal = []; let why = ''; const seen = new Set();
+  for (const o of out) {
+    const key = `${o.c.key}|${o.label}`; if (seen.has(key)) continue;
+    if (ui.armed && o.c.uid !== ui.armed) continue;
+    const err = trial(o.act);
+    if (!err) { legal.push(o); seen.add(key); }
+    else if (needsExtra(err)) { legal.push({ ...o, extra: true }); seen.add(key); }
+    else if (!why) why = err;
+  }
+  return { options: legal, why };
+}
+
+function tapTitle(st, tap) {
+  const hero = st.heroes[st.activeHero];
+  if (tap.kind === 'creature') { const c = st.creatures[tap.id]; return `${CREATURES[c.type].name}${c.asleep ? ' (asleep)' : ''} · ${c.wounds}/${E.woundCap(st, c)} wounds`; }
+  if (tap.kind === 'prop') return `A ${st.props[tap.id].kind}`;
+  if (tap.kind === 'hero') return HEROES[tap.id].name;
+  if (tap.kind === 'door') return 'A door';
+  if (tap.area === hero.area) return `${AREAS[hero.area].name} (you are here)`;
+  return visibleFn(st)(tap.area) ? AREAS[tap.area].name : 'An unexplored doorway';
+}
+
+function mapTap(tap) {
+  const st = s();
+  if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) { render(); return; }
+  if (tap.kind === 'hero' && tap.id === st.activeHero) tap = { kind: 'self' };
+  const { options } = contextOptions(st, tap);
+  if (ui.armed && options.length === 1 && !options[0].extra) { const a = options[0].act; ui.armed = null; dispatch(a); return; }
+  ui.sheet = { kind: 'context', tap };
+  render();
+}
+
+function runOption(o) {
+  ui.sheet = null;
+  if (o.extra) { ui.sheet = { kind: 'extra', act: o.act }; render(); return; }
+  ui.armed = null;
+  dispatch(o.act);
+}
+
+function optionList(st, options) {
+  const play = options.filter((o) => o.group === 'play'); const disc = options.filter((o) => o.group === 'discard');
+  const row = (o) => h('button', { class: 'opt' + (o.group === 'discard' ? ' disc' : ''), onclick: () => runOption(o) },
+    h('span', { class: 'opt-card ' + (HERO_CARDS[o.c.key].type || '').toLowerCase() }, HERO_CARDS[o.c.key].name),
+    h('span', { class: 'opt-label' }, o.label, o.extra ? h('small', {}, ' + discard one more card (leaving a fight)') : null));
+  return h('div', { class: 'opts' },
+    play.length ? h('div', { class: 'opt-group' }, play.map(row)) : null,
+    disc.length ? h('details', { class: 'opt-group', open: play.length ? null : true }, h('summary', {}, `Or discard a card (${disc.length} option${disc.length === 1 ? '' : 's'})`), disc.map(row)) : null);
+}
+
+function sheetFor(st, sh) {
+  const close = () => { ui.sheet = null; render(); };
+  const hero = st.heroes[st.activeHero];
+  switch (sh.kind) {
+    case 'context': {
+      if (!hero) return null;
+      const { options, why } = contextOptions(st, sh.tap);
+      const body = options.length ? optionList(st, options) : h('p', { class: 'muted' }, why || 'Nothing your cards can do there right now.');
+      const extra = [];
+      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, `Str ${stt.str} · Health ${E.woundCap(st, c)}${ui.dmEyes || st.journal?.[c.type] ? ` · ${(ENEMY_LORE[c.type] || {}).text || ''}` : ''}`)); }
+      return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
+    }
+    case 'card': {
+      if (!hero) return null;
+      const c = hero.hand.find((x) => x.uid === sh.uid); if (!c) return null;
+      const def = HERO_CARDS[c.key];
+      const { options } = contextOptions(st, { kind: 'self' });
+      const mine = options.filter((o) => o.c.uid === c.uid);
+      const aimable = ['basic', 'attack', 'move', 'moveAttack', 'pullAdjacent', 'spotWeakness', 'revive', 'portal', 'heal'].includes(def.impl.kind) || (def.keywords || []).includes('Cheap Shot');
+      const btns = [];
+      if (aimable) btns.push(h('button', { class: 'primary', onclick: () => { ui.armed = c.uid; ui.sheet = null; render(); } }, 'Use on the map…'));
+      if ((def.keywords || []).includes('Trade In Value')) btns.push(h('button', { onclick: () => { ui.sheet = null; dispatch({ type: 'tradeIn', hero: hero.id, uid: c.uid }); } }, 'Trade in'));
+      btns.push(h('button', { onclick: () => { ui.endDiscards.has(c.uid) ? ui.endDiscards.delete(c.uid) : ui.endDiscards.add(c.uid); render(); } }, ui.endDiscards.has(c.uid) ? 'Keep at end of turn' : 'Discard at end of turn'));
+      return sheetView(null, h('div', { class: 'card-sheet' }, cardFace(def), h('div', { class: 'card-btns' }, btns), mine.length ? optionList(st, mine) : null,
+        ['reduce', 'negate', 'takeCover'].includes(def.impl.kind) ? h('p', { class: 'small muted' }, 'Play this when a hero is attacked: it appears on the attack screen.') : null));
+    }
+    case 'extra': {
+      const used = sh.act.uid;
+      return sheetView('Leaving a fight costs one more card', h('div', { class: 'opts' }, hero.hand.filter((c) => c.uid !== used).map((c) =>
+        h('button', { class: 'opt', onclick: () => { ui.sheet = null; ui.armed = null; dispatch({ ...sh.act, params: { ...sh.act.params, extraDiscard: c.uid } }); } }, h('span', { class: 'opt-card' }, HERO_CARDS[c.key].name), h('span', { class: 'opt-label' }, 'Discard this one')))));
+    }
+    case 'hero': {
+      const u = st.heroes[sh.id]; const stt = E.statsOf(st, u); const sp = E.heroSpecials(st, sh.id);
+      return sheetView(null, h('div', { class: 'char-card', style: `--hc:${HEROES[sh.id].color}` },
+        h('div', { class: 'char-top' }, html(portraitSvg(sh.id, 96)), h('div', {}, h('h2', {}, HEROES[sh.id].name), h('div', {}, `Str ${stt.str} · `, hearts(st, u), ` · VP value ${HEROES[sh.id].vp}`), h('div', { class: 'small' }, `Kills ${u.kills} · deck ${u.deck.length} · discard ${u.discard.length}`))),
+        h('p', {}, h('b', {}, `Attack special · ${sp.atk.name}: `), sp.atk.text),
+        h('p', {}, h('b', {}, `Defence special · ${sp.def.name}: `), sp.def.text),
+        u.gear.length || u.items.length ? h('p', { class: 'small' }, 'Gear: ', [...u.gear.map((g) => (GEAR[g] || STORY_GEAR[g]).name), ...u.items.map((i) => (i === 'treasuryKey' ? 'Treasury key' : i))].join(', ')) : null,
+        u.consumables.length && sh.id === st.activeHero ? h('div', {}, 'Use: ', u.consumables.map((k) => h('button', { title: GEAR[k].text, onclick: () => { ui.sheet = null; dispatch({ type: 'useConsumable', hero: sh.id, key: k, params: { target: val('ally') } }); } }, GEAR[k].name))) : null,
+        sh.id === st.activeHero ? h('button', { onclick: () => { ui.sheet = null; ui.modal = 'market'; render(); } }, `Market (${u.kills} kills to spend)`) : null));
+    }
+    case 'menu': {
+      const go = (fn) => () => { ui.sheet = null; fn(); render(); };
+      return sheetView('Menu', h('div', { class: 'menu-grid' },
+        h('label', { class: 'menu-toggle' }, h('input', { type: 'checkbox', checked: ui.dmEyes ? true : null, onchange: (e) => { ui.dmEyes = e.target.checked; render(); } }), ' DM eyes (see the whole map)'),
+        h('button', { onclick: () => { ui.sheet = { kind: 'log' }; render(); } }, 'Game log'),
+        h('button', { onclick: go(() => { ui.modal = 'help'; }) }, 'How to play'),
+        h('button', { onclick: go(() => { ui.modal = 'rules'; }) }, 'Rule variants'),
+        h('button', { onclick: go(() => { ui.modal = 'bridged'; }) }, `Bridged content (${BRIDGED.length})`),
+        h('button', { onclick: () => { ui.sheet = { kind: 'manual' }; render(); } }, 'Manual tools'),
+        h('button', { onclick: () => { ui.sheet = { kind: 'odds' }; render(); } }, 'Dice odds'),
+        h('button', { onclick: go(() => { ui.modal = 'sun'; }) }, 'Sun Tracker')));
+    }
+    case 'log': return sheetView('Game log', logView(st));
+    case 'manual': return sheetView('Manual tools', manualTools(st));
+    case 'odds': return sheetView('Dice odds', oddsPanel());
+    default: return null;
+  }
 }

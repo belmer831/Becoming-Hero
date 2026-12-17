@@ -14,7 +14,7 @@ code += `\nconst E = { ${engineExports.join(', ')} };\n`;
 code += readFileSync('src/ui.js', 'utf8');
 const css = readFileSync('src/style.css', 'utf8');
 const html = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Becoming Hero prototype</title>
 <meta name="claude:search" content="A digital rules sandbox for a tabletop dungeon crawl board game. One person plays the dungeon master and three heroes on a map of a rival clan's cellars, playing cards, rolling custom dice and switching between rule variants. Dark tavern style with a coloured room map and parchment cards.">
 <style>${css}</style></head>

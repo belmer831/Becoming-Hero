@@ -141,3 +141,92 @@ select,input{background:#1f1a16;color:var(--ink);border:1px solid var(--edge);bo
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.sun-card,.stage-bg,.stage-track,.stage-delta,.par-track .cell.new{animation:none!important}}
 @media(max-width:600px){.sun-card{width:110px;height:154px}.sun-face{width:72px;height:72px}.stage-head h2{font-size:26px}}
+
+/* ================= phone play layout ================= */
+html,body{height:100%}
+body{overscroll-behavior:none}
+#app.play{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.hud{display:flex;gap:6px;align-items:center;padding:6px 8px;background:#15110d;border-bottom:1px solid #3a2e20}
+.hud-track{flex:1;min-width:0;cursor:pointer}
+.hud-line{font-size:13px;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud-line b{color:#ffcc4d}.hud-round{opacity:.6}
+.hud .par-track .bands{display:none}
+.hud .par-track .cell{height:9px}
+button.icon{min-width:44px;min-height:44px;padding:0;font-size:20px;border-radius:10px;background:#2a2118;border:1px solid #4a3a28;color:#f3e7cf}
+.play .map-wrap{position:relative;margin:0;border:0;border-radius:0;padding:0;min-height:0;background:#0e0c0a;overflow:hidden}
+.play .map,.play .map.close{width:100%;height:100%;aspect-ratio:auto}
+.map-fab{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;gap:6px}
+.map-fab button{width:44px;height:44px;border-radius:50%;background:rgba(30,24,18,.85);border:1px solid #6b5537;color:#f3e7cf;font-size:20px;padding:0}
+.toasts{position:absolute;left:8px;right:60px;top:8px;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.toast{pointer-events:auto;background:rgba(20,16,12,.88);border:1px solid #5a4630;border-radius:10px;padding:6px 10px;font-size:14px;line-height:1.3;max-width:520px}
+.toast.fade{animation:toastFade 7s ease-in forwards}
+.toast.err{background:#5a1d16;border-color:#c0533f;color:#fff}
+.toast.log-story{font-style:italic;color:#f5e6c4}
+@keyframes toastFade{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
+.dock{background:linear-gradient(180deg,#1d1712,#120e0a);border-top:1px solid #3a2e20;padding:6px 0 8px;max-height:58vh;overflow-y:auto}
+.dock-title{font:400 20px 'Uncial Antiqua',serif;color:var(--gold,#e8c06a);text-align:center;margin:2px 0 6px}
+.dock-msg{text-align:center;padding:12px;opacity:.8}
+.turn-picks{display:flex;justify-content:center;gap:10px;padding:0 8px 4px}
+.hero-pick{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 10px;border-width:2px;border-radius:14px;background:#2a2118;min-width:96px}
+.hearts{color:#e0473c;letter-spacing:1px}.hearts .lost-h{color:#5b4b40}
+.chip-row{display:flex;gap:8px;align-items:center;padding:0 8px 6px}
+.hero-chip{flex:1;min-width:0;display:flex;gap:8px;align-items:center;text-align:left;padding:4px 10px 4px 4px;border:2px solid;border-radius:30px;background:#2a2118}
+.chip-text{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:4px;min-width:0}
+.chip-text small{flex-basis:100%;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.end-turn{min-height:48px;padding:0 16px;border-radius:24px;background:#e0b040;color:#1a1410;font-weight:700;border:0;font-size:16px}
+.armed-hint{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:0 8px 6px;padding:6px 10px;border-radius:10px;background:#3b2f14;border:1px solid #e0b040;font-size:14px}
+.hand-fan{display:flex;gap:0;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 14px 6px;-webkit-overflow-scrolling:touch}
+.hand-fan::-webkit-scrollbar{display:none}
+.hcard{flex:none;width:128px;height:178px;margin-right:-14px;scroll-snap-align:center;position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:2px;padding:8px 9px;border-radius:12px;border:3px solid #6d4a18;background:linear-gradient(180deg,#f8ecd2,#ead5ab);color:#2a1d10;box-shadow:-4px 4px 10px rgba(0,0,0,.45);transition:transform .15s}
+.hcard:nth-child(odd){transform:rotate(-2deg)}.hcard:nth-child(even){transform:rotate(2deg) translateY(4px)}
+.hcard:last-child{margin-right:0}
+.hcard:active,.hcard.armed{transform:translateY(-12px) scale(1.04);z-index:2}
+.hcard.armed{border-color:#ffd54a;box-shadow:0 0 0 3px #ffd54a,0 10px 20px rgba(0,0,0,.5)}
+.hcard.marked{opacity:.65}
+.hcard.attack{border-color:#9b2c22}.hcard.move{border-color:#2f6b3a}.hcard.spell{border-color:#2f5f8f}.hcard.skill{border-color:#6a4a8a}.hcard.basic{border-color:#7a6a55}
+.hc-cost{position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:50%;background:#1a1410;color:#fff;font-size:12px;display:grid;place-items:center}
+.hc-name{font-size:15px;line-height:1.1;padding-right:22px}
+.hc-type{font-size:11px;opacity:.65}
+.hc-text{font-size:12px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical}
+.hc-tag{margin-top:auto;font-size:10px;font-weight:700;text-transform:uppercase;color:#8a3b1c}
+.dm-dock{padding:0 8px}
+.dm-dock .panel{margin:0}
+/* sheets */
+.sheet-bg{position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:min(640px,100%);max-height:78vh;overflow-y:auto;background:#211a13;border:1px solid #5a4630;border-bottom:0;border-radius:18px 18px 0 0;padding:6px 14px calc(14px + env(safe-area-inset-bottom));animation:sheetUp .2s ease-out}
+.sheet .panel{background:transparent;border:0;padding:0;margin:0}
+.grab{width:40px;height:5px;border-radius:3px;background:#5a4630;margin:4px auto 8px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sheet-head h3{margin:0;font-size:19px;color:#ffd77a}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.opts{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.opt-group{display:flex;flex-direction:column;gap:6px}
+.opt-group summary{cursor:pointer;padding:8px 0;opacity:.8}
+.opt{display:flex;gap:10px;align-items:center;text-align:left;min-height:48px;padding:6px 10px;border-radius:12px;background:#33281d;border:1px solid #5a4630;color:#f3e7cf}
+.opt.disc{background:#2a221a}
+.opt-card{flex:none;min-width:92px;padding:4px 8px;border-radius:8px;background:#f1e0bb;color:#2a1d10;font-weight:700;font-size:13px;border-left:5px solid #7a6a55}
+.opt-card.attack{border-left-color:#9b2c22}.opt-card.move{border-left-color:#2f6b3a}.opt-card.spell{border-left-color:#2f5f8f}.opt-card.skill{border-left-color:#6a4a8a}
+.opt-label small{display:block;opacity:.7}
+.muted{opacity:.75}
+.card-sheet .card{max-width:320px;margin:0 auto}
+.card-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+.card-btns button{min-height:44px}
+button.primary{background:#e0b040;color:#1a1410;font-weight:700;border:0}
+.char-card{border:3px solid var(--hc);border-radius:16px;padding:12px;background:#cfcac2;color:#1d1a17}
+.char-card h2{font:400 24px 'Uncial Antiqua',serif;margin:0;color:#1d1a17}
+.char-top{display:flex;gap:12px;align-items:center;margin-bottom:6px}
+.char-card button{color:#f3e7cf}
+.menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.menu-grid button,.menu-toggle{min-height:48px}
+.menu-toggle{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:#2a2118}
+.modal-sheet .sheet{max-height:86vh}
+@media(min-width:900px){.hcard{width:150px;height:200px;margin-right:-10px}.hand-fan{justify-content:center}}
+select,input{font-size:16px}
+.toast{font-size:13px;padding:4px 9px}
+@media(max-height:760px){.hcard{height:150px}.hc-text{-webkit-line-clamp:4}}
+.dm-dock h3{font-size:18px;margin:0 0 4px}
+.dm-dock h3 .small{font:14px 'Alegreya Sans',sans-serif}
+.dm-dock .hand{display:flex;overflow-x:auto;gap:8px;scroll-snap-type:x mandatory;padding-bottom:4px}
+.dm-dock .hand .card{flex:none;width:180px;scroll-snap-align:start;font-size:13px}
+.dm-dock .activate{display:flex;flex-wrap:wrap;gap:6px}
+.dock{max-height:52vh}
