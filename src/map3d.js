@@ -209,6 +209,22 @@ function createMap3d() {
 
   const tapMark = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.34, 48), new THREE.MeshBasicMaterial({ color: '#ffd54a', transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
   tapMark.rotation.x = -Math.PI / 2; tapMark.visible = false; scene.add(tapMark);
+  // the drag reticle sits on whatever the card snaps to, turning slowly (it does not follow the finger)
+  const snapRet = new THREE.Group(); snapRet.visible = false; scene.add(snapRet);
+  { const m = new THREE.MeshBasicMaterial({ color: '#ffd54a', transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, depthTest: false });
+    for (let i = 0; i < 4; i++) {
+      const arc = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 24, 1, i * Math.PI / 2 + 0.22, Math.PI / 2 - 0.44), m); arc.rotation.x = -Math.PI / 2; snapRet.add(arc);
+      const tick = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.09), m); tick.rotation.x = -Math.PI / 2;
+      const a = i * Math.PI / 2; tick.position.set(Math.cos(a) * 1.02, 0, -Math.sin(a) * 1.02); tick.rotation.z = a; snapRet.add(tick);
+    }
+    snapRet.renderOrder = 10; snapRet.traverse((o) => { o.renderOrder = 10; }); }
+  const snapSize = (key) => (key.startsWith('area:') && !board.children.some((o) => o.userData.ghost && o.userData.key === key) ? 0.5 : 0.3);
+  function snapAnchor(key) {
+    const [kind, id] = key.split(':');
+    const gh = board.children.find((o) => o.userData.ghost && o.userData.key === key); if (gh) return gh.userData.at;
+    if (kind === 'area') return tapPoint(st0, { kind: 'area', area: id });
+    return anchorOf(key);
+  }
 
   function clearBoard() {
     for (const o of [...board.children]) {
@@ -224,11 +240,12 @@ function createMap3d() {
     const found = revealedAreas(st);
     for (const [id, a] of Object.entries(AREAS)) {
       const seen = vis(id);
-      const unexplored = seen && ui.dmSees && !found[id]; // shown to the DM, not yet found by the heroes
+      const unexplored = seen && ui.dmSees && !found[id]; // shown to the DM, not yet found by the heroes: in shadow
+      const asleep = seen && ui.dmSees && !st.zones[a.zone].active; // its zone has not woken: greyed
       if (id === 'distillery') { if (!seen && !vis('eastWing')) continue; } else if (!seen) continue;
       const poly = id === 'eastWing' ? areaPoly(id) : a.poly;
       const holes = id === 'eastWing' ? [AREAS.distillery.poly] : [];
-      const m = new THREE.Mesh(floorGeometry(poly, holes), new THREE.MeshStandardMaterial({ color: seen ? new THREE.Color(ZONE_COLORS[a.zone]).lerp(new THREE.Color('#7a6a58'), 0.45).lerp(new THREE.Color('#14110e'), unexplored ? 0.6 : 0) : '#0b0a09', roughness: 0.95, emissive: '#000000' }));
+      const m = new THREE.Mesh(floorGeometry(poly, holes), new THREE.MeshStandardMaterial({ color: seen ? new THREE.Color(ZONE_COLORS[a.zone]).lerp(new THREE.Color('#7a6a58'), 0.45).lerp(new THREE.Color('#6f6b67'), asleep ? 0.6 : 0).lerp(new THREE.Color('#0c0a08'), unexplored ? 0.72 : 0) : '#0b0a09', roughness: 0.95, emissive: '#000000' }));
       m.receiveShadow = true;
       m.userData = { tap: seen ? { kind: 'area', area: id } : null, key: 'area:' + id, area: id, floor: true };
       board.add(m); if (seen) boardPicks.push(m);
@@ -237,7 +254,7 @@ function createMap3d() {
       floors[id] = { mesh: m, line, poly, walls: [], seen, unexplored };
       if (seen) {
         const name = a.name.replace('Mead Hall ', '').replace(/[()]/g, '');
-        const { tex, aspect } = textTexture(name, { color: 'rgba(43,33,24,.85)' });
+        const { tex, aspect } = textTexture(name, { color: unexplored ? 'rgba(205,190,165,.75)' : 'rgba(43,33,24,.85)' });
         const hgt = a.room === 'meadhall' && id !== 'meadCenter' ? 0.15 : 0.2;
         const lab = new THREE.Mesh(new THREE.PlaneGeometry(hgt * aspect, hgt), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
         lab.rotation.x = -Math.PI / 2;
@@ -334,19 +351,23 @@ function createMap3d() {
 
   // Close-up: a fixed zoom (labels stay readable) centred on the active hero's room; pan to look around.
   // Whole level: an orthographic camera looking straight down that fits every known room.
-  const CLOSE_VIEW_W = 4.4; // world units across the narrow side of the screen (about 440 map px)
+  const CLOSE_VIEW_W = 4.4;
+  const LEVEL_ZOOM = 1.25 * 1.25; // two clicks of the + button // world units across the narrow side of the screen (about 440 map px)
   function cameraGoal(st) {
     const level = ui.view.mode === 'level';
     if ((level ? 'level' : 'close') !== camMode) { camMode = level ? 'level' : 'close'; camera = level ? ortho : persp; cam.init = false; }
     const [x0, y0, x1, y1] = baseBox(st);
-    const cx = (x0 + x1) / 2 + ui.view.dx, cy = (y0 + y1) / 2 + ui.view.dy;
+    // top-down: centred on the focus room (pan to see more), not fitted to every room
+    const fc = level ? (focusArea(st) === 'eastWing' ? [1490, 900] : centroid(AREAS[focusArea(st)].poly)) : null;
+    const cx = (level ? fc[0] : (x0 + x1) / 2) + ui.view.dx, cy = (level ? fc[1] : (y0 + y1) / 2) + ui.view.dy;
     const aspect = persp.aspect || 1;
     if (level) {
-      const w = (x1 - x0) * S3, hgt = (y1 - y0) * S3;
+      // a fixed zoom: the whole Cellars' fit, two zoom clicks closer
+      const w = (FULL_BOX[2] - FULL_BOX[0]) * S3, hgt = (FULL_BOX[3] - FULL_BOX[1]) * S3;
       // a tall phone screen turns the wide Cellars a quarter turn: east at the top, the Entrance at the bottom
       const turn = aspect < 1; ortho.up.set(turn ? 1 : 0, 0, turn ? 0 : -1);
       const [across, along] = turn ? [hgt, w] : [w, hgt];
-      cam.wantDist = (Math.max(along / 2, across / 2 / aspect) * 1.06) / ui.view.scale; // half the visible height
+      cam.wantDist = (Math.max(along / 2, across / 2 / aspect) * 1.06) / LEVEL_ZOOM / ui.view.scale; // half the visible height
     } else {
       const t = Math.tan((persp.fov * Math.PI) / 360);
       const halfH = Math.max(CLOSE_VIEW_W / Math.min(aspect, 1), CLOSE_VIEW_W * 0.8) / 2;
@@ -421,12 +442,12 @@ function createMap3d() {
     }
     for (const o of board.children) {
       const d = o.userData; if (!d || !d.key) continue;
-      if (d.ghost) { d.halo.material.color.set(snap.has(d.key) ? '#fff2a8' : '#e0b040'); d.halo.scale.setScalar(snap.has(d.key) ? 1.3 : tgt.has(d.key) || card.has(d.key) ? 1 + 0.15 * pulse : 1); continue; }
+      if (d.ghost) { d.halo.visible = !snap.has(d.key); d.halo.material.color.set(snap.has(d.key) ? '#fff2a8' : '#e0b040'); d.halo.scale.setScalar(snap.has(d.key) ? 1.3 : tgt.has(d.key) || card.has(d.key) ? 1 + 0.15 * pulse : 1); continue; }
       if (d.ring) { const on = snap.has(d.key) || tgt.has(d.key) || card.has(d.key); d.ring.visible = on; if (on) d.ring.material.opacity = snap.has(d.key) ? 1 : 0.5 + 0.4 * pulse; }
     }
     for (const p of Object.values(pawns)) {
-      const k = p.userData.key; const on = snap.has(k) || tgt.has(k) || card.has(k);
-      p.userData.ring.visible = on || p.userData.baseRing;
+      const k = p.userData.key; const on = !snap.has(k) && (tgt.has(k) || card.has(k));
+      p.userData.ring.visible = on || (p.userData.baseRing && !snap.has(k));
       p.userData.ring.material.color.set(on ? '#ffd54a' : p.userData.baseColor || '#ffffff');
       p.userData.ring.material.opacity = on ? (snap.has(k) ? 1 : 0.5 + 0.4 * pulse) : 0.9;
     }
@@ -437,6 +458,9 @@ function createMap3d() {
       if (!f.tag) continue;
       if (flat) { if (!f.tag.isConnected) tagsEl.append(f.tag); const v = W3(f.tagAt[0], f.tagAt[1], 0).project(camera); f.tag.style.transform = `translate(${((v.x + 1) / 2) * canvas.clientWidth}px, ${((1 - v.y) / 2) * canvas.clientHeight}px) translate(-50%, -50%)`; }
     }
+    const sk = [...snap][0]; const sa = sk && snapAnchor(sk);
+    snapRet.visible = !!sa;
+    if (sa) { snapRet.position.copy(W3(sa[0], sa[1], 0.03)); snapRet.scale.setScalar(snapSize(sk) * (1 + 0.04 * Math.sin(now / 160))); snapRet.rotation.y = now / 700; busy = true; }
     tapMark.visible = !!ui.radial;
     if (ui.radial) { tapMark.position.copy(W3(ui.radial.at[0], ui.radial.at[1], 0.015)); tapMark.scale.setScalar(1 + 0.08 * pulse); busy = true; }
     renderer.render(scene, camera);
@@ -532,6 +556,7 @@ function createMap3d() {
     },
     screen: (x, y) => project(x, y),
     areaAt: (cx, cy) => { const d = pick(cx, cy, true); return d ? d.key : null; },
+    ownReticle: true,
     mark: (keys, cls, on) => { for (const k of keys) { if (on) marked[cls].add(k); else marked[cls].delete(k); } kick(); },
     unmarkAll: () => { marked['drag-target'].clear(); marked['drag-snap'].clear(); kick(); },
     unitAt: (id) => layoutPos[id] || null,
@@ -558,6 +583,7 @@ function createMap3d() {
     floorOpacity: (id) => (floors[id] ? (floors[id].mesh.material.transparent ? floors[id].mesh.material.opacity : 1) : null),
     moving: (id) => !!glides[id],
     lift: (id) => (pawns[id] ? pawns[id].position.y : null),
+    snapReticle: () => { const sk = [...marked['drag-snap']][0]; const a = sk && snapAnchor(sk); return a ? project(a[0], a[1], 0.03) : null; },
     marked: () => ({ target: [...marked['drag-target']], snap: [...marked['drag-snap']] }),
     pawns: () => Object.keys(pawns),
     creatures: () => Object.values(st0.creatures || {}).filter((c) => pawns[c.id]).map((c) => ({ id: c.id, type: c.type, area: c.area })),
@@ -578,7 +604,7 @@ function createMap3d() {
     sync(st, vis) {
       st0 = st;
       const key = [Object.keys(AREAS).filter((id) => vis(id)).join(','), JSON.stringify(st.doors), Object.values(st.props).filter((p) => p.destroyed).map((p) => p.id).join(','),
-        ui.dmSees, Object.keys(revealedAreas(st)).length, st.flags.hiddenDoorKnown, st.flags.powderKnown, st.flags.springKnown].join('|');
+        ui.dmSees, Object.keys(revealedAreas(st)).length, Object.values(st.zones).map((z) => (z.active ? 1 : 0)).join(''), st.flags.hiddenDoorKnown, st.flags.powderKnown, st.flags.springKnown].join('|');
       if (key !== boardKey) { boardKey = key; buildBoard(st, vis); }
       syncUnits(st, vis);
       cameraGoal(st);

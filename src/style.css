@@ -415,7 +415,7 @@ select,input{font-size:16px}
 .dm-legend{display:block;font-size:12px;color:#a99c86;margin-top:2px}
 .dm-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 8px;vertical-align:-1px}
 .dm-legend i:first-child{margin-left:0}
-.lg-dim{background:#3a3128;border:1px dashed #7d6c55}
+.lg-dim{background:#15120f;border:1px solid #3d3326}
 .lg-grey{background:#6d6862;border-radius:50%!important}
 .hand-fan.idle .hcard{opacity:.6}
 .hcard.dmcard{background:#efe2cf}
@@ -432,3 +432,11 @@ select,input{font-size:16px}
 .inv-who{display:flex;align-items:center;gap:6px;margin-bottom:4px}
 .inv-item{padding:6px 10px;margin:0 0 6px 34px;border-radius:8px;background:#2a2118;border:1px solid #4a3a26}
 .inv-item small{opacity:.7}
+
+.dm-tip.ask{font:400 20px/1.2 'Uncial Antiqua',serif;color:#f8ecd2;text-align:center}
+.dm-tip.ask .dm-legend{font-family:'Alegreya Sans',sans-serif;text-align:center}
+.dm-pick{display:flex;gap:8px;overflow-x:auto;padding:4px 10px 10px}
+.dm-pick-c{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:28px;border:2px solid #e0b040;background:#2a2118;color:#f8ecd2;text-align:left;animation:pickGlow 1.6s ease-in-out infinite}
+.dm-pick-c small{display:block;opacity:.7;font-size:12px}
+.dm-cool{padding:0 12px 8px;text-align:center}
+@keyframes pickGlow{50%{box-shadow:0 0 0 3px rgba(224,176,64,.35)}}

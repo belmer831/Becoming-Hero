@@ -1340,15 +1340,15 @@ function dmDragTargets(st, uid) {
   }
   return map;
 }
-// The camera follows the DM's turn: the whole level while choosing a creature, a close-up on it once activated,
-// and back to the close-up on the heroes after.
+// The camera follows the DM's turn: it stays put while choosing a creature, closes in on it once activated,
+// and goes back to the close-up on the heroes after.
 function dmCamera(st) {
   const k = st.phase === 'dm' ? (st.dm.active ? 'act:' + st.dm.active : 'pick') : 'hero';
   if (k === ui.dmCamKey) return;
   const was = ui.dmCamKey; ui.dmCamKey = k;
   if (was == null && k === 'hero') return;
-  if (k === 'pick') Object.assign(ui.view, { mode: 'level', dx: 0, dy: 0, scale: 1 });
-  else Object.assign(ui.view, { mode: 'close', dx: 0, dy: 0, scale: 1 });
+  if (k === 'pick') return; // the DM's turn starts in the same view; the other rooms just appear
+  Object.assign(ui.view, { mode: 'close', dx: 0, dy: 0, scale: 1 });
 }
 function dmDock(st, box) {
   const cr = st.dm.active && st.creatures[st.dm.active];
@@ -1358,13 +1358,22 @@ function dmDock(st, box) {
       h('div', { class: 'hero-chip dm-chip' }, h('span', { class: 'dm-badge' }, 'DM'),
         h('span', { class: 'chip-text' }, h('b', {}, 'Dungeon Master'), h('small', {}, `activations left ${st.dm.activationsLeft} · ${st.dm.hand.length} cards`))),
       h('button', { class: 'end-turn', onclick: () => dispatch({ type: 'dmEndPhase' }) }, 'End DM turn')));
-    const tip = st.dm.activationsLeft <= 0 ? 'No activations left. End the DM turn.' : targets ? 'Tap a glowing creature to activate it.' : 'No creature can act right now.';
-    box.append(h('div', { class: 'dm-tip' }, tip, h('span', { class: 'dm-legend' }, h('i', { class: 'lg-dim' }), 'rooms the heroes have not found', h('i', { class: 'lg-grey' }), 'creatures in a sleeping zone')));
+    const tip = st.dm.activationsLeft <= 0 ? 'No activations left. End the DM turn.' : targets ? 'Choose a creature to activate' : 'No creature can act right now.';
+    box.append(h('div', { class: 'dm-tip' + (targets ? ' ask' : '') }, tip, h('span', { class: 'dm-legend' }, h('i', { class: 'lg-dim' }), 'in shadow: not found yet', h('i', { class: 'lg-grey' }), 'grey: zone not active')));
+    if (targets) {
+      const last = st.dm.last && st.creatures[st.dm.last];
+      box.append(h('div', { class: 'dm-pick' }, [...targets].map((k) => st.creatures[k.split(':')[1]]).map((c) => {
+        const b = h('button', { class: 'dm-pick-c' }, h('span', { class: 'ci-token' }, CREATURES[c.type].abbr), h('span', {}, h('b', {}, CREATURES[c.type].name), h('small', {}, AREAS[c.area].name)));
+        pressable(b, () => { ui.inspect = null; dispatch({ type: 'dmActivate', creature: c.id }); });
+        return b;
+      })));
+      if (last && !targets.has('creature:' + last.id) && !last.dead) box.append(h('div', { class: 'dm-legend dm-cool' }, `${CREATURES[last.type].name} (${AREAS[last.area].name}) acted last turn and must rest.`));
+    }
     if (!targets && st.dm.activationsLeft > 0 && st.dm.hand.length >= 3) {
       box.append(h('div', { class: 'dm-tip' }, 'Summon a Wolf Hound (discards 3 cards): ', select('summonArea', areaOptions((a) => st.zones[AREAS[a].zone].active)),
         h('button', { onclick: () => dispatch({ type: 'dmSummon', area: val('summonArea') }) }, 'Summon')));
     }
-    box.append(dmHandFan(st, false));
+    if (!targets) box.append(dmHandFan(st, false));
     return;
   }
   const d = CREATURES[cr.type]; const cap = E.woundCap(st, cr);
@@ -1422,7 +1431,7 @@ function enableCardDrag(card, uid) {
       const cr = card.getBoundingClientRect();
       const layer = svg('svg', { class: 'drag-layer', width: '100%', height: '100%' });
       const line = svg('line', { x1: cr.left + cr.width / 2, y1: cr.top + 8, x2: sx, y2: sy, class: 'drag-line' });
-      const ret = svg('g', { class: 'reticle' }, svg('circle', { r: 26 }), svg('path', { d: 'M-36 0H-16M16 0H36M0 -36V-16M0 16V36' }));
+      const ret = svg('g', { class: 'reticle', style: 'display:none' }, svg('circle', { r: 26 }), svg('path', { d: 'M-36 0H-16M16 0H36M0 -36V-16M0 16V36' }));
       const dot = svg('circle', { r: 7, class: 'drag-dot' });
       layer.append(line, ret, dot);
       const holder = h('div', { class: 'drag-wrap' }, layer);
@@ -1460,6 +1469,8 @@ function enableCardDrag(card, uid) {
       drag.line.setAttribute('x2', tx); drag.line.setAttribute('y2', ty);
       drag.ret.setAttribute('transform', `translate(${tx},${ty})`);
       drag.ret.classList.toggle('on', !!sn);
+      // the reticle marks the snapped target only; the 3D board draws its own on the target
+      drag.ret.style.display = sn && !drag.board.ownReticle ? '' : 'none';
       drag.dot.setAttribute('cx', x); drag.dot.setAttribute('cy', y);
       if ((sn && sn.key) !== (drag.snap && drag.snap.key)) {
         if (drag.snap) drag.board.mark([drag.snap.key], 'drag-snap', false);

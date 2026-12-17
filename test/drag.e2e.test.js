@@ -269,9 +269,10 @@ test('3D: dropping on your own room anchors at the room centre; dropping off the
   const g = await openGame({ flat: false });
   const me = await at(g, 'hero:troll'); const centre = await g.p.evaluate(() => bhMap.areaCentre('entrance'));
   await g.drag(g.basic(), me, { release: false });
-  const ret = await g.p.locator('.reticle').boundingBox();
-  const off = Math.hypot(ret.x + ret.width / 2 - centre.x, ret.y + ret.height / 2 - centre.y);
-  assert.ok(off < 6, `reticle at the room centre (off by ${off.toFixed(1)}px)`);
+  assert.equal(await g.p.locator('.reticle').isVisible(), false, 'no reticle follows the finger on the 3D board');
+  const ret = await g.p.evaluate(() => bhMap.snapReticle());
+  const off = Math.hypot(ret.x - centre.x, ret.y - centre.y);
+  assert.ok(off < 6, `the board's reticle sits at the room centre (off by ${off.toFixed(1)}px)`);
   await g.touch('touchMove', 20, 140); await g.touch('touchEnd'); await g.p.waitForTimeout(250);
   assert.equal(await g.p.locator('.radial').count(), 0);
   assert.equal(await g.area(), 'The Entrance');
@@ -332,12 +333,12 @@ test('DM turn: the whole level shows, with unfound rooms and sleeping creatures 
   const g = await openGame({ flat: false });
   await toDmTurn(g);
   const v = await g.p.evaluate(() => ({ cam: bhMap.camera(), floors: bhMap.floors().length, unexplored: bhMap.unexplored(), dormant: bhMap.dormant(), tags: bhMap.tags() }));
-  assert.equal(v.cam, 'ortho', 'top-down whole-level view');
+  assert.equal(v.cam, 'persp', 'the DM turn keeps the same perspective view');
   assert.equal(v.floors, 16, 'every room is on the board');
   assert.ok(!v.unexplored.includes('hallway') && !v.unexplored.includes('entrance') && v.unexplored.includes('treasury'), 'rooms the heroes have not found are marked');
   assert.ok(v.dormant.includes('h-mn') && !v.dormant.includes('bw-hall'), 'creatures in sleeping zones are greyed');
-  assert.ok(v.tags.find((t) => t.text === 'Treasury'));
-  assert.match(await g.p.locator('.dm-tip').first().innerText(), /Tap a glowing creature/);
+  assert.match(await g.p.locator('.dm-tip').first().innerText(), /Choose a creature to activate/);
+  assert.deepEqual(await g.p.locator('.dm-pick-c b').allInnerTexts(), ['Brew-zur'], 'the creatures that can act are offered first');
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
 
@@ -369,6 +370,40 @@ test('the top bar has a small party pouch; no "<hero>\'s turn" line since the he
   await g.p.locator('.hud .bag').tap(); await g.p.waitForTimeout(250);
   assert.match(await g.p.locator('.sheet').innerText(), /Party inventory[\s\S]*Nothing yet/);
   await g.ctx.close();
+});
+
+test('DM turn: choosing a creature from the prompt activates it', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await toDmTurn(g);
+  await g.p.locator('.dm-pick-c', { hasText: 'Brew-zur' }).tap(); await settle(g);
+  assert.match(await g.p.locator('.dm-chip').innerText(), /Brew-zur[\s\S]*Hallway/);
+  assert.ok(await g.p.locator('.hcard.dmcard').count() > 0, 'the DM hand appears once a creature is active');
+  await g.ctx.close();
+});
+
+test('3D: the top-down view keeps a fixed zoom centred on the hero, whatever has been explored', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.p.locator('button[title="Show the whole level"]').tap(); await settle(g);
+  const d0 = await g.p.evaluate(() => bhMap.dist());
+  await g.p.locator('button[title="Close-up on the active hero"]').tap(); await settle(g);
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  await g.p.locator('button[title="Show the whole level"]').tap(); await settle(g);
+  assert.equal(await g.p.evaluate(() => bhMap.dist()), d0, 'same zoom with more rooms found');
+  const me = await at(g, 'hero:troll'); const vp = g.p.viewportSize();
+  assert.ok(Math.abs(me.x - vp.width / 2) < 120, 'centred near the hero');
+  await g.ctx.close();
+});
+
+test('3D: while dragging, the snapped target gets the reticle; nothing follows the finger', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  const door = await at(g, 'area:hallway');
+  await g.drag(g.basic(), { x: door.x + 14, y: door.y + 12 }, { release: false });
+  assert.equal(await g.p.locator('.reticle').isVisible(), false);
+  const r = await g.p.evaluate(() => bhMap.snapReticle());
+  assert.ok(r && Math.hypot(r.x - door.x, r.y - door.y) < 8, 'the reticle sits on the doorway');
+  await g.touch('touchMove', 30, 300); await g.p.waitForTimeout(50);
+  assert.equal(await g.p.evaluate(() => bhMap.snapReticle()), null, 'off target: no reticle');
+  await g.touch('touchEnd'); await g.ctx.close();
 });
 
 test.after(async () => { if (browser) await browser.close(); });
