@@ -293,6 +293,7 @@ function mapView(st) {
   const ov = ps ? verbOverlay(st, g, wrap) : null; if (ov) wrap.append(ov);
   const cb = ps ? confirmBar(st) : null; if (cb) wrap.append(cb);
   const rad = radialMenu(st, g, wrap); if (rad) wrap.append(rad);
+  const ci = creatureInfo(st); if (ci) wrap.append(ci);
   return wrap;
 }
 
@@ -841,6 +842,8 @@ function mapTap(tap) {
   const st = s();
   if (ui.quietUntil && Date.now() < ui.quietUntil) return; // the ghost click after a pill press
   if (ui.radial) { ui.radial = null; render(); return; }
+  if (tap.kind !== 'creature' || tap.id !== ui.inspect) ui.inspectMore = false;
+  ui.inspect = tap.kind === 'creature' ? tap.id : null;
   if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) { render(); return; }
   if (tap.kind === 'hero' && tap.id === st.activeHero) tap = { kind: 'self' };
   if (ui.sheet && ui.sheet.kind === 'card') ui.armed = ui.sheet.uid;
@@ -850,7 +853,7 @@ function mapTap(tap) {
   if (ui.armed) { ui.sheet = { kind: 'context', tap }; render(); return; }
   ui.sheet = null;
   const verbs = verbGroups(options);
-  if (!verbs.length) { ui.pending = null; ui.error = contextOptions(st, tap).why || 'Nothing your cards can do there right now.'; render(); return; }
+  if (!verbs.length) { ui.pending = null; ui.error = ui.inspect ? '' : contextOptions(st, tap).why || 'Nothing your cards can do there right now.'; render(); return; }
   ui.error = '';
   ui.pending = { tap, at: tapPoint(st, tap), verb: verbs.length === 1 ? 0 : null, pick: null };
   render();
@@ -1287,4 +1290,35 @@ function findingDialog(st) {
       : h('button', { class: 'find-ok', onclick: close }, 'Got it'));
   const bg = h('div', { class: 'find-bg' }, card);
   return bg;
+}
+
+// ---- tap an enemy: its card, at the bottom of the map
+function creatureInfo(st) {
+  const c = ui.inspect && st.creatures[ui.inspect];
+  if (!c || c.dead || !visibleFn(st)(c.area)) { ui.inspect = null; return null; }
+  const d = CREATURES[c.type]; const stt = E.statsOf(st, c); const cap = E.woundCap(st, c);
+  const known = ui.dmEyes || (st.journal && st.journal[c.type]);
+  const lore = known && ENEMY_LORE[c.type] ? ENEMY_LORE[c.type].text : null;
+  const pips = h('span', { class: 'ci-wounds', title: `${c.wounds} of ${cap} wounds` }, ...Array.from({ length: cap }, (_, i) => h('i', { class: i < c.wounds ? 'hit' : '' })));
+  const close = () => { ui.inspect = null; ui.inspectMore = false; render(); };
+  const more = !!ui.inspectMore;
+  const box = h('div', { class: 'creature-info' + (ui.pending ? ' with-bar' : '') + (more ? ' more' : ''), role: 'dialog', 'aria-label': d.name },
+    h('div', { class: 'ci-head' },
+      h('span', { class: 'ci-token' }, d.abbr),
+      h('div', { class: 'ci-title' }, h('b', {}, d.name), h('small', {}, `${c.asleep ? 'Asleep · ' : ''}${d.boss ? 'Boss · ' : ''}${AREAS[c.area].name}`)),
+      h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
+    h('div', { class: 'ci-stats' }, h('span', {}, h('b', {}, String(stt.str)), ' Str'), h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`),
+      h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : 'Skills & lore ▾')),
+    more ? h('div', { class: 'ci-body' },
+      d.description ? h('p', { class: 'ci-desc' }, d.description) : null,
+      ...(d.skills || []).map((sk) => h('p', { class: 'ci-skill' }, h('b', {}, sk.name), sk.base != null ? h('small', {}, ` ${sk.base} + ${sk.dice} dice`) : null, ` ${sk.text || ''}`)),
+      lore ? h('p', { class: 'ci-lore' }, '👁 ', lore) : h('p', { class: 'ci-hint' }, 'Discard a card to size it up and learn more.')) : null);
+  // sit on the half of the map away from the creature, so it and its action pills stay in view
+  requestAnimationFrame(() => {
+    const tok = document.querySelector(`#app [data-tap="creature:${c.id}"]`); const wrap = box.parentElement;
+    if (!tok || !wrap) return;
+    const t = tok.getBoundingClientRect(); const w = wrap.getBoundingClientRect();
+    if (t.top + t.height / 2 > w.top + w.height * 0.45) box.classList.add('ci-top');
+  });
+  return box;
 }
