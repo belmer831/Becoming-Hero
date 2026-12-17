@@ -256,3 +256,10 @@ test('player view: only the start room is revealed; walking in reveals a room, a
   const tmp = { revealed: {} }; E.revealArea(tmp, 'meadWest');
   assert.deepEqual(Object.keys(tmp.revealed).sort(), ['meadCenter', 'meadEast', 'meadNorth', 'meadSouth', 'meadWest']);
 });
+
+test('player view: revealing an area already on the list still opens up the rest of its room (Mead Hall bays have no walls)', () => {
+  const s = { revealed: { meadWest: true } };
+  E.revealArea(s, 'meadWest');
+  assert.deepEqual(Object.keys(s.revealed).sort(), ['meadCenter', 'meadEast', 'meadNorth', 'meadSouth', 'meadWest']);
+  assert.ok(CONNECTIONS.filter((c) => /^o-m/.test(c.id)).every((c) => c.door === null), 'bays open straight onto the centre');
+});

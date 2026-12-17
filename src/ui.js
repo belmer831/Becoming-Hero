@@ -126,9 +126,20 @@ function topBar(st) {
 function centroid(poly) { const xs = poly.map((p) => p[0]); const ys = poly.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }
 
 // What the players can see: areas a hero has stood in (plus the rest of that room). DM eyes shows all.
+// Rebuilt each render so that saves from older versions (before rooms were tracked) still show every
+// room a hero has walked into: the engine's list, where the heroes stand, and every "moves to" in the log.
+const AREA_BY_NAME = Object.fromEntries(Object.entries(AREAS).map(([id, a]) => [a.name, id]));
+const HERO_SHORTS = Object.values(HEROES).map((x) => x.short).join('|');
+let revealCache = { key: '', val: null };
 function revealedAreas(st) {
-  const tmp = { revealed: { ...(st.revealed || {}) } };
-  for (const hero of Object.values(st.heroes)) E.revealArea(tmp, hero.area);
+  const key = `${st.log.length}|${Object.keys(st.revealed || {}).length}|${Object.values(st.heroes).map((x) => x.area).join(',')}|${st.seed}`;
+  if (revealCache.key === key) return revealCache.val;
+  const tmp = { revealed: {} };
+  const seeds = new Set([...Object.keys(st.revealed || {}), ...Object.values(st.heroes).map((x) => x.area), LEVEL.heroStart]);
+  const re = new RegExp(`^(?:${HERO_SHORTS}) moves to (.+)\\.$`);
+  for (const l of st.log) { const m = re.exec(l.text); if (m && AREA_BY_NAME[m[1]]) seeds.add(AREA_BY_NAME[m[1]]); }
+  for (const a of seeds) E.revealArea(tmp, a);
+  revealCache = { key, val: tmp.revealed };
   return tmp.revealed;
 }
 function visibleFn(st) { const rev = revealedAreas(st); return (id) => ui.dmEyes || !!rev[id]; }

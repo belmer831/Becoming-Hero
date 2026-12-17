@@ -395,10 +395,10 @@ function moveCreature(s, c, to) {
 // (the Mead Hall bays) belong to the same room and are revealed together.
 export function revealArea(s, area) {
   if (!s.revealed) s.revealed = {};
-  const stack = [area];
+  const stack = [area]; const seen = new Set();
   while (stack.length) {
-    const a = stack.pop(); if (s.revealed[a]) continue;
-    s.revealed[a] = true;
+    const a = stack.pop(); if (seen.has(a)) continue;
+    seen.add(a); s.revealed[a] = true;
     for (const c of CONNECTIONS) if (!c.door && (c.a === a || c.b === a)) stack.push(c.a === a ? c.b : c.a);
   }
 }
