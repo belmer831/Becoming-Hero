@@ -19,7 +19,7 @@ export function createGame({ seed = 1, variants = {} } = {}) {
     seed, rng: 0, variants: v, uid: 0,
     round: 1, phase: 'hero', activeHero: null, acted: [], lastHero: null,
     heroes: {}, creatures: {}, doors: {}, props: {}, zones: {}, discovered: {}, revealed: {}, journal: {},
-    investigated: {}, onceUsed: {},
+    investigated: {}, onceUsed: {}, findings: [],
     flags: { powderKnown: false, dartArmed: true, dartKnown: false, springKnown: false, beardBy: null, dhgAwake: false, keyHolder: null, chestOpen: false },
     dm: { hand: [], deck: [], discard: [], active: null, last: null, playsLeft: 0, activationsLeft: 0, kos: 0, tkos: 0, powers: [], powerDeck: [], drewThisPhase: false },
     sun: { remaining: LEVEL.sunTrackerCards, flipped: 0 },
@@ -501,6 +501,7 @@ function investigate(s, h, params) {
     if (!c || c.area !== h.area) fail('Investigate a creature in your area.');
     s.journal[c.type] = true;
     log(s, ENEMY_LORE[c.type].text, 'story');
+    addFinding(s, { kind: 'lore', type: c.type, area: c.area, hero: h.id, lines: [ENEMY_LORE[c.type].text] });
     return;
   }
   const area = params.area || h.area;
@@ -511,8 +512,10 @@ function investigate(s, h, params) {
   if (step >= room.investigate.length) { log(s, `There's nothing more to find in ${AREAS[area].name}.`, 'story'); return; }
   const entry = room.investigate[step];
   s.investigated[roomKey] = step + 1;
+  const from = s.log.length;
   log(s, entry.text, 'story');
   if (entry.effect) applyRoomEffect(s, h, entry.effect);
+  addFinding(s, { kind: 'room', room: roomKey, area, hero: h.id, lines: s.log.slice(from).map((l) => l.text) });
   if (entry.prompt) s.prompt = { heroId: h.id, room: roomKey, text: entry.text, options: entry.prompt.map((o) => o.label) };
 }
 
@@ -523,9 +526,19 @@ export function answerPrompt(s, index) {
   const opt = ROOMS[room].investigate[step].prompt[index];
   if (!opt) fail('No such option.');
   s.prompt = null;
+  const from = s.log.length;
   log(s, `${HEROES[heroId].short}: ${opt.label}.`);
   if (opt.effect) applyRoomEffect(s, s.heroes[heroId], opt.effect);
+  const f = [...(s.findings || [])].reverse().find((x) => x.kind === 'room' && x.room === room);
+  if (f) f.lines.push(...s.log.slice(from).map((l) => l.text));
   return s;
+}
+
+// What investigating turned up, kept per room so the player can bring it back later.
+function addFinding(s, f) {
+  s.findings ||= [];
+  s.findingSeq = (s.findingSeq || 0) + 1;
+  s.findings.push({ seq: s.findingSeq, ...f });
 }
 
 function applyRoomEffect(s, h, e) {

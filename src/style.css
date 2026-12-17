@@ -295,3 +295,51 @@ select,input{font-size:16px}
 .radial.preview .rpill{opacity:.55;animation:none}
 .radial.solid .rpill{animation:pop .16s ease-out}
 @keyframes pop{from{transform:translate(-50%,-50%) scale(.6);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+/* Sun deck: two piles, cards fly between them */
+.sun-stage{width:min(460px,94vw);text-align:center;cursor:pointer}
+.sun-stage .stage-head{display:flex;align-items:center;justify-content:center;gap:12px}
+.sun-stage .stage-head h2{margin:0}
+.sun-piles{position:relative;width:236px;height:150px;margin:22px auto 34px;perspective:900px}
+.sun-piles .pile{position:absolute;top:0;width:96px;height:134px}
+.sun-piles .pile.sun{left:0}.sun-piles .pile.moon{left:140px}
+.pile .layer{position:absolute;inset:0;border-radius:10px;border:3px solid #6d4a18;transform:translate(calc(var(--i) * -2px),calc(var(--i) * -2.5px));display:grid;place-items:center;box-shadow:0 2px 4px rgba(0,0,0,.4)}
+.pile.sun .layer{background:radial-gradient(circle at 50% 35%,#fff3cf,#f1cf86 70%,#d9a447)}
+.pile.moon .layer{background:radial-gradient(circle at 40% 30%,#3b4a7a,#141a33);border-color:#28305a}
+.pile .layer.ghost{background:none;border:2px dashed #6d5537;box-shadow:none}
+.pile .sun-face{width:64px;height:64px}.pile .sun-back{width:70px;height:70px}
+.pile-count{position:absolute;left:0;right:0;bottom:-34px;font:400 26px/1 'Uncial Antiqua',serif;color:#ffcc4d}
+.pile.moon .pile-count{color:#cfd8f2}
+.pile-count.tick{animation:tick .45s ease-out}
+@keyframes tick{0%{transform:scale(1.6)}100%{transform:scale(1)}}
+.sun-piles .sun-card.fly{position:absolute;top:0;width:96px;height:134px;z-index:3;animation:flyMoon .7s cubic-bezier(.3,.6,.3,1) both}
+.sun-piles .sun-card.fly .sun-face{width:64px;height:64px}.sun-piles .sun-card.fly .sun-back{width:70px;height:70px}
+.sun-card.fly.to-moon{left:0}
+.sun-card.fly.to-sun{left:140px;animation-name:flySun}
+@keyframes flyMoon{0%{transform:translate(0,0) rotateY(0)}45%{transform:translate(70px,-34px) rotateY(90deg) scale(1.12)}100%{transform:translate(140px,0) rotateY(180deg)}}
+@keyframes flySun{0%{transform:translate(0,0) rotateY(180deg)}45%{transform:translate(-70px,-34px) rotateY(90deg) scale(1.12)}100%{transform:translate(-140px,0) rotateY(0)}}
+.sun-card.fly{animation-fill-mode:both}
+.sun-card.fly:not(:last-child){}
+@media (prefers-reduced-motion:reduce){.sun-card.fly{animation-duration:.01s!important}}
+/* investigate findings */
+.find-bg{position:absolute;inset:0;z-index:8;background:rgba(10,8,6,.45);display:grid;place-items:center;padding:14px}
+.find-card{position:relative;width:min(360px,100%);max-height:88%;display:flex;flex-direction:column;background:linear-gradient(180deg,#f8ecd2,#ead5ab);color:#2a1d10;border:3px solid #6d4a18;border-radius:18px;padding:40px 20px 16px;box-shadow:0 18px 40px rgba(0,0,0,.6);animation:findIn .28s cubic-bezier(.2,.8,.3,1.2)}
+@keyframes findIn{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+.find-card.tucking{animation:none}
+.find-eye{position:absolute;left:50%;top:-34px;transform:translateX(-50%);width:96px;height:66px;padding:6px 8px 2px;background:#2a1d10;border:3px solid #6d4a18;border-radius:50%}
+.eye-svg{width:100%;height:100%;overflow:visible}
+.eye-svg .iris{animation:look 5s ease-in-out infinite}
+.eye-svg .lid{transform-origin:50% 50%;animation:blink 4.5s infinite}
+@keyframes look{0%,30%{transform:translateX(0)}40%,55%{transform:translateX(-9px)}65%,85%{transform:translateX(8px)}100%{transform:translateX(0)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.find-card h3{margin:0 0 8px;text-align:center;font:400 24px/1.15 'Uncial Antiqua',serif;color:#5b3a10}
+.find-body{overflow-y:auto;font-size:18px;line-height:1.45;-webkit-overflow-scrolling:touch}
+.find-body p{margin:0 0 10px}.find-body p.lead{font-style:italic}
+.find-body h4{margin:4px 0;font-size:16px;color:#6d4a18}
+.find-body hr{border:0;border-top:1px dashed #b89a6a;margin:10px 0}
+.find-x{position:absolute;right:8px;top:8px;width:36px;height:36px;padding:0;border-radius:50%;background:transparent;border:1px solid #b89a6a;color:#5b3a10;font-size:20px}
+.find-ok,.find-opts button{margin-top:8px;min-height:46px;border-radius:12px;background:#2a1d10;color:#f8ecd2;border:2px solid #e0b040;font-weight:700;font-size:17px}
+.find-opts{display:flex;gap:8px;flex-wrap:wrap}.find-opts button{flex:1}
+.map-fab .eye-drawer{width:32px;height:32px;align-self:center;padding:4px;border-color:#b98a3c}
+.eye-drawer .eye-svg .iris,.eye-drawer .eye-svg .lid{animation:none}
+.eye-drawer.pulse{animation:eyePulse .6s ease-out}
+@keyframes eyePulse{0%{transform:scale(1.8);box-shadow:0 0 0 6px rgba(255,213,74,.6)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,213,74,0)}}

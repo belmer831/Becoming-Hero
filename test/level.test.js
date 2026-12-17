@@ -85,6 +85,19 @@ test('spring door: Hallway investigate 2 lets a clever hero disarm it', () => {
   assert.equal(s.doors['d-hall-rec'].springArmed, false);
 });
 
+test('investigating keeps what was found per room, including the answer to a prompt', () => {
+  const s = game(); only(s, []);
+  place(s, 'thief', 'hallway');
+  const h = startTurn(s, 'thief');
+  E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', {});
+  E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', {});
+  E.answerPrompt(s, 0);
+  const f = s.findings.filter((x) => x.room === 'hallway');
+  assert.equal(f.length, 2);
+  assert.equal(f[0].area, 'hallway');
+  assert.ok(f[1].lines.some((l) => /disarm/i.test(l)), 'the prompt answer is added to the finding');
+});
+
 test('spring door: a Moronic hero (Terrence) fumbles the disarm and is forced through', () => {
   const s = game(); only(s, []);
   place(s, 'troll', 'hallway');

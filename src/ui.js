@@ -34,7 +34,7 @@ const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridg
 
 function newGame(variants, seed) {
   ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants });
-  ui.history = []; ui.error = ''; ui.sel = {}; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0;
+  ui.history = []; ui.error = ''; ui.sel = {}; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0; ui.findSeen = 0; ui.findOpen = null;
   save(); render();
 }
 function dispatch(action) {
@@ -52,7 +52,7 @@ function dispatch(action) {
   }
   save(); render();
 }
-function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; ui.sunSeen = Math.min(ui.sunSeen, ui.s.sunSeq || 0); save(); render(); }
+function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; ui.sunSeen = Math.min(ui.sunSeen, ui.s.sunSeq || 0); ui.findSeen = Math.min(ui.findSeen || 0, ui.s.findingSeq || 0); ui.findOpen = null; save(); render(); }
 function save() { try { localStorage.setItem('bh-proto', JSON.stringify(ui.s)); } catch (_) {} }
 function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); return true; } } catch (_) {} return false; }
 
@@ -88,9 +88,11 @@ function render() {
   const st = s();
   root.append(hud(st));
   ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets : null;
-  root.append(mapView(st));
+  const mv = mapView(st);
+  root.append(mv);
   root.append(dock(st));
-  const block = blockingPanel(st);
+  const fd = findingDialog(st); if (fd) mv.append(fd);
+  const block = st.prompt && !st.result && !st.pending ? null : blockingPanel(st);
   if (block) root.append(sheetView(null, block, { modal: true }));
   else if (ui.sheet) { const sh = sheetFor(st, ui.sheet); if (sh) root.append(sh); }
   if (ui.modal === 'sun') root.append(sunStage(st, []));
@@ -280,6 +282,7 @@ function mapView(st) {
   const zoomBy = (f) => { ui.view.scale = Math.min(4, Math.max(0.5, ui.view.scale * f)); render(); };
   g.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
   const fab = h('div', { class: 'map-fab' },
+    findingsFor(st, selectedArea(st)).length ? h('button', { class: 'eye-drawer', title: 'What you found here', onclick: () => { ui.findOpen = selectedArea(st); render(); } }, html(EYE_SVG)) : null,
     h('button', { title: ui.view.mode === 'close' ? 'Show the whole level' : 'Close-up on the active hero', onclick: () => { ui.view.mode = ui.view.mode === 'close' ? 'level' : 'close'; render(); } }, ui.view.mode === 'close' ? '⤢' : '⌖'),
     h('button', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
     h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'));
@@ -609,9 +612,9 @@ function modal() {
 // ------------------------------------------------------------------ boot
 function boot(data) {
   try { ui.sunQuick = localStorage.getItem('bh-sun-quick') === '1'; } catch (_) {}
-  if (data && data.s && data.s.heroes) { ui.s = data.s; ui.sunSeen = ui.s.sunSeq || 0; render(); return; }
+  if (data && data.s && data.s.heroes) { ui.s = data.s; ui.sunSeen = ui.s.sunSeq || 0; ui.findSeen = ui.s.findingSeq || 0; render(); return; }
   if (!load() || !ui.s.heroes) newGame(defaultVariants());
-  else { ui.sunSeen = ui.s.sunSeq || 0; render(); }
+  else { ui.sunSeen = ui.s.sunSeq || 0; ui.findSeen = ui.s.findingSeq || 0; render(); }
 }
 function start() {
   window.claude?.hot?.snapshot?.(() => ({ s: ui.s }));
@@ -677,40 +680,49 @@ function sunMeaning(st, e) {
   }
 }
 
-// The centre-stage overlay: cards flip one by one, then the par track shows where the team stands.
+// The centre-stage overlay: cards fly from the daylight pile to the flipped pile, then it moves on by itself.
+function sunPile(n, kind) {
+  const layers = Math.min(n, 7);
+  const pile = h('div', { class: `pile ${kind}${n ? '' : ' empty'}` });
+  for (let i = 0; i < layers; i++) pile.append(h('div', { class: 'layer', style: `--i:${layers - 1 - i}`, html: kind === 'sun' ? (i === layers - 1 ? sunFace(false) : '') : (i === layers - 1 ? MOON_BACK : '') }));
+  if (!n) pile.append(h('div', { class: 'layer ghost' }));
+  pile.append(h('div', { class: 'pile-count' }, String(n)));
+  return pile;
+}
 function sunStage(st, events) {
-  const done = () => { ui.sunSeen = st.sunSeq || 0; if (ui.modal === 'sun') ui.modal = null; render(); };
+  clearTimeout(ui.sunTimer);
+  const done = () => { clearTimeout(ui.sunTimer); ui.sunSeen = st.sunSeq || 0; if (ui.modal === 'sun') ui.modal = null; render(); };
   const latest = events[events.length - 1];
-  const cards = [];
-  let delay = 0;
+  const flips = []; let delay = 250;
+  const total = events.filter((e) => e.dir === 'flip').reduce((n, e) => n + e.n, 0) - events.filter((e) => e.dir === 'return').length;
   for (const e of events) {
-    const startNo = e.dir === 'flip' ? e.flipped - e.n + 1 : e.flipped + 1;
     for (let i = 0; i < Math.max(1, e.n); i++) {
-      const no = e.dir === 'flip' ? startNo + i : startNo;
-      cards.push(h('div', { class: `sun-card ${e.dir === 'flip' ? 'flip-in' : 'flip-back'} k-${e.kind}`, style: `animation-delay:${delay}ms` },
-        h('div', { class: 'face front', html: sunFace(e.kind === 'downed' || e.kind === 'tko') + `<div class="no">${no}<small>of ${LEVEL.sunTrackerCards}</small></div>` }),
+      flips.push(h('div', { class: `sun-card fly ${e.dir === 'flip' ? 'to-moon' : 'to-sun'} k-${e.kind}`, style: `animation-delay:${delay}ms` },
+        h('div', { class: 'face front', html: sunFace(e.kind === 'downed' || e.kind === 'tko') }),
         h('div', { class: 'face back', html: MOON_BACK })));
-      delay += 550;
+      delay += 450;
     }
   }
-  const total = events.filter((e) => e.dir === 'flip').reduce((n, e) => n + e.n, 0) - events.filter((e) => e.dir === 'return').length;
-  const meaning = latest ? sunMeaning(st, latest) : { title: 'The Sun Tracker', text: 'One card flips at the start of every hero turn. Downing a hero costs that hero\'s VP value in cards; a total knockout costs one more; a one-shot kill wins one back. Finish with fewer cards flipped for more VP. If the pile runs out, the Dungeon is lost.' };
-  const portrait = latest && latest.hero ? html(portraitSvg(latest.hero, 84, 'stage-portrait')) : null;
-  const pace = paceText(st);
+  const animEnd = delay + 700;
+  // before the flips: the piles as they were; the numbers tick over when the cards land
+  const before = { left: st.sun.remaining + total, flipped: st.sun.flipped - total };
+  const piles = h('div', { class: 'sun-piles' + (flips.length ? '' : ' still') },
+    sunPile(flips.length ? before.left : st.sun.remaining, 'sun'),
+    sunPile(flips.length ? before.flipped : st.sun.flipped, 'moon'),
+    ...flips);
+  const title = latest ? { turn: `${latest.hero ? HEROES[latest.hero].short + "'s turn" : 'A new turn'}`, round: 'A new round', downed: `${latest.hero ? HEROES[latest.hero].short : 'A hero'} is down!`, tko: 'Total knockout', oneShot: 'One clean blow!' }[latest.kind] || 'The Sun Tracker' : 'The Sun Tracker';
+  const portrait = latest && latest.hero ? html(portraitSvg(latest.hero, 64, 'stage-portrait')) : null;
   const box = h('div', { class: 'sun-stage', role: 'dialog', 'aria-label': 'Sun Tracker' },
-    h('div', { class: 'stage-head' }, portrait, h('div', {}, h('h2', {}, meaning.title), h('p', {}, meaning.text))),
-    cards.length ? h('div', { class: 'sun-cards' }, cards) : h('div', { class: 'sun-cards' }, h('div', { class: 'sun-card static' }, h('div', { class: 'face front', html: sunFace(false) + `<div class="no">${st.sun.flipped}<small>flipped</small></div>` }))),
-    cards.length ? h('p', { class: 'stage-delta', style: `animation-delay:${delay}ms` }, total >= 0 ? `${total} card${total === 1 ? '' : 's'} flipped · ${st.sun.remaining} left` : `A card returns · ${st.sun.remaining} left`) : null,
-    h('div', { class: 'stage-track', style: `animation-delay:${delay + 150}ms;--d:${delay + 300}ms` },
-      h('h3', {}, 'Team victory thresholds'),
-      parTrack(st, { big: true, highlight: Math.max(0, total) }),
-      h('p', { class: `pace vp${pace.vp}` }, pace.line),
-      h('p', { class: 'small' }, 'Hero VP for the Cellars is set by how many Sun Tracker cards are flipped when the quest ends: 25 or fewer earns 3 VP, 30 or fewer 2 VP, 35 or fewer 1 VP. Each hero\'s own VP value (Terrence 3, Leah 2, Warren 2) is what it costs the team when that hero is downed.')),
-    h('div', { class: 'stage-foot' },
-      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: ui.sunQuick ? true : null, onchange: (ev) => { ui.sunQuick = ev.target.checked; try { localStorage.setItem('bh-sun-quick', ui.sunQuick ? '1' : '0'); } catch (_) {} } }), ' Skip this screen for ordinary turn flips (knockouts always show)'),
-      h('button', { class: 'big onward', onclick: done }, 'Onward')));
-  const bg = h('div', { class: 'stage-bg', onclick: (ev) => { if (ev.target === bg) done(); } }, box);
-  setTimeout(() => bg.querySelector('.onward')?.focus(), 0);
+    h('div', { class: 'stage-head' }, portrait, h('h2', {}, title)),
+    piles,
+    h('div', { class: 'stage-track', style: `animation-delay:${Math.max(0, delay - 200)}ms;--d:${delay}ms` }, parTrack(st, { big: true, highlight: Math.max(0, total) })));
+  const bg = h('div', { class: 'stage-bg', onclick: done }, box);
+  if (flips.length) {
+    // swap the pile counts as the cards land
+    setTimeout(() => { const c = piles.querySelectorAll('.pile-count'); if (c[0]) { c[0].textContent = st.sun.remaining; c[1].textContent = st.sun.flipped; c.forEach((x) => x.classList.add('tick')); } }, animEnd - 300);
+    const hold = latest && (latest.kind === 'downed' || latest.kind === 'tko') ? 2600 : 1300;
+    ui.sunTimer = setTimeout(() => { if (bg.isConnected) done(); }, animEnd + hold);
+  }
   bg.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') done(); });
   return bg;
 }
@@ -733,7 +745,8 @@ function toastView(st) {
   const box = h('div', { class: 'toasts' });
   if (ui.error) box.append(h('div', { class: 'toast err', onclick: () => { ui.error = ''; render(); } }, ui.error));
   const from = Math.min(ui.toastFrom ?? st.log.length, st.log.length);
-  for (const l of st.log.slice(from).filter((x) => x.kind !== 'sun').slice(-3)) box.append(h('div', { class: 'toast fade log-' + l.kind, onclick: () => { ui.sheet = { kind: 'log' }; render(); } }, l.text));
+  const shown = new Set(freshFindings(st).flatMap((f) => f.lines));
+  for (const l of st.log.slice(from).filter((x) => x.kind !== 'sun' && !shown.has(x.text)).slice(-3)) box.append(h('div', { class: 'toast fade log-' + l.kind, onclick: () => { ui.sheet = { kind: 'log' }; render(); } }, l.text));
   return box;
 }
 
@@ -1050,7 +1063,8 @@ function sheetFor(st, sh) {
         h('button', { onclick: go(() => { ui.modal = 'bridged'; }) }, `Bridged content (${BRIDGED.length})`),
         h('button', { onclick: () => { ui.sheet = { kind: 'manual' }; render(); } }, 'Manual tools'),
         h('button', { onclick: () => { ui.sheet = { kind: 'odds' }; render(); } }, 'Dice odds'),
-        h('button', { onclick: go(() => { ui.modal = 'sun'; }) }, 'Sun Tracker')));
+        h('button', { onclick: go(() => { ui.modal = 'sun'; }) }, 'Sun Tracker'),
+        h('label', { class: 'menu-toggle' }, h('input', { type: 'checkbox', checked: ui.sunQuick ? true : null, onchange: (ev) => { ui.sunQuick = ev.target.checked; try { localStorage.setItem('bh-sun-quick', ui.sunQuick ? '1' : '0'); } catch (_) {} } }), ' Skip the Sun deck for ordinary turn flips')));
     }
     case 'log': return sheetView('Game log', logView(st));
     case 'manual': return sheetView('Manual tools', manualTools(st));
@@ -1290,4 +1304,72 @@ function enableCardDrag(card, uid) {
     const cancel = () => { const d = drag; cleanup(); if (d) { d.holder.remove(); d.els.forEach((el) => el.classList.remove('drag-target', 'drag-snap')); card.classList.remove('dragging'); render(); } };
     window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
   });
+}
+
+// ---- investigate findings: a centred dialog with an eye; closing tucks it into a small eye button
+const EYE_SVG = `<svg viewBox="0 0 100 64" class="eye-svg"><g class="lid"><path d="M4 32 Q50 -8 96 32 Q50 72 4 32Z" fill="#fdf6e3" stroke="#5b3a10" stroke-width="5"/><g class="iris"><circle cx="50" cy="32" r="17" fill="#3f8f6c"/><circle cx="50" cy="32" r="17" fill="none" stroke="#1f4f3a" stroke-width="3"/><circle cx="50" cy="32" r="8" fill="#111"/><circle cx="44" cy="26" r="4" fill="#fff"/></g><path d="M20 18 L14 10 M35 10 L33 2 M50 7 V-1 M65 10 L67 2 M80 18 L86 10" stroke="#5b3a10" stroke-width="4" stroke-linecap="round"/></g></svg>`;
+function selectedArea(st) {
+  if (ui.sel.mapArea && AREAS[ui.sel.mapArea]) return ui.sel.mapArea;
+  return st.activeHero ? st.heroes[st.activeHero].area : null;
+}
+function findingsFor(st, area) {
+  if (!area) return [];
+  const room = AREAS[area].room; const here = new Set(Object.values(st.creatures).filter((c) => !c.dead && c.area === area).map((c) => c.type));
+  const seenLore = new Set();
+  return (st.findings || []).filter((f) => {
+    if (f.kind === 'room') return f.room === room;
+    if (f.kind === 'lore' && here.has(f.type) && !seenLore.has(f.type)) { seenLore.add(f.type); return true; }
+    return false;
+  });
+}
+function freshFindings(st) { return (st.findings || []).filter((f) => f.seq > (ui.findSeen || 0)); }
+function findingTitle(f) {
+  if (f.kind === 'lore') return CREATURES[f.type].name;
+  return AREAS[f.area] ? (AREAS[f.area].room === 'meadhall' ? 'The Mead Hall' : AREAS[f.area].name) : 'What you found';
+}
+function findingDialog(st) {
+  let list, title, options = null, closable = true, area = null;
+  if (st.prompt && !st.result && !st.pending) {
+    const f = freshFindings(st).filter((x) => x.kind === 'room' && x.room === st.prompt.room).pop();
+    title = f ? findingTitle(f) : 'You find something';
+    list = [{ lines: [st.prompt.text] }];
+    options = st.prompt.options; closable = false;
+  } else if (freshFindings(st).length && !blockingPanel(st)) {
+    list = freshFindings(st); title = findingTitle(list[list.length - 1]); area = list[list.length - 1].area;
+  } else if (ui.findOpen) {
+    list = findingsFor(st, ui.findOpen); area = ui.findOpen;
+    if (!list.length) { ui.findOpen = null; return null; }
+    title = AREAS[area].room === 'meadhall' ? 'The Mead Hall' : AREAS[area].name;
+  } else return null;
+  const close = () => {
+    const card = bg.querySelector('.find-card'); const from = card.getBoundingClientRect();
+    const ghost = card.cloneNode(true);
+    ui.findSeen = st.findingSeq || 0; ui.findOpen = null; ui.toastFrom = st.log.length;
+    if (area) ui.sel.mapArea = area;
+    render();
+    const eye = document.querySelector('.eye-drawer');
+    if (!eye) return;
+    const to = eye.getBoundingClientRect();
+    Object.assign(ghost.style, { position: 'fixed', left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px', margin: 0, zIndex: 60, transformOrigin: 'center', transition: 'transform .42s cubic-bezier(.5,0,.75,0), opacity .42s ease-in', pointerEvents: 'none' });
+    ghost.classList.add('tucking');
+    document.body.append(ghost);
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    requestAnimationFrame(() => requestAnimationFrame(() => { ghost.style.transform = `translate(${dx}px,${dy}px) scale(.06)`; ghost.style.opacity = '.4'; }));
+    setTimeout(() => { ghost.remove(); eye.classList.add('pulse'); }, 450);
+  };
+  const body = h('div', { class: 'find-body' });
+  list.forEach((f, i) => {
+    if (list.length > 1 && f.kind === 'lore') body.append(h('h4', {}, CREATURES[f.type].name));
+    f.lines.forEach((l, j) => body.append(h('p', { class: j === 0 ? 'lead' : '' }, l)));
+    if (i < list.length - 1) body.append(h('hr'));
+  });
+  const card = h('div', { class: 'find-card', role: 'dialog', 'aria-label': title },
+    h('div', { class: 'find-eye', html: EYE_SVG }),
+    closable ? h('button', { class: 'find-x', title: 'Close', onclick: close }, '×') : null,
+    h('h3', {}, title),
+    body,
+    options ? h('div', { class: 'find-opts' }, options.map((o, i) => h('button', { onclick: () => dispatch({ type: 'answerPrompt', index: i }) }, o)))
+      : h('button', { class: 'find-ok', onclick: close }, 'Got it'));
+  const bg = h('div', { class: 'find-bg' }, card);
+  return bg;
 }
