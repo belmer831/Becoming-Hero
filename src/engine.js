@@ -170,16 +170,24 @@ const countsTowardLimit = (def) => def.type !== 'Instant' && !(def.keywords || [
 
 // ------------------------------------------------------------------ sun tracker
 
-function flipSun(s, n, why) {
+// Every flip or return is also recorded in s.sunFeed so the UI can stage it.
+// cause: { kind: 'turn' | 'round' | 'downed' | 'tko' | 'oneShot', hero? }
+function sunEvent(s, ev) {
+  s.sunSeq = (s.sunSeq || 0) + 1;
+  s.sunFeed = [...(s.sunFeed || []).slice(-9), { seq: s.sunSeq, round: s.round, flipped: s.sun.flipped, remaining: s.sun.remaining, ...ev }];
+}
+function flipSun(s, n, why, cause = {}) {
+  let done = 0;
   for (let i = 0; i < n; i++) {
     if (s.sun.remaining <= 0) break;
-    s.sun.remaining--; s.sun.flipped++;
+    s.sun.remaining--; s.sun.flipped++; done++;
   }
+  sunEvent(s, { dir: 'flip', n: done, why, ...cause });
   log(s, `Sun Tracker: flipped ${n} (${why}). ${s.sun.remaining} left.`, 'sun');
   if (s.sun.remaining <= 0 && !s.result) endGame(s, 'dm', 'The Sun Tracker ran out. The Heroes lose the Dungeon.');
 }
 function unflipSun(s, why) {
-  if (s.sun.flipped > 0) { s.sun.flipped--; s.sun.remaining++; log(s, `Sun Tracker: one card returned (${why}).`, 'sun'); }
+  if (s.sun.flipped > 0) { s.sun.flipped--; s.sun.remaining++; sunEvent(s, { dir: 'return', n: 1, why, kind: 'oneShot' }); log(s, `Sun Tracker: one card returned (${why}).`, 'sun'); }
 }
 
 export function score(s) {
@@ -212,7 +220,7 @@ export function startHeroTurn(s, id) {
   const h = s.heroes[id];
   s.activeHero = id; h.played = 0; h.moved = false; h.nextAttackBonus = 0; h.statuses = {};
   log(s, `${HEROES[id].short}'s turn.`, 'turn');
-  if (s.variants.sunTracker === 'heroTurn') flipSun(s, 1, 'start of a hero turn');
+  if (s.variants.sunTracker === 'heroTurn') flipSun(s, 1, `start of ${HEROES[id].short}'s turn`, { kind: 'turn', hero: id });
   if (s.result) return s;
   if (h.skipNext) { h.skipNext = false; log(s, `${HEROES[id].short} loses this turn.`); return endHeroTurn(s, id, []); }
   return s;
@@ -319,7 +327,7 @@ export function dmEndPhase(s) {
 function newRound(s) {
   s.round++; s.acted = [];
   log(s, `Round ${s.round}.`, 'turn');
-  if (s.variants.sunTracker === 'round') flipSun(s, 1, 'new round');
+  if (s.variants.sunTracker === 'round') flipSun(s, 1, 'new round', { kind: 'round' });
 }
 
 export function dmSummon(s, area) {
@@ -988,7 +996,7 @@ function applyWounds(s, u, n, by, why, wasFresh = false) {
     log(s, `${HEROES[u.id].short} is downed!`, 'kill');
     {
       s.dm.kos++;
-      flipSun(s, HEROES[u.id].vp, `${HEROES[u.id].short} downed`);
+      flipSun(s, s.variants.koFlips === 'one' ? 1 : HEROES[u.id].vp, `${HEROES[u.id].short} downed`, { kind: 'downed', hero: u.id });
       const p = s.dm.powerDeck.shift();
       if (p) { s.dm.powers.push(p); log(s, `The Dungeon Master gains a Dungeon Power: ${DUNGEON_POWERS[p].name}. ${DUNGEON_POWERS[p].text}`, 'dm'); if (p === 'redAlert') for (const z of Object.values(s.zones)) z.active = true; }
     }
@@ -1002,7 +1010,7 @@ function tko(s) {
   if (s.result) return;
   s.dm.tkos++;
   log(s, 'TOTAL KNOCK OUT! The whole party is down.', 'kill');
-  flipSun(s, 1, 'TKO');
+  flipSun(s, 1, 'TKO', { kind: 'tko' });
   if (s.result) return;
   s.dm.powers = [];
   // Reset uncleared zones that are active, return heroes to the checkpoint.
@@ -1158,8 +1166,13 @@ function creatureAttack(s, c, spec, name, p) {
 
 export function manual(s, action) {
   const { op } = action;
-  if (op === 'wound') { const u = s.heroes[action.id] || s.creatures[action.id]; if (action.delta > 0) applyWounds(s, u, action.delta, null, 'manual'); else { u.wounds = Math.max(0, u.wounds + action.delta); if (u.downed && u.wounds < woundCap(s, u)) u.downed = false; } }
-  else if (op === 'move') { const u = s.heroes[action.id] || s.creatures[action.id]; u.area = action.to; checkActivation(s); }
+  const pickUnit = () => { const u = s.heroes[action.id] || s.creatures[action.id]; if (!u) fail('Pick a hero or creature first.'); return u; };
+  if ((op === 'kills' || op === 'draw') && action.owner !== 'dm' && !s.heroes[action.id ?? action.owner]) fail('Pick a hero first.');
+  if (op === 'door' && !s.doors[action.id]) fail('Pick a door first.');
+  if (op === 'activateZone' && !s.zones[action.zone]) fail('Pick a zone first.');
+  if (op === 'move' && !AREAS[action.to]) fail('Pick an area first.');
+  if (op === 'wound') { const u = pickUnit(); if (action.delta > 0) applyWounds(s, u, action.delta, null, 'manual'); else { u.wounds = Math.max(0, u.wounds + action.delta); if (u.downed && u.wounds < woundCap(s, u)) u.downed = false; } }
+  else if (op === 'move') { const u = pickUnit(); u.area = action.to; checkActivation(s); }
   else if (op === 'kills') { s.heroes[action.id].kills = Math.max(0, s.heroes[action.id].kills + action.delta); }
   else if (op === 'door') { const d = s.doors[action.id]; Object.assign(d, action.set); checkActivation(s); }
   else if (op === 'wake') wakeBoss(s);

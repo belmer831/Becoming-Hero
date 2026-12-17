@@ -226,3 +226,16 @@ test('one-shot kill returns a Sun Tracker card', () => {
   }
   assert.ok(s.creatures['wh-rec'].dead);
 });
+
+test('KO flips: VP value by default (Oct notes), one card under the V1 Rules variant; each flip is recorded for the stage', () => {
+  for (const [v, want] of [['vp', 3], ['one', 1]]) {
+    const s = game({ koFlips: v }); only(s, []);
+    const before = s.sun.flipped;
+    place(s, 'troll', 'hallway'); E.manual(s, { op: 'wound', id: 'troll', delta: E.woundCap(s, s.heroes.troll) });
+    assert.equal(s.heroes.troll.downed, true);
+    assert.equal(s.sun.flipped - before, want);
+  }
+  const s = game(); startTurn(s, 'thief');
+  const ev = s.sunFeed.at(-1);
+  assert.equal(ev.kind, 'turn'); assert.equal(ev.hero, 'thief'); assert.equal(ev.n, 1); assert.equal(ev.flipped, 1);
+});

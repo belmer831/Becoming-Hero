@@ -91,6 +91,60 @@ select,input{background:#1f1a16;color:var(--ink);border:1px solid var(--edge);bo
 .activate{display:flex;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:700px){.map,.map.close{height:auto;aspect-ratio:1/1}}
+/* portraits */
+.portrait{display:block;flex:none;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.hero-row{display:grid;grid-template-columns:56px minmax(0,1fr);column-gap:10px;align-items:start}
+.hero-row>.row-portrait{grid-row:span 5}
+.hero-row.downed .row-portrait{filter:grayscale(1) brightness(.6)}
+.turn-picks{display:flex;flex-wrap:wrap;gap:10px}
+.hero-pick{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 14px}
+.active-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+/* par strip */
+.par-strip{margin:8px 16px 0;padding:8px 12px;border:1px solid var(--edge);border-radius:10px;background:linear-gradient(90deg,#2a2015,#1d1813);cursor:pointer}
+.par-head{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:6px}
+.par-head b{color:#ffcc4d}
+.dm-par{margin-left:auto;opacity:.8}
+.par-track .bands{display:flex;gap:2px;font-size:12px;margin-bottom:3px}
+.par-track .band{text-align:center;border-radius:4px 4px 0 0;padding:1px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#1a1410;font-weight:700}
+.par-track .cells{display:flex;gap:2px}
+.par-track .cell{flex:1;height:12px;border-radius:2px;opacity:.35;position:relative}
+.par-track .cell.flipped{opacity:1}
+.par-track .cell.here::after{content:'';position:absolute;left:50%;top:-9px;transform:translateX(-50%);border:5px solid transparent;border-top-color:#fff}
+.vp3{background:#f2c14e}.vp2{background:#c9ced6}.vp1{background:#c8865a}.vp0{background:#6d6258}.lost{background:#8e2b2b}
+.band.vp0,.band.lost{color:#f3eee6}
+.par-track.big .cells{gap:3px}.par-track.big .cell{height:30px;border-radius:4px}
+.par-track.big .band{font-size:13px;padding:3px 4px}
+.par-track .cell.new{animation:cellIn .5s ease-out both;animation-delay:var(--d,0ms)}
+@keyframes cellIn{from{transform:scaleY(.2);opacity:.35}to{transform:none;opacity:1}}
+/* sun stage */
+.stage-bg{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:14px;background:radial-gradient(circle at 50% 30%,rgba(255,190,80,.22),rgba(8,6,4,.88) 60%);animation:fadeIn .3s ease-out}
+.sun-stage{width:min(860px,100%);max-height:94vh;overflow-y:auto;background:linear-gradient(180deg,#2d2216,#18130e);border:2px solid #b98a3c;border-radius:18px;padding:18px 22px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.stage-head{display:flex;gap:14px;align-items:center}
+.stage-head h2{font:400 34px/1.05 'Uncial Antiqua',serif;color:#ffcc4d;margin:0 0 4px}
+.stage-head p{margin:0;font-size:17px}
+.sun-cards{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin:18px 0 8px;perspective:900px}
+.sun-card{width:150px;height:210px;position:relative;transform-style:preserve-3d}
+.sun-card .face{position:absolute;inset:0;border-radius:12px;backface-visibility:hidden;display:grid;place-items:center;align-content:center;border:3px solid #6d4a18}
+.sun-card .front{background:radial-gradient(circle at 50% 35%,#fff3cf,#f1cf86 70%,#d9a447);box-shadow:inset 0 0 0 6px rgba(255,255,255,.35)}
+.sun-card .back{background:radial-gradient(circle at 40% 30%,#3b4a7a,#141a33);transform:rotateY(180deg);border-color:#28305a}
+.sun-face{width:100px;height:100px}.sun-back{width:110px;height:110px}
+.sun-card .no{font:400 34px/1 'Uncial Antiqua',serif;color:#5b3a10;text-align:center}
+.sun-card .no small{display:block;font:600 13px 'Alegreya Sans',sans-serif;color:#7a5520}
+.sun-card.flip-in{animation:flipIn 1s cubic-bezier(.2,.7,.2,1) both}
+.sun-card.flip-back{animation:flipBack 1s cubic-bezier(.2,.7,.2,1) both}
+.sun-card.k-downed .front,.sun-card.k-tko .front{background:radial-gradient(circle at 50% 35%,#ffd9c9,#e98f6f 70%,#b4442c)}
+@keyframes flipIn{0%{transform:translateY(-40px) rotateY(180deg) scale(.8);opacity:0}25%{opacity:1}100%{transform:none}}
+@keyframes flipBack{0%{transform:none}100%{transform:translateY(-30px) rotateY(180deg) scale(.85)}}
+.stage-delta{text-align:center;font-weight:700;color:#ffcc4d;animation:fadeIn .4s both}
+.stage-track{animation:fadeIn .5s both;margin-top:6px}
+.stage-track h3{margin:6px 0}
+.pace{font-size:18px;font-weight:700;padding:6px 10px;border-radius:8px;color:#1a1410;display:inline-block}
+.pace.vp0{color:#f3eee6}
+.stage-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:10px}
+.onward{min-width:140px;min-height:48px;font-size:18px;background:#e0b040;color:#1a1410;font-weight:700}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.sun-card,.stage-bg,.stage-track,.stage-delta,.par-track .cell.new{animation:none!important}}
+@media(max-width:600px){.sun-card{width:110px;height:154px}.sun-face{width:72px;height:72px}.stage-head h2{font-size:26px}}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -207,6 +261,14 @@ const VARIANTS = {
     options: {
       heroTurn: { label: 'Flip at the start of each hero turn', source: 'V1 Rules.docx' },
       round:    { label: 'Flip once per round', source: 'No Grid Notes.docx, 10/10 plan' },
+    },
+  },
+  koFlips: {
+    label: 'Sun Tracker cards flipped when a hero is downed',
+    default: 'vp',
+    options: {
+      vp:  { label: "The hero's VP value (Terrence 3, Leah 2, Warren 2)", source: 'No Grid Notes.docx, 10/10 plan' },
+      one: { label: 'One card', source: 'V1 Rules.docx' },
     },
   },
   wakeRoll: {
@@ -816,8 +878,85 @@ const ENEMY_LORE = {
   honorguard: { bridged: true, text: "The Dwarf High Honor Guard. Even asleep his knuckles look dangerous. His belly is grotesque, engorged to bursting from the Keg Mother, and his beard is matted with ale. Drunk, he's half the warrior he was. Half of a legend is still a legend." },
 };
 
+// ---- src/art.js
+// Hero portraits: original drawings inspired by the 2014 character cards (Terrence's spiked
+// pauldrons and shield rune, Leah's black hood, Warren's hood, forked staff and glowing hand).
+// Each is the inner markup of a 100x100 SVG, built to read at token size (46px) and up.
+
+const TROLL = `
+<defs>
+  <radialGradient id="pt-troll-bg" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#d0644a"/><stop offset="1" stop-color="#6e2416"/></radialGradient>
+  <linearGradient id="pt-troll-skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa883"/><stop offset="1" stop-color="#5d6b4c"/></linearGradient>
+  <linearGradient id="pt-troll-iron" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8c8f96"/><stop offset="1" stop-color="#3b3d42"/></linearGradient>
+</defs>
+<circle cx="50" cy="50" r="50" fill="url(#pt-troll-bg)"/>
+<path d="M4 100 Q8 70 30 66 L70 66 Q92 70 96 100 Z" fill="#4a3a2c"/>
+<path d="M2 84 Q4 62 26 60 L36 74 Q20 78 14 96 Z" fill="url(#pt-troll-iron)" stroke="#1d1d20" stroke-width="1.5"/>
+<path d="M98 84 Q96 62 74 60 L64 74 Q80 78 86 96 Z" fill="url(#pt-troll-iron)" stroke="#1d1d20" stroke-width="1.5"/>
+<path d="M10 64 L6 44 L18 60 Z M24 60 L24 40 L32 60 Z M90 64 L94 44 L82 60 Z M76 60 L76 40 L68 60 Z" fill="#d9d4c7" stroke="#1d1d20" stroke-width="1.2"/>
+<circle cx="14" cy="76" r="1.8" fill="#c9c9c9"/><circle cx="22" cy="70" r="1.8" fill="#c9c9c9"/><circle cx="86" cy="76" r="1.8" fill="#c9c9c9"/><circle cx="78" cy="70" r="1.8" fill="#c9c9c9"/>
+<path d="M28 44 Q26 20 50 18 Q74 20 72 44 Q76 58 66 68 Q50 78 34 68 Q24 58 28 44 Z" fill="url(#pt-troll-skin)" stroke="#2a2f22" stroke-width="1.8"/>
+<path d="M27 40 Q20 34 18 42 Q22 46 28 46 Z M73 40 Q80 34 82 42 Q78 46 72 46 Z" fill="#7f8c6c" stroke="#2a2f22" stroke-width="1.2"/>
+<path d="M32 38 Q41 31 48 39 M52 39 Q59 31 68 38" fill="none" stroke="#2a2f22" stroke-width="3.2" stroke-linecap="round"/>
+<ellipse cx="40" cy="42" rx="3.4" ry="2.4" fill="#f2c94c"/><ellipse cx="60" cy="42" rx="3.4" ry="2.4" fill="#f2c94c"/>
+<circle cx="40.6" cy="42" r="1.1" fill="#1a1a1a"/><circle cx="59.4" cy="42" r="1.1" fill="#1a1a1a"/>
+<path d="M45 44 Q50 54 55 44 Q53 52 50 53 Q47 52 45 44 Z" fill="#6f7c5c"/>
+<path d="M36 60 Q50 66 64 60" fill="none" stroke="#2a2f22" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M38 61 L35 49 L42 60 Z M62 61 L65 49 L58 60 Z" fill="#f4ecd8" stroke="#2a2f22" stroke-width="1"/>
+<path d="M40 24 Q50 20 60 24" fill="none" stroke="#5d6b4c" stroke-width="2"/>
+<g transform="translate(50 88)"><circle r="9" fill="#6b4a2b" stroke="#2a1d10" stroke-width="1.6"/><path d="M0 -5 L4 3 L-4 3 Z" fill="none" stroke="#e7c66a" stroke-width="1.6"/></g>`;
+
+const THIEF = `
+<defs>
+  <radialGradient id="pt-thief-bg" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#a08f7a"/><stop offset="1" stop-color="#3d342b"/></radialGradient>
+  <linearGradient id="pt-thief-hood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3a40"/><stop offset="1" stop-color="#121214"/></linearGradient>
+  <radialGradient id="pt-thief-face" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#2b2420"/><stop offset="1" stop-color="#0b0a09"/></radialGradient>
+</defs>
+<circle cx="50" cy="50" r="50" fill="url(#pt-thief-bg)"/>
+<path d="M50 8 Q30 12 24 40 Q20 62 8 100 L92 100 Q80 62 76 40 Q70 12 50 8 Z" fill="url(#pt-thief-hood)" stroke="#000" stroke-width="1.5"/>
+<path d="M50 8 Q56 2 60 6 Q56 10 52 12 Z" fill="#26262b"/>
+<path d="M50 22 Q34 24 33 46 Q34 64 50 70 Q66 64 67 46 Q66 24 50 22 Z" fill="url(#pt-thief-face)"/>
+<path d="M35 44 Q50 38 65 44 L65 50 Q50 46 35 50 Z" fill="#1c1c20"/>
+<path d="M39 46 Q43 43 47 46 Q43 48 39 46 Z M53 46 Q57 43 61 46 Q57 48 53 46 Z" fill="#e8c66e"/>
+<path d="M37 56 Q50 62 63 56 L60 66 Q50 70 40 66 Z" fill="#26262b"/>
+<path d="M28 74 Q50 82 72 74" fill="none" stroke="#3e3e46" stroke-width="2"/>
+<path d="M44 76 L50 92 L56 76" fill="none" stroke="#2c2c33" stroke-width="2"/>
+<g transform="translate(68 84) rotate(-35)"><rect x="-2" y="-22" width="4" height="22" fill="#cfd5dc" stroke="#30343a" stroke-width="0.8"/><path d="M-2 -22 L0 -28 L2 -22 Z" fill="#eef2f6"/><rect x="-7" y="0" width="14" height="3" rx="1" fill="#8a6a3a"/><rect x="-1.8" y="3" width="3.6" height="9" fill="#4a3523"/></g>
+<path d="M66 54 L70 50 M72 58 L76 55" stroke="#fff6d8" stroke-width="1" opacity=".7"/>`;
+
+const WIZARD = `
+<defs>
+  <radialGradient id="pt-wiz-bg" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#3f8fb8"/><stop offset="1" stop-color="#132f45"/></radialGradient>
+  <linearGradient id="pt-wiz-robe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6f78"/><stop offset="1" stop-color="#14343a"/></linearGradient>
+  <radialGradient id="pt-wiz-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#bff6ff"/><stop offset="1" stop-color="#5fd3ff" stop-opacity="0"/></radialGradient>
+</defs>
+<circle cx="50" cy="50" r="50" fill="url(#pt-wiz-bg)"/>
+<g transform="translate(4 12)"><path d="M22 6 L22 100" stroke="#5a3d22" stroke-width="4" stroke-linecap="round"/>
+<path d="M22 14 L14 2 M22 14 L30 2 M22 14 L22 0" stroke="#5a3d22" stroke-width="3" stroke-linecap="round"/>
+<circle cx="22" cy="6" r="3" fill="#9ef0ff"/></g>
+<path d="M50 10 Q32 14 30 42 Q28 62 16 100 L86 100 Q74 62 70 42 Q68 14 50 10 Z" fill="url(#pt-wiz-robe)" stroke="#0b1d22" stroke-width="1.5"/>
+<path d="M50 24 Q37 26 36 46 Q38 62 50 66 Q62 62 64 46 Q63 26 50 24 Z" fill="#1d2326"/>
+<path d="M39.5 45 L47 43.5 M53 43.5 L60.5 45" stroke="#9ef0ff" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+<path d="M42 56 Q50 74 58 56 Q56 70 50 82 Q44 70 42 56 Z" fill="#c9c4b8"/>
+<path d="M46 60 L50 74 L54 60" stroke="#9c968a" stroke-width="0.8" fill="none"/>
+<path d="M30 62 Q22 70 24 78" stroke="#14343a" stroke-width="7" stroke-linecap="round" fill="none"/>
+<circle cx="76" cy="70" r="16" fill="url(#pt-wiz-glow)"/>
+<g fill="#e3d6c1" stroke="#6b5c48" stroke-width="0.8"><ellipse cx="76" cy="74" rx="6" ry="7"/><rect x="70.5" y="62" width="2.6" height="9" rx="1.3"/><rect x="73.8" y="59.5" width="2.6" height="11" rx="1.3"/><rect x="77.1" y="60" width="2.6" height="11" rx="1.3"/><rect x="80.4" y="62.5" width="2.4" height="9" rx="1.2"/></g>
+<path d="M76 54 L78 46 M86 60 L93 55 M88 72 L96 74 M66 58 L60 52" stroke="#d8fbff" stroke-width="1.6" stroke-linecap="round"/>`;
+
+const PORTRAITS = { troll: TROLL, thief: THIEF, wizard: WIZARD };
+const PORTRAITS_BRIDGED = 'Hero portraits are new drawings inspired by the character cards (Character Cards.ai, Character Cards_V2.ai) and the hero deck icons.';
+// Inner markup clipped to the round frame, for nesting inside another SVG (map tokens).
+function portraitInner(id) {
+  return `<clipPath id="pt-clip-${id}"><circle cx="50" cy="50" r="50"/></clipPath><g clip-path="url(#pt-clip-${id})">${PORTRAITS[id]}</g>`;
+}
+function portraitSvg(id, size = 64, cls = '') {
+  return `<svg viewBox="0 0 100 100" width="${size}" height="${size}" class="portrait ${cls}" role="img" aria-label="${id}">${portraitInner(id)}</svg>`;
+}
+
 // ---- src/bridged.js
 // One list of every invented piece of content or rule, shown in the "Bridged content" screen.
+
 
 
 
@@ -842,6 +981,7 @@ const RULE_GAPS = [
 ];
 
 const BRIDGED = [
+  { what: 'Hero portraits', why: PORTRAITS_BRIDGED },
   ...Object.entries(AREAS_BRIDGED).map(([k, why]) => ({ what: `Map: ${k}`, why })),
   ...Object.entries(CONNECTIONS_BRIDGED).map(([k, why]) => ({ what: 'Hidden door', why })),
   ...Object.entries(ROOMS).flatMap(([k, r]) => [
@@ -1031,16 +1171,24 @@ const countsTowardLimit = (def) => def.type !== 'Instant' && !(def.keywords || [
 
 // ------------------------------------------------------------------ sun tracker
 
-function flipSun(s, n, why) {
+// Every flip or return is also recorded in s.sunFeed so the UI can stage it.
+// cause: { kind: 'turn' | 'round' | 'downed' | 'tko' | 'oneShot', hero? }
+function sunEvent(s, ev) {
+  s.sunSeq = (s.sunSeq || 0) + 1;
+  s.sunFeed = [...(s.sunFeed || []).slice(-9), { seq: s.sunSeq, round: s.round, flipped: s.sun.flipped, remaining: s.sun.remaining, ...ev }];
+}
+function flipSun(s, n, why, cause = {}) {
+  let done = 0;
   for (let i = 0; i < n; i++) {
     if (s.sun.remaining <= 0) break;
-    s.sun.remaining--; s.sun.flipped++;
+    s.sun.remaining--; s.sun.flipped++; done++;
   }
+  sunEvent(s, { dir: 'flip', n: done, why, ...cause });
   log(s, `Sun Tracker: flipped ${n} (${why}). ${s.sun.remaining} left.`, 'sun');
   if (s.sun.remaining <= 0 && !s.result) endGame(s, 'dm', 'The Sun Tracker ran out. The Heroes lose the Dungeon.');
 }
 function unflipSun(s, why) {
-  if (s.sun.flipped > 0) { s.sun.flipped--; s.sun.remaining++; log(s, `Sun Tracker: one card returned (${why}).`, 'sun'); }
+  if (s.sun.flipped > 0) { s.sun.flipped--; s.sun.remaining++; sunEvent(s, { dir: 'return', n: 1, why, kind: 'oneShot' }); log(s, `Sun Tracker: one card returned (${why}).`, 'sun'); }
 }
 
 function score(s) {
@@ -1073,7 +1221,7 @@ function startHeroTurn(s, id) {
   const h = s.heroes[id];
   s.activeHero = id; h.played = 0; h.moved = false; h.nextAttackBonus = 0; h.statuses = {};
   log(s, `${HEROES[id].short}'s turn.`, 'turn');
-  if (s.variants.sunTracker === 'heroTurn') flipSun(s, 1, 'start of a hero turn');
+  if (s.variants.sunTracker === 'heroTurn') flipSun(s, 1, `start of ${HEROES[id].short}'s turn`, { kind: 'turn', hero: id });
   if (s.result) return s;
   if (h.skipNext) { h.skipNext = false; log(s, `${HEROES[id].short} loses this turn.`); return endHeroTurn(s, id, []); }
   return s;
@@ -1180,7 +1328,7 @@ function dmEndPhase(s) {
 function newRound(s) {
   s.round++; s.acted = [];
   log(s, `Round ${s.round}.`, 'turn');
-  if (s.variants.sunTracker === 'round') flipSun(s, 1, 'new round');
+  if (s.variants.sunTracker === 'round') flipSun(s, 1, 'new round', { kind: 'round' });
 }
 
 function dmSummon(s, area) {
@@ -1849,7 +1997,7 @@ function applyWounds(s, u, n, by, why, wasFresh = false) {
     log(s, `${HEROES[u.id].short} is downed!`, 'kill');
     {
       s.dm.kos++;
-      flipSun(s, HEROES[u.id].vp, `${HEROES[u.id].short} downed`);
+      flipSun(s, s.variants.koFlips === 'one' ? 1 : HEROES[u.id].vp, `${HEROES[u.id].short} downed`, { kind: 'downed', hero: u.id });
       const p = s.dm.powerDeck.shift();
       if (p) { s.dm.powers.push(p); log(s, `The Dungeon Master gains a Dungeon Power: ${DUNGEON_POWERS[p].name}. ${DUNGEON_POWERS[p].text}`, 'dm'); if (p === 'redAlert') for (const z of Object.values(s.zones)) z.active = true; }
     }
@@ -1863,7 +2011,7 @@ function tko(s) {
   if (s.result) return;
   s.dm.tkos++;
   log(s, 'TOTAL KNOCK OUT! The whole party is down.', 'kill');
-  flipSun(s, 1, 'TKO');
+  flipSun(s, 1, 'TKO', { kind: 'tko' });
   if (s.result) return;
   s.dm.powers = [];
   // Reset uncleared zones that are active, return heroes to the checkpoint.
@@ -2019,8 +2167,13 @@ function creatureAttack(s, c, spec, name, p) {
 
 function manual(s, action) {
   const { op } = action;
-  if (op === 'wound') { const u = s.heroes[action.id] || s.creatures[action.id]; if (action.delta > 0) applyWounds(s, u, action.delta, null, 'manual'); else { u.wounds = Math.max(0, u.wounds + action.delta); if (u.downed && u.wounds < woundCap(s, u)) u.downed = false; } }
-  else if (op === 'move') { const u = s.heroes[action.id] || s.creatures[action.id]; u.area = action.to; checkActivation(s); }
+  const pickUnit = () => { const u = s.heroes[action.id] || s.creatures[action.id]; if (!u) fail('Pick a hero or creature first.'); return u; };
+  if ((op === 'kills' || op === 'draw') && action.owner !== 'dm' && !s.heroes[action.id ?? action.owner]) fail('Pick a hero first.');
+  if (op === 'door' && !s.doors[action.id]) fail('Pick a door first.');
+  if (op === 'activateZone' && !s.zones[action.zone]) fail('Pick a zone first.');
+  if (op === 'move' && !AREAS[action.to]) fail('Pick an area first.');
+  if (op === 'wound') { const u = pickUnit(); if (action.delta > 0) applyWounds(s, u, action.delta, null, 'manual'); else { u.wounds = Math.max(0, u.wounds + action.delta); if (u.downed && u.wounds < woundCap(s, u)) u.downed = false; } }
+  else if (op === 'move') { const u = pickUnit(); u.area = action.to; checkActivation(s); }
   else if (op === 'kills') { s.heroes[action.id].kills = Math.max(0, s.heroes[action.id].kills + action.delta); }
   else if (op === 'door') { const d = s.doors[action.id]; Object.assign(d, action.set); checkActivation(s); }
   else if (op === 'wake') wakeBoss(s);
@@ -2062,10 +2215,10 @@ function act(s, a) {
 const E = { RuleError, createGame, log, statsOf, woundCap, heroSpecials, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, dmEndActivation, dmEndPhase, dmSummon, revealArea, discardFor, answerPrompt, useConsumable, buyCard, trainOut, tradeIn, playCard, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
 // Browser UI. Bundled into one HTML file by build.mjs; engine functions are available on `E`.
 /* global E, VARIANTS, defaultVariants, HEROES, HERO_ORDER, CREATURES, HERO_CARDS, DM_CARDS, GEAR, STORY_GEAR, DUNGEON_POWERS,
-   AREAS, CONNECTIONS, ROOMS, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
+   AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -2081,6 +2234,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   return el;
 };
+const html = (markup) => { const t = document.createElement('template'); t.innerHTML = markup.trim(); return t.content.firstChild; };
 const svg = (tag, attrs = {}, ...kids) => {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v); }
@@ -2095,7 +2249,7 @@ const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridg
 
 function newGame(variants, seed) {
   ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants });
-  ui.history = []; ui.error = ''; ui.sel = {}; ui.endDiscards.clear(); ui.defense = {};
+  ui.history = []; ui.error = ''; ui.sel = {}; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0;
   save(); render();
 }
 function dispatch(action) {
@@ -2103,7 +2257,7 @@ function dispatch(action) {
   try {
     E.act(ui.s, action);
     ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();
-    ui.error = ''; ui.sel = {};
+    ui.error = ''; ui.sel = Object.fromEntries(Object.entries(ui.sel).filter(([k]) => /^m[A-Z]/.test(k)));
     if (action.type === 'resolveAttack') ui.defense = {};
   } catch (e) {
     ui.s = JSON.parse(snap);
@@ -2112,7 +2266,7 @@ function dispatch(action) {
   }
   save(); render();
 }
-function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; save(); render(); }
+function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; ui.sunSeen = Math.min(ui.sunSeen, ui.s.sunSeq || 0); save(); render(); }
 function save() { try { localStorage.setItem('bh-proto', JSON.stringify(ui.s)); } catch (_) {} }
 function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); return true; } } catch (_) {} return false; }
 
@@ -2147,11 +2301,19 @@ function render() {
   const root = $('#app'); root.innerHTML = '';
   const st = s();
   root.append(topBar(st));
+  root.append(parStrip(st));
   const main = h('div', { class: 'main' });
   main.append(h('div', { class: 'left' }, mapView(st), oddsPanel(), logView(st)));
   main.append(h('div', { class: 'right' }, ui.error ? h('div', { class: 'error' }, ui.error) : null, controls(st), ui.showManual ? manualTools(st) : null));
   root.append(main);
-  if (ui.modal) root.append(modal());
+  if (ui.modal === 'sun') root.append(sunStage(st, []));
+  else if (ui.modal) root.append(modal());
+  else {
+    const fresh = (st.sunFeed || []).filter((e) => e.seq > ui.sunSeen);
+    const show = fresh.filter((e) => !(ui.sunQuick && (e.kind === 'turn' || e.kind === 'round')));
+    if (show.length) root.append(sunStage(st, show));
+    else if (fresh.length) ui.sunSeen = st.sunSeq;
+  }
 }
 
 function topBar(st) {
@@ -2159,7 +2321,7 @@ function topBar(st) {
   return h('div', { class: 'top' },
     h('h1', {}, 'Becoming Hero · The Cellars'),
     h('span', { class: 'pill' }, `Round ${st.round}`),
-    h('span', { class: 'pill sun', title: 'Sun Tracker cards left' }, `☀ ${st.sun.remaining}/42`),
+    h('button', { class: 'pill sun', title: 'Open the Sun Tracker', onclick: () => { ui.modal = 'sun'; render(); } }, `☀ ${st.sun.remaining} left`),
     h('span', { class: 'pill' }, st.phase === 'dm' ? "Dungeon Master's turn" : st.phase === 'over' ? 'Game over' : st.activeHero ? `${HEROES[st.activeHero].short}'s turn` : 'Pick a hero'),
     h('span', { class: 'pill', title: 'Par score so far' }, `Heroes ${sc.heroVP} VP · DM ${sc.dmVP} VP (${sc.kos} KO)`),
     h('span', { class: 'grow' }),
@@ -2307,8 +2469,9 @@ function mapView(st) {
       const hero = !u.type;
       const picked = ui.sel.target === u.id;
       g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; render(); } },
-        svg('circle', { cx: x, cy: y, r: 23, fill: hero ? HEROES[u.id].color : u.asleep ? '#666' : '#222', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : '#000', 'stroke-width': picked ? 6 : 3, opacity: hero && u.downed ? 0.45 : 1 }),
-        svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, hero ? HEROES[u.id].short[0] : CREATURES[u.type].abbr),
+        hero ? heroToken(u.id, x, y, u.downed) : svg('circle', { cx: x, cy: y, r: 23, fill: u.asleep ? '#666' : '#222' }),
+        svg('circle', { cx: x, cy: y, r: 23, fill: 'none', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : hero ? HEROES[u.id].color : '#000', 'stroke-width': picked ? 6 : hero ? 4 : 3 }),
+        hero ? null : svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, CREATURES[u.type].abbr),
         (u.wounds ? svg('text', { x: x + 18, y: y - 14, class: 'wound-text' }, '✖' + u.wounds) : null),
         svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`)));
     });
@@ -2327,6 +2490,12 @@ function mapView(st) {
   return h('div', { class: 'map-wrap' }, bar, g, h('div', { class: 'legend' }, ui.dmEyes
     ? 'Drag to pan. Tap an area to pick a destination, a token to pick a target, a prop or door to target it. Doors: grey closed, white open, red locked, green hidden.'
     : 'Drag to pan. You see only rooms a hero has entered. Tap a ? doorway to choose it as your destination; the room is revealed when a hero walks in. Doors: grey closed, white open, red locked.'));
+}
+
+function heroToken(id, x, y, downed) {
+  const el = svg('svg', { x: x - 23, y: y - 23, width: 46, height: 46, viewBox: '0 0 100 100', opacity: downed ? 0.45 : 1 });
+  el.innerHTML = portraitInner(id);
+  return el;
 }
 
 // Drag the map to pan. A drag of more than a few pixels swallows the click that follows.
@@ -2388,7 +2557,8 @@ function heroSummary(st) {
   return h('div', { class: 'panel heroes' }, h('h3', {}, 'Heroes'),
     HERO_ORDER.map((id) => {
       const hero = st.heroes[id]; const stt = E.statsOf(st, hero); const sp = E.heroSpecials(st, id);
-      return h('div', { class: 'hero-row' + (st.acted.includes(id) ? ' acted' : '') },
+      return h('div', { class: 'hero-row' + (st.acted.includes(id) ? ' acted' : '') + (hero.downed ? ' downed' : '') },
+        html(portraitSvg(id, 52, 'row-portrait')),
         h('b', { style: `color:${HEROES[id].color}` }, HEROES[id].name),
         h('span', {}, ` Str ${stt.str} · ${st.variants.defense === 'health' ? 'Health' : 'Fort'} ${E.woundCap(st, hero)}${stt.speed != null && st.variants.defense === 'block_dodge' ? ` · Spd ${stt.speed}` : ''}${st.variants.special === 'intelligence' ? ` · Int ${stt.int}` : ''} · wounds ${hero.wounds} · kills ${hero.kills}${hero.downed ? ' · DOWNED' : ''}${hero.skipNext ? ' · loses next turn' : ''}${hero.snared ? ' · snared' : ''}`),
         h('div', { class: 'small' }, `Atk: ${sp.atk.name} (${sp.atk.text}) · Def: ${sp.def.name} (${sp.def.text})`),
@@ -2411,11 +2581,11 @@ function heroControls(st) {
   if (!st.activeHero) {
     const el = E.eligibleHeroes(st);
     box.append(h('h3', {}, 'Whose turn?'), h('p', { class: 'small' }, st.variants.turnOrder === 'free' ? 'Heroes may go in any order. The Dungeon Master activates one creature after each hero.' : ''),
-      ...el.map((id) => h('button', { class: 'big', style: `border-color:${HEROES[id].color}`, onclick: () => dispatch({ type: 'startHeroTurn', hero: id }) }, `Start ${HEROES[id].short}'s turn`)));
+      h('div', { class: 'turn-picks' }, ...el.map((id) => h('button', { class: 'big hero-pick', style: `border-color:${HEROES[id].color}`, onclick: () => dispatch({ type: 'startHeroTurn', hero: id }) }, html(portraitSvg(id, 72)), h('span', {}, `Start ${HEROES[id].short}'s turn`)))));
     return box;
   }
   const id = st.activeHero; const hero = st.heroes[id];
-  box.append(h('h3', {}, `${HEROES[id].name}`, h('span', { class: 'small' }, ` · in ${AREAS[hero.area].name} · played ${hero.played}/${E.playLimit(st, hero)}${hero.downed ? ' · DOWNED (1 card: move, investigate, disarm or Basic attack)' : ''}${hero.nextAttackBonus ? ` · +${hero.nextAttackBonus} die on next attack` : ''}`)));
+  box.append(h('h3', { class: 'active-head' }, html(portraitSvg(id, 56)), `${HEROES[id].name}`, h('span', { class: 'small' }, ` · in ${AREAS[hero.area].name} · played ${hero.played}/${E.playLimit(st, hero)}${hero.downed ? ' · DOWNED (1 card: move, investigate, disarm or Basic attack)' : ''}${hero.nextAttackBonus ? ` · +${hero.nextAttackBonus} die on next attack` : ''}`)));
   // shared pickers
   const others = Object.values(st.heroes).filter((x) => x.id !== id);
   box.append(h('div', { class: 'pickers' },
@@ -2638,15 +2808,112 @@ function modal() {
 
 // ------------------------------------------------------------------ boot
 function boot(data) {
-  if (data && data.s && data.s.heroes) { ui.s = data.s; render(); return; }
+  try { ui.sunQuick = localStorage.getItem('bh-sun-quick') === '1'; } catch (_) {}
+  if (data && data.s && data.s.heroes) { ui.s = data.s; ui.sunSeen = ui.s.sunSeq || 0; render(); return; }
   if (!load() || !ui.s.heroes) newGame(defaultVariants());
-  else render();
+  else { ui.sunSeen = ui.s.sunSeq || 0; render(); }
 }
 function start() {
   window.claude?.hot?.snapshot?.(() => ({ s: ui.s }));
   window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', start); else start();
+
+// ------------------------------------------------------------------ Sun Tracker stage and par track
+
+// Hero par bands from the level sheet: [last card of the band, VP].
+function parBands() {
+  const out = []; let from = 1;
+  for (const [max, vp] of LEVEL.par.heroes) {
+    const to = Math.min(max, LEVEL.sunTrackerCards - 1);
+    if (to >= from) out.push({ from, to, vp });
+    from = to + 1;
+  }
+  return out;
+}
+function paceText(st) {
+  const f = st.sun.flipped; const bands = parBands();
+  const band = bands.find((b) => f <= b.to) || bands[bands.length - 1];
+  const left = st.sun.remaining;
+  if (band.vp > 0) {
+    const next = band.to - f;
+    return { vp: band.vp, line: `On pace for ${band.vp} VP. ${next === 0 ? 'One more card and it drops' : `${next} more card${next === 1 ? '' : 's'} before it drops`} to ${band.vp - 1} VP.` };
+  }
+  return { vp: 0, line: `Past par, but the quest goes on: ${left} card${left === 1 ? '' : 's'} left before the sun sets on the Cellars.` };
+}
+function parTrack(st, { big = false, highlight = 0 } = {}) {
+  const total = LEVEL.sunTrackerCards; const f = st.sun.flipped;
+  const bands = parBands();
+  const cells = [];
+  for (let i = 1; i <= total; i++) {
+    const band = bands.find((b) => i <= b.to);
+    const cls = band ? `vp${band.vp}` : 'lost';
+    const isNew = i > f - highlight && i <= f;
+    cells.push(h('span', { class: `cell ${cls}${i <= f ? ' flipped' : ''}${isNew ? ' new' : ''}${i === f ? ' here' : ''}`, title: `Card ${i}${band ? ` · ${band.vp} VP if the heroes finish here` : ' · the Sun Tracker runs out: Dungeon lost'}` }));
+  }
+  const labels = [...bands.map((b) => h('span', { class: `band vp${b.vp}`, style: `flex:${b.to - b.from + 1}` }, big ? `${b.vp} VP · cards ${b.from}–${b.to}` : `${b.vp} VP`)), h('span', { class: 'band lost', style: 'flex:1', title: 'Card 42: the Sun Tracker runs out and the Dungeon is lost' }, '☾')];
+  return h('div', { class: 'par-track' + (big ? ' big' : '') }, h('div', { class: 'bands' }, labels), h('div', { class: 'cells' }, cells));
+}
+function parStrip(st) {
+  const p = paceText(st); const sc = E.score(st);
+  const dmNext = LEVEL.par.dm.slice().reverse().find(([min, vp]) => vp > 0 && st.dm.kos < min);
+  return h('div', { class: 'par-strip', onclick: () => { ui.modal = 'sun'; render(); }, title: 'Open the Sun Tracker' },
+    h('div', { class: 'par-head' }, h('b', {}, `☀ Sun Tracker: ${st.sun.flipped} flipped, ${st.sun.remaining} left`), h('span', {}, p.line),
+      h('span', { class: 'small dm-par' }, `Dungeon Master: ${sc.kos} KO${sc.kos === 1 ? '' : 's'}${dmNext ? ` (${dmNext[0]} for ${dmNext[1]} VP)` : ''}`)),
+    parTrack(st));
+}
+const sunFace = (sad) => { const mouth = sad ? '<path d="M41 61 Q50 54 59 61" stroke="#8a4b10" stroke-width="2.4" fill="none" stroke-linecap="round"/>' : '<path d="M41 57 Q50 64 59 57" stroke="#8a4b10" stroke-width="2.4" fill="none" stroke-linecap="round"/>'; return `<svg viewBox="0 0 100 100" class="sun-face"><defs><radialGradient id="sunG" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff6c8"/><stop offset=".55" stop-color="#ffcc4d"/><stop offset="1" stop-color="#e88a1a"/></radialGradient></defs>${Array.from({ length: 12 }, (_, i) => `<path d="M50 4 L55 20 L45 20 Z" fill="#f4a72a" transform="rotate(${i * 30} 50 50)"/>`).join('')}<circle cx="50" cy="50" r="27" fill="url(#sunG)" stroke="#c8741a" stroke-width="2"/><path d="M40 47 Q43 44 46 47 M54 47 Q57 44 60 47" stroke="#8a4b10" stroke-width="2.4" fill="none" stroke-linecap="round"/>${mouth}</svg>`; };
+const MOON_BACK = `<svg viewBox="0 0 100 100" class="sun-back"><path d="M60 22 A30 30 0 1 0 72 72 A24 24 0 1 1 60 22 Z" fill="#cfd8f2" opacity=".9"/>${[[22, 24], [78, 30], [30, 80], [82, 82], [50, 12]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="#e8ecff"/>`).join('')}</svg>`;
+
+function sunMeaning(st, e) {
+  const name = e.hero ? HEROES[e.hero].short : '';
+  switch (e.kind) {
+    case 'turn': return { title: `${name}'s turn`, text: `Every hero turn burns one card of daylight. The heroes must finish the Cellars before the pile runs out.` };
+    case 'round': return { title: 'A new round', text: 'Under this rule variant the Sun Tracker flips once per round.' };
+    case 'downed': return { title: `${name} is down!`, text: st.variants.koFlips === 'one' ? 'When the Dungeon Master downs a hero, one card flips (V1 Rules variant).' : `When the Dungeon Master downs a hero, the team loses Sun Tracker cards equal to that hero's VP value. ${name}'s VP value is ${HEROES[e.hero].vp}.` };
+    case 'tko': return { title: 'Total knockout', text: 'Every hero is down. One extra card flips, and the party regroups at the last zone they cleared.' };
+    case 'oneShot': return { title: 'One clean blow!', text: 'A creature fell from full health in a single attack. One flipped card goes back on the pile.' };
+    default: return { title: 'The Sun Tracker', text: e.why || '' };
+  }
+}
+
+// The centre-stage overlay: cards flip one by one, then the par track shows where the team stands.
+function sunStage(st, events) {
+  const done = () => { ui.sunSeen = st.sunSeq || 0; if (ui.modal === 'sun') ui.modal = null; render(); };
+  const latest = events[events.length - 1];
+  const cards = [];
+  let delay = 0;
+  for (const e of events) {
+    const startNo = e.dir === 'flip' ? e.flipped - e.n + 1 : e.flipped + 1;
+    for (let i = 0; i < Math.max(1, e.n); i++) {
+      const no = e.dir === 'flip' ? startNo + i : startNo;
+      cards.push(h('div', { class: `sun-card ${e.dir === 'flip' ? 'flip-in' : 'flip-back'} k-${e.kind}`, style: `animation-delay:${delay}ms` },
+        h('div', { class: 'face front', html: sunFace(e.kind === 'downed' || e.kind === 'tko') + `<div class="no">${no}<small>of ${LEVEL.sunTrackerCards}</small></div>` }),
+        h('div', { class: 'face back', html: MOON_BACK })));
+      delay += 550;
+    }
+  }
+  const total = events.filter((e) => e.dir === 'flip').reduce((n, e) => n + e.n, 0) - events.filter((e) => e.dir === 'return').length;
+  const meaning = latest ? sunMeaning(st, latest) : { title: 'The Sun Tracker', text: 'One card flips at the start of every hero turn. Downing a hero costs that hero\'s VP value in cards; a total knockout costs one more; a one-shot kill wins one back. Finish with fewer cards flipped for more VP. If the pile runs out, the Dungeon is lost.' };
+  const portrait = latest && latest.hero ? html(portraitSvg(latest.hero, 84, 'stage-portrait')) : null;
+  const pace = paceText(st);
+  const box = h('div', { class: 'sun-stage', role: 'dialog', 'aria-label': 'Sun Tracker' },
+    h('div', { class: 'stage-head' }, portrait, h('div', {}, h('h2', {}, meaning.title), h('p', {}, meaning.text))),
+    cards.length ? h('div', { class: 'sun-cards' }, cards) : h('div', { class: 'sun-cards' }, h('div', { class: 'sun-card static' }, h('div', { class: 'face front', html: sunFace(false) + `<div class="no">${st.sun.flipped}<small>flipped</small></div>` }))),
+    cards.length ? h('p', { class: 'stage-delta', style: `animation-delay:${delay}ms` }, total >= 0 ? `${total} card${total === 1 ? '' : 's'} flipped · ${st.sun.remaining} left` : `A card returns · ${st.sun.remaining} left`) : null,
+    h('div', { class: 'stage-track', style: `animation-delay:${delay + 150}ms;--d:${delay + 300}ms` },
+      h('h3', {}, 'Team victory thresholds'),
+      parTrack(st, { big: true, highlight: Math.max(0, total) }),
+      h('p', { class: `pace vp${pace.vp}` }, pace.line),
+      h('p', { class: 'small' }, 'Hero VP for the Cellars is set by how many Sun Tracker cards are flipped when the quest ends: 25 or fewer earns 3 VP, 30 or fewer 2 VP, 35 or fewer 1 VP. Each hero\'s own VP value (Terrence 3, Leah 2, Warren 2) is what it costs the team when that hero is downed.')),
+    h('div', { class: 'stage-foot' },
+      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: ui.sunQuick ? true : null, onchange: (ev) => { ui.sunQuick = ev.target.checked; try { localStorage.setItem('bh-sun-quick', ui.sunQuick ? '1' : '0'); } catch (_) {} } }), ' Skip this screen for ordinary turn flips (knockouts always show)'),
+      h('button', { class: 'big onward', onclick: done }, 'Onward')));
+  const bg = h('div', { class: 'stage-bg', onclick: (ev) => { if (ev.target === bg) done(); } }, box);
+  setTimeout(() => bg.querySelector('.onward')?.focus(), 0);
+  bg.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') done(); });
+  return bg;
+}
 
 })();
 </script></body></html>

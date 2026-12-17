@@ -86,6 +86,14 @@ export const VARIANTS = {
       round:    { label: 'Flip once per round', source: 'No Grid Notes.docx, 10/10 plan' },
     },
   },
+  koFlips: {
+    label: 'Sun Tracker cards flipped when a hero is downed',
+    default: 'vp',
+    options: {
+      vp:  { label: "The hero's VP value (Terrence 3, Leah 2, Warren 2)", source: 'No Grid Notes.docx, 10/10 plan' },
+      one: { label: 'One card', source: 'V1 Rules.docx' },
+    },
+  },
   wakeRoll: {
     label: 'Waking the Honor Guard',
     default: 'sheet',

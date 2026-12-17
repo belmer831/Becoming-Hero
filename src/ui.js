@@ -1,9 +1,9 @@
 // Browser UI. Bundled into one HTML file by build.mjs; engine functions are available on `E`.
 /* global E, VARIANTS, defaultVariants, HEROES, HERO_ORDER, CREATURES, HERO_CARDS, DM_CARDS, GEAR, STORY_GEAR, DUNGEON_POWERS,
-   AREAS, CONNECTIONS, ROOMS, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
+   AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -19,6 +19,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   return el;
 };
+const html = (markup) => { const t = document.createElement('template'); t.innerHTML = markup.trim(); return t.content.firstChild; };
 const svg = (tag, attrs = {}, ...kids) => {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v); }
@@ -33,7 +34,7 @@ const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridg
 
 function newGame(variants, seed) {
   ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants });
-  ui.history = []; ui.error = ''; ui.sel = {}; ui.endDiscards.clear(); ui.defense = {};
+  ui.history = []; ui.error = ''; ui.sel = {}; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0;
   save(); render();
 }
 function dispatch(action) {
@@ -41,7 +42,7 @@ function dispatch(action) {
   try {
     E.act(ui.s, action);
     ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();
-    ui.error = ''; ui.sel = {};
+    ui.error = ''; ui.sel = Object.fromEntries(Object.entries(ui.sel).filter(([k]) => /^m[A-Z]/.test(k)));
     if (action.type === 'resolveAttack') ui.defense = {};
   } catch (e) {
     ui.s = JSON.parse(snap);
@@ -50,7 +51,7 @@ function dispatch(action) {
   }
   save(); render();
 }
-function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; save(); render(); }
+function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; ui.sunSeen = Math.min(ui.sunSeen, ui.s.sunSeq || 0); save(); render(); }
 function save() { try { localStorage.setItem('bh-proto', JSON.stringify(ui.s)); } catch (_) {} }
 function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); return true; } } catch (_) {} return false; }
 
@@ -85,11 +86,19 @@ function render() {
   const root = $('#app'); root.innerHTML = '';
   const st = s();
   root.append(topBar(st));
+  root.append(parStrip(st));
   const main = h('div', { class: 'main' });
   main.append(h('div', { class: 'left' }, mapView(st), oddsPanel(), logView(st)));
   main.append(h('div', { class: 'right' }, ui.error ? h('div', { class: 'error' }, ui.error) : null, controls(st), ui.showManual ? manualTools(st) : null));
   root.append(main);
-  if (ui.modal) root.append(modal());
+  if (ui.modal === 'sun') root.append(sunStage(st, []));
+  else if (ui.modal) root.append(modal());
+  else {
+    const fresh = (st.sunFeed || []).filter((e) => e.seq > ui.sunSeen);
+    const show = fresh.filter((e) => !(ui.sunQuick && (e.kind === 'turn' || e.kind === 'round')));
+    if (show.length) root.append(sunStage(st, show));
+    else if (fresh.length) ui.sunSeen = st.sunSeq;
+  }
 }
 
 function topBar(st) {
@@ -97,7 +106,7 @@ function topBar(st) {
   return h('div', { class: 'top' },
     h('h1', {}, 'Becoming Hero · The Cellars'),
     h('span', { class: 'pill' }, `Round ${st.round}`),
-    h('span', { class: 'pill sun', title: 'Sun Tracker cards left' }, `☀ ${st.sun.remaining}/42`),
+    h('button', { class: 'pill sun', title: 'Open the Sun Tracker', onclick: () => { ui.modal = 'sun'; render(); } }, `☀ ${st.sun.remaining} left`),
     h('span', { class: 'pill' }, st.phase === 'dm' ? "Dungeon Master's turn" : st.phase === 'over' ? 'Game over' : st.activeHero ? `${HEROES[st.activeHero].short}'s turn` : 'Pick a hero'),
     h('span', { class: 'pill', title: 'Par score so far' }, `Heroes ${sc.heroVP} VP · DM ${sc.dmVP} VP (${sc.kos} KO)`),
     h('span', { class: 'grow' }),
@@ -245,8 +254,9 @@ function mapView(st) {
       const hero = !u.type;
       const picked = ui.sel.target === u.id;
       g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; render(); } },
-        svg('circle', { cx: x, cy: y, r: 23, fill: hero ? HEROES[u.id].color : u.asleep ? '#666' : '#222', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : '#000', 'stroke-width': picked ? 6 : 3, opacity: hero && u.downed ? 0.45 : 1 }),
-        svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, hero ? HEROES[u.id].short[0] : CREATURES[u.type].abbr),
+        hero ? heroToken(u.id, x, y, u.downed) : svg('circle', { cx: x, cy: y, r: 23, fill: u.asleep ? '#666' : '#222' }),
+        svg('circle', { cx: x, cy: y, r: 23, fill: 'none', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : hero ? HEROES[u.id].color : '#000', 'stroke-width': picked ? 6 : hero ? 4 : 3 }),
+        hero ? null : svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, CREATURES[u.type].abbr),
         (u.wounds ? svg('text', { x: x + 18, y: y - 14, class: 'wound-text' }, '✖' + u.wounds) : null),
         svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`)));
     });
@@ -265,6 +275,12 @@ function mapView(st) {
   return h('div', { class: 'map-wrap' }, bar, g, h('div', { class: 'legend' }, ui.dmEyes
     ? 'Drag to pan. Tap an area to pick a destination, a token to pick a target, a prop or door to target it. Doors: grey closed, white open, red locked, green hidden.'
     : 'Drag to pan. You see only rooms a hero has entered. Tap a ? doorway to choose it as your destination; the room is revealed when a hero walks in. Doors: grey closed, white open, red locked.'));
+}
+
+function heroToken(id, x, y, downed) {
+  const el = svg('svg', { x: x - 23, y: y - 23, width: 46, height: 46, viewBox: '0 0 100 100', opacity: downed ? 0.45 : 1 });
+  el.innerHTML = portraitInner(id);
+  return el;
 }
 
 // Drag the map to pan. A drag of more than a few pixels swallows the click that follows.
@@ -326,7 +342,8 @@ function heroSummary(st) {
   return h('div', { class: 'panel heroes' }, h('h3', {}, 'Heroes'),
     HERO_ORDER.map((id) => {
       const hero = st.heroes[id]; const stt = E.statsOf(st, hero); const sp = E.heroSpecials(st, id);
-      return h('div', { class: 'hero-row' + (st.acted.includes(id) ? ' acted' : '') },
+      return h('div', { class: 'hero-row' + (st.acted.includes(id) ? ' acted' : '') + (hero.downed ? ' downed' : '') },
+        html(portraitSvg(id, 52, 'row-portrait')),
         h('b', { style: `color:${HEROES[id].color}` }, HEROES[id].name),
         h('span', {}, ` Str ${stt.str} · ${st.variants.defense === 'health' ? 'Health' : 'Fort'} ${E.woundCap(st, hero)}${stt.speed != null && st.variants.defense === 'block_dodge' ? ` · Spd ${stt.speed}` : ''}${st.variants.special === 'intelligence' ? ` · Int ${stt.int}` : ''} · wounds ${hero.wounds} · kills ${hero.kills}${hero.downed ? ' · DOWNED' : ''}${hero.skipNext ? ' · loses next turn' : ''}${hero.snared ? ' · snared' : ''}`),
         h('div', { class: 'small' }, `Atk: ${sp.atk.name} (${sp.atk.text}) · Def: ${sp.def.name} (${sp.def.text})`),
@@ -349,11 +366,11 @@ function heroControls(st) {
   if (!st.activeHero) {
     const el = E.eligibleHeroes(st);
     box.append(h('h3', {}, 'Whose turn?'), h('p', { class: 'small' }, st.variants.turnOrder === 'free' ? 'Heroes may go in any order. The Dungeon Master activates one creature after each hero.' : ''),
-      ...el.map((id) => h('button', { class: 'big', style: `border-color:${HEROES[id].color}`, onclick: () => dispatch({ type: 'startHeroTurn', hero: id }) }, `Start ${HEROES[id].short}'s turn`)));
+      h('div', { class: 'turn-picks' }, ...el.map((id) => h('button', { class: 'big hero-pick', style: `border-color:${HEROES[id].color}`, onclick: () => dispatch({ type: 'startHeroTurn', hero: id }) }, html(portraitSvg(id, 72)), h('span', {}, `Start ${HEROES[id].short}'s turn`)))));
     return box;
   }
   const id = st.activeHero; const hero = st.heroes[id];
-  box.append(h('h3', {}, `${HEROES[id].name}`, h('span', { class: 'small' }, ` · in ${AREAS[hero.area].name} · played ${hero.played}/${E.playLimit(st, hero)}${hero.downed ? ' · DOWNED (1 card: move, investigate, disarm or Basic attack)' : ''}${hero.nextAttackBonus ? ` · +${hero.nextAttackBonus} die on next attack` : ''}`)));
+  box.append(h('h3', { class: 'active-head' }, html(portraitSvg(id, 56)), `${HEROES[id].name}`, h('span', { class: 'small' }, ` · in ${AREAS[hero.area].name} · played ${hero.played}/${E.playLimit(st, hero)}${hero.downed ? ' · DOWNED (1 card: move, investigate, disarm or Basic attack)' : ''}${hero.nextAttackBonus ? ` · +${hero.nextAttackBonus} die on next attack` : ''}`)));
   // shared pickers
   const others = Object.values(st.heroes).filter((x) => x.id !== id);
   box.append(h('div', { class: 'pickers' },
@@ -576,12 +593,109 @@ function modal() {
 
 // ------------------------------------------------------------------ boot
 function boot(data) {
-  if (data && data.s && data.s.heroes) { ui.s = data.s; render(); return; }
+  try { ui.sunQuick = localStorage.getItem('bh-sun-quick') === '1'; } catch (_) {}
+  if (data && data.s && data.s.heroes) { ui.s = data.s; ui.sunSeen = ui.s.sunSeq || 0; render(); return; }
   if (!load() || !ui.s.heroes) newGame(defaultVariants());
-  else render();
+  else { ui.sunSeen = ui.s.sunSeq || 0; render(); }
 }
 function start() {
   window.claude?.hot?.snapshot?.(() => ({ s: ui.s }));
   window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', start); else start();
+
+// ------------------------------------------------------------------ Sun Tracker stage and par track
+
+// Hero par bands from the level sheet: [last card of the band, VP].
+function parBands() {
+  const out = []; let from = 1;
+  for (const [max, vp] of LEVEL.par.heroes) {
+    const to = Math.min(max, LEVEL.sunTrackerCards - 1);
+    if (to >= from) out.push({ from, to, vp });
+    from = to + 1;
+  }
+  return out;
+}
+function paceText(st) {
+  const f = st.sun.flipped; const bands = parBands();
+  const band = bands.find((b) => f <= b.to) || bands[bands.length - 1];
+  const left = st.sun.remaining;
+  if (band.vp > 0) {
+    const next = band.to - f;
+    return { vp: band.vp, line: `On pace for ${band.vp} VP. ${next === 0 ? 'One more card and it drops' : `${next} more card${next === 1 ? '' : 's'} before it drops`} to ${band.vp - 1} VP.` };
+  }
+  return { vp: 0, line: `Past par, but the quest goes on: ${left} card${left === 1 ? '' : 's'} left before the sun sets on the Cellars.` };
+}
+function parTrack(st, { big = false, highlight = 0 } = {}) {
+  const total = LEVEL.sunTrackerCards; const f = st.sun.flipped;
+  const bands = parBands();
+  const cells = [];
+  for (let i = 1; i <= total; i++) {
+    const band = bands.find((b) => i <= b.to);
+    const cls = band ? `vp${band.vp}` : 'lost';
+    const isNew = i > f - highlight && i <= f;
+    cells.push(h('span', { class: `cell ${cls}${i <= f ? ' flipped' : ''}${isNew ? ' new' : ''}${i === f ? ' here' : ''}`, title: `Card ${i}${band ? ` · ${band.vp} VP if the heroes finish here` : ' · the Sun Tracker runs out: Dungeon lost'}` }));
+  }
+  const labels = [...bands.map((b) => h('span', { class: `band vp${b.vp}`, style: `flex:${b.to - b.from + 1}` }, big ? `${b.vp} VP · cards ${b.from}–${b.to}` : `${b.vp} VP`)), h('span', { class: 'band lost', style: 'flex:1', title: 'Card 42: the Sun Tracker runs out and the Dungeon is lost' }, '☾')];
+  return h('div', { class: 'par-track' + (big ? ' big' : '') }, h('div', { class: 'bands' }, labels), h('div', { class: 'cells' }, cells));
+}
+function parStrip(st) {
+  const p = paceText(st); const sc = E.score(st);
+  const dmNext = LEVEL.par.dm.slice().reverse().find(([min, vp]) => vp > 0 && st.dm.kos < min);
+  return h('div', { class: 'par-strip', onclick: () => { ui.modal = 'sun'; render(); }, title: 'Open the Sun Tracker' },
+    h('div', { class: 'par-head' }, h('b', {}, `☀ Sun Tracker: ${st.sun.flipped} flipped, ${st.sun.remaining} left`), h('span', {}, p.line),
+      h('span', { class: 'small dm-par' }, `Dungeon Master: ${sc.kos} KO${sc.kos === 1 ? '' : 's'}${dmNext ? ` (${dmNext[0]} for ${dmNext[1]} VP)` : ''}`)),
+    parTrack(st));
+}
+const sunFace = (sad) => { const mouth = sad ? '<path d="M41 61 Q50 54 59 61" stroke="#8a4b10" stroke-width="2.4" fill="none" stroke-linecap="round"/>' : '<path d="M41 57 Q50 64 59 57" stroke="#8a4b10" stroke-width="2.4" fill="none" stroke-linecap="round"/>'; return `<svg viewBox="0 0 100 100" class="sun-face"><defs><radialGradient id="sunG" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff6c8"/><stop offset=".55" stop-color="#ffcc4d"/><stop offset="1" stop-color="#e88a1a"/></radialGradient></defs>${Array.from({ length: 12 }, (_, i) => `<path d="M50 4 L55 20 L45 20 Z" fill="#f4a72a" transform="rotate(${i * 30} 50 50)"/>`).join('')}<circle cx="50" cy="50" r="27" fill="url(#sunG)" stroke="#c8741a" stroke-width="2"/><path d="M40 47 Q43 44 46 47 M54 47 Q57 44 60 47" stroke="#8a4b10" stroke-width="2.4" fill="none" stroke-linecap="round"/>${mouth}</svg>`; };
+const MOON_BACK = `<svg viewBox="0 0 100 100" class="sun-back"><path d="M60 22 A30 30 0 1 0 72 72 A24 24 0 1 1 60 22 Z" fill="#cfd8f2" opacity=".9"/>${[[22, 24], [78, 30], [30, 80], [82, 82], [50, 12]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="#e8ecff"/>`).join('')}</svg>`;
+
+function sunMeaning(st, e) {
+  const name = e.hero ? HEROES[e.hero].short : '';
+  switch (e.kind) {
+    case 'turn': return { title: `${name}'s turn`, text: `Every hero turn burns one card of daylight. The heroes must finish the Cellars before the pile runs out.` };
+    case 'round': return { title: 'A new round', text: 'Under this rule variant the Sun Tracker flips once per round.' };
+    case 'downed': return { title: `${name} is down!`, text: st.variants.koFlips === 'one' ? 'When the Dungeon Master downs a hero, one card flips (V1 Rules variant).' : `When the Dungeon Master downs a hero, the team loses Sun Tracker cards equal to that hero's VP value. ${name}'s VP value is ${HEROES[e.hero].vp}.` };
+    case 'tko': return { title: 'Total knockout', text: 'Every hero is down. One extra card flips, and the party regroups at the last zone they cleared.' };
+    case 'oneShot': return { title: 'One clean blow!', text: 'A creature fell from full health in a single attack. One flipped card goes back on the pile.' };
+    default: return { title: 'The Sun Tracker', text: e.why || '' };
+  }
+}
+
+// The centre-stage overlay: cards flip one by one, then the par track shows where the team stands.
+function sunStage(st, events) {
+  const done = () => { ui.sunSeen = st.sunSeq || 0; if (ui.modal === 'sun') ui.modal = null; render(); };
+  const latest = events[events.length - 1];
+  const cards = [];
+  let delay = 0;
+  for (const e of events) {
+    const startNo = e.dir === 'flip' ? e.flipped - e.n + 1 : e.flipped + 1;
+    for (let i = 0; i < Math.max(1, e.n); i++) {
+      const no = e.dir === 'flip' ? startNo + i : startNo;
+      cards.push(h('div', { class: `sun-card ${e.dir === 'flip' ? 'flip-in' : 'flip-back'} k-${e.kind}`, style: `animation-delay:${delay}ms` },
+        h('div', { class: 'face front', html: sunFace(e.kind === 'downed' || e.kind === 'tko') + `<div class="no">${no}<small>of ${LEVEL.sunTrackerCards}</small></div>` }),
+        h('div', { class: 'face back', html: MOON_BACK })));
+      delay += 550;
+    }
+  }
+  const total = events.filter((e) => e.dir === 'flip').reduce((n, e) => n + e.n, 0) - events.filter((e) => e.dir === 'return').length;
+  const meaning = latest ? sunMeaning(st, latest) : { title: 'The Sun Tracker', text: 'One card flips at the start of every hero turn. Downing a hero costs that hero\'s VP value in cards; a total knockout costs one more; a one-shot kill wins one back. Finish with fewer cards flipped for more VP. If the pile runs out, the Dungeon is lost.' };
+  const portrait = latest && latest.hero ? html(portraitSvg(latest.hero, 84, 'stage-portrait')) : null;
+  const pace = paceText(st);
+  const box = h('div', { class: 'sun-stage', role: 'dialog', 'aria-label': 'Sun Tracker' },
+    h('div', { class: 'stage-head' }, portrait, h('div', {}, h('h2', {}, meaning.title), h('p', {}, meaning.text))),
+    cards.length ? h('div', { class: 'sun-cards' }, cards) : h('div', { class: 'sun-cards' }, h('div', { class: 'sun-card static' }, h('div', { class: 'face front', html: sunFace(false) + `<div class="no">${st.sun.flipped}<small>flipped</small></div>` }))),
+    cards.length ? h('p', { class: 'stage-delta', style: `animation-delay:${delay}ms` }, total >= 0 ? `${total} card${total === 1 ? '' : 's'} flipped · ${st.sun.remaining} left` : `A card returns · ${st.sun.remaining} left`) : null,
+    h('div', { class: 'stage-track', style: `animation-delay:${delay + 150}ms;--d:${delay + 300}ms` },
+      h('h3', {}, 'Team victory thresholds'),
+      parTrack(st, { big: true, highlight: Math.max(0, total) }),
+      h('p', { class: `pace vp${pace.vp}` }, pace.line),
+      h('p', { class: 'small' }, 'Hero VP for the Cellars is set by how many Sun Tracker cards are flipped when the quest ends: 25 or fewer earns 3 VP, 30 or fewer 2 VP, 35 or fewer 1 VP. Each hero\'s own VP value (Terrence 3, Leah 2, Warren 2) is what it costs the team when that hero is downed.')),
+    h('div', { class: 'stage-foot' },
+      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: ui.sunQuick ? true : null, onchange: (ev) => { ui.sunQuick = ev.target.checked; try { localStorage.setItem('bh-sun-quick', ui.sunQuick ? '1' : '0'); } catch (_) {} } }), ' Skip this screen for ordinary turn flips (knockouts always show)'),
+      h('button', { class: 'big onward', onclick: done }, 'Onward')));
+  const bg = h('div', { class: 'stage-bg', onclick: (ev) => { if (ev.target === bg) done(); } }, box);
+  setTimeout(() => bg.querySelector('.onward')?.focus(), 0);
+  bg.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') done(); });
+  return bg;
+}

@@ -3,6 +3,7 @@ import { AREAS_BRIDGED, CONNECTIONS_BRIDGED, ROOMS, ENEMY_LORE } from './data/ce
 import { HERO_CARDS, DUNGEON_POWERS, DM_DECK_BRIDGED, STARTING_DECK_BRIDGED, GEAR_TIER_BRIDGED } from './data/cards.js';
 import { CREATURE_RUNES_BRIDGED, CREATURES } from './data/units.js';
 import { SPECIAL_DICE_BRIDGED } from './dice.js';
+import { PORTRAITS_BRIDGED } from './art.js';
 
 const RULE_GAPS = [
   ['Line of sight', 'The rule says a line can be drawn through an open door. The prototype simplifies this to "you can see your own area and any area joined to it by an open door or opening", and all parts of the Mead Hall see each other.'],
@@ -24,6 +25,7 @@ const RULE_GAPS = [
 ];
 
 export const BRIDGED = [
+  { what: 'Hero portraits', why: PORTRAITS_BRIDGED },
   ...Object.entries(AREAS_BRIDGED).map(([k, why]) => ({ what: `Map: ${k}`, why })),
   ...Object.entries(CONNECTIONS_BRIDGED).map(([k, why]) => ({ what: 'Hidden door', why })),
   ...Object.entries(ROOMS).flatMap(([k, r]) => [
