@@ -20,6 +20,7 @@ npm run fuzz    # longer random-play run (300 games)
 
 - `src/data/` – level, units and cards, transcribed from the 2014 design files (October "No Grid" files are canonical).
 - `src/variants.js` – one switch per open design decision, each option citing its source file.
+- `src/actions.js`: what a card can do at a map spot, play-over-discard collapsing, auto-run on a lone action, Sun deck timing (tested in test/actions.test.js).
 - `src/engine.js` – rules engine (`act(state, action)`); illegal moves throw `RuleError`.
 - `src/bridged.js` – every piece of content or rule invented to fill a gap, shown with a "Bridged" badge in the UI.
 - `src/ui.js`, `src/style.css` – the browser interface.

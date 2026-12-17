@@ -448,7 +448,7 @@ function dmControls(st) {
     const can = Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active);
     if (!can.length) box.append(h('p', {}, 'No active creatures. ', st.dm.hand.length >= 3 ? 'With three cards in hand you may summon a Wolf Hound into an empty area of an active zone (discards 3).' : ''),
       st.dm.hand.length >= 3 ? h('span', {}, select('summonArea', areaOptions((a) => st.zones[AREAS[a].zone].active)), h('button', { onclick: () => dispatch({ type: 'dmSummon', area: val('summonArea') }) }, 'Summon Hound')) : null);
-    else if (st.dm.activationsLeft > 0) box.append(h('div', { class: 'activate' }, can.map((c) => h('button', { disabled: st.dm.last === c.id && can.length > 1 && st.variants.turnOrder !== 'round' ? true : null, onclick: () => dispatch({ type: 'dmActivate', creature: c.id }) }, `${CREATURES[c.type].name} · ${AREAS[c.area].name}`))));
+    else if (st.dm.activationsLeft > 0) box.append(h('div', { class: 'activate' }, can.map((c) => h('button', { disabled: st.dm.last === c.id && can.length > 1 && st.variants.turnOrder !== 'round' ? true : null, onclick: () => dispatch({ type: 'dmActivate', creature: c.id }) }, `${CREATURES[c.type].name} · ${AREAS[c.area].name}${st.dm.last === c.id && can.length > 1 && st.variants.turnOrder !== 'round' ? ' · acted last turn' : ''}`))));
     box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'dmEndPhase' }) }, 'End DM turn'));
     box.append(dmHandView(st, false));
     return box;
@@ -720,8 +720,7 @@ function sunStage(st, events) {
   if (flips.length) {
     // swap the pile counts as the cards land
     setTimeout(() => { const c = piles.querySelectorAll('.pile-count'); if (c[0]) { c[0].textContent = st.sun.remaining; c[1].textContent = st.sun.flipped; c.forEach((x) => x.classList.add('tick')); } }, animEnd - 300);
-    const hold = latest && (latest.kind === 'downed' || latest.kind === 'tko') ? 2600 : 1300;
-    ui.sunTimer = setTimeout(() => { if (bg.isConnected) done(); }, animEnd + hold);
+    ui.sunTimer = setTimeout(() => { if (bg.isConnected) done(); }, animEnd + sunHoldMs(events));
   }
   bg.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') done(); });
   return bg;
@@ -816,12 +815,6 @@ function sheetView(title, body, { modal = false, onClose } = {}) {
 }
 
 // Try an action on a copy of the state: returns null if legal, else the rule message.
-function trial(action) {
-  const copy = JSON.parse(JSON.stringify(ui.s));
-  try { E.act(copy, action); return null; } catch (e) { return e.message || 'Not allowed'; }
-}
-const needsExtra = (msg) => /second (discarded )?card|additional cost|another card/i.test(msg || '');
-
 function destName(st, dest, from) {
   if (visibleFn(st)(dest)) return AREAS[dest].name;
   const [ax, ay] = centroid(AREAS[from].poly); const [bx, by] = centroid(AREAS[dest].poly);
@@ -829,78 +822,9 @@ function destName(st, dest, from) {
   const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north');
   return `the unexplored room to the ${dir}`;
 }
-function twoStep(from, to) {
-  for (const mid of adjacentAreas(from)) if (adjacentAreas(mid).includes(to)) return [mid, to];
-  return null;
-}
-
-// Everything the active hero could do with the thing tapped on the map.
+// Everything the active hero could do with the thing tapped on the map (rules live in actions.js).
 function contextOptions(st, tap, onlyUid = null) {
-  const id = st.activeHero; const hero = st.heroes[id]; const out = [];
-  const P = (uid, params) => ({ type: 'playCard', hero: id, uid, params });
-  const D = (uid, purpose, params) => ({ type: 'discardFor', hero: id, uid, purpose, params });
-  const add = (c, group, label, act) => out.push({ c, group, label, act });
-  let dest = tap.kind === 'area' ? tap.area : null;
-  if (tap.kind === 'door') { const c = CONNECTIONS.find((x) => x.id === tap.door); dest = c.a === hero.area ? c.b : c.b === hero.area ? c.a : null; }
-  for (const c of hero.hand) {
-    const def = HERO_CARDS[c.key]; const k = def.impl.kind;
-    const attacky = k === 'attack' || k === 'moveAttack' || (def.keywords || []).includes('Cheap Shot');
-    if (dest && dest !== hero.area) {
-      const adj = adjacentAreas(hero.area).includes(dest);
-      const path = adj ? [dest] : twoStep(hero.area, dest);
-      const nm = destName(st, dest, hero.area);
-      if (k === 'basic' && adj) add(c, 'play', `Move to ${nm}`, P(c.uid, { mode: 'move', to: dest }));
-      if ((k === 'move' || k === 'moveAttack') && path && path.length <= def.impl.areas) add(c, 'play', `Move to ${nm}`, P(c.uid, { to: path[0], path }));
-      if (adj) add(c, 'discard', `Discard to move to ${nm}`, D(c.uid, 'move', { to: dest }));
-      if (adj) add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
-    }
-    if (tap.door || tap.kind === 'door') {
-      const door = tap.door; const dc = CONNECTIONS.find((x) => x.id === door);
-      const far = dc.a === hero.area ? dc.b : dc.b === hero.area ? dc.a : dc.b;
-      const dn = `Attack the door to ${destName(st, far, hero.area)}`;
-      if (k === 'basic') add(c, 'play', dn, P(c.uid, { mode: 'attack', door }));
-      if (k === 'attack') add(c, 'play', dn, P(c.uid, { door }));
-    }
-    if ((tap.kind === 'area' && tap.area === hero.area) || tap.kind === 'self') {
-      if (k === 'basic') add(c, 'play', 'Disarm a trap here', P(c.uid, { mode: 'disarm' }));
-      add(c, 'discard', `Discard to investigate ${AREAS[hero.area].name}`, D(c.uid, 'investigate', {}));
-      add(c, 'discard', 'Discard to disarm a trap here', D(c.uid, 'disarm', {}));
-      if (hero.area === 'distillery' && !st.flags.beardBy) add(c, 'discard', "Discard to snip the Honor Guard's beard", D(c.uid, 'snip', {}));
-      if (k === 'attack' && /allIn/.test(def.impl.targets || '')) add(c, 'play', `${def.name} the room`, P(c.uid, { area: hero.area }));
-      if (['status', 'draw', 'manual'].includes(k) || (k === 'heal')) add(c, 'play', `Play ${def.name}`, P(c.uid, { ally: id }));
-    }
-    if (tap.kind === 'creature') {
-      const cr = st.creatures[tap.id]; const nm = CREATURES[cr.type].name;
-      if (k === 'basic') add(c, 'play', `Attack the ${nm}`, P(c.uid, { mode: 'attack', target: tap.id, area: cr.area }));
-      if (k === 'attack' || k === 'moveAttack') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id, area: cr.area }));
-      if ((def.keywords || []).includes('Cheap Shot')) add(c, 'play', `Cheap Shot the ${nm}`, P(c.uid, { target: tap.id, cheapShot: true }));
-      if (k === 'pullAdjacent' || k === 'spotWeakness') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id }));
-      add(c, 'discard', `Discard to size up the ${nm}`, D(c.uid, 'investigate', { creature: tap.id }));
-      void attacky;
-    }
-    if (tap.kind === 'prop') {
-      const pr = st.props[tap.id];
-      if (k === 'basic') add(c, 'play', `Smash the ${pr.kind}`, P(c.uid, { mode: 'attack', prop: tap.id, area: pr.area }));
-      if (k === 'attack') add(c, 'play', `${def.name}: the ${pr.kind}`, P(c.uid, { prop: tap.id, area: pr.area }));
-    }
-    if (tap.kind === 'hero' && tap.id !== id) {
-      const nm = HEROES[tap.id].short;
-      if (k === 'revive') add(c, 'play', `Revive ${nm}`, P(c.uid, { ally: tap.id }));
-      if (k === 'heal') add(c, 'play', `Heal ${nm}`, P(c.uid, { ally: tap.id }));
-      if (k === 'portal') { add(c, 'play', `Bring ${nm} to you`, P(c.uid, { ally: tap.id, direction: 'toMe' })); add(c, 'play', `Go to ${nm}`, P(c.uid, { ally: tap.id, direction: 'toAlly' })); }
-    }
-  }
-  // keep the legal ones; flag the ones that only need an extra discard
-  const legal = []; let why = ''; const seen = new Set();
-  for (const o of out) {
-    const key = `${o.c.key}|${o.label}`; if (seen.has(key)) continue;
-    if (onlyUid != null ? o.c.uid !== onlyUid : (ui.armed && o.c.uid !== ui.armed)) continue;
-    const err = trial(o.act);
-    if (!err) { legal.push(o); seen.add(key); }
-    else if (needsExtra(err)) { legal.push({ ...o, extra: true }); seen.add(key); }
-    else if (!why) why = err;
-  }
-  return { options: legal, why };
+  return optionsAt(st, tap, { uid: onlyUid, armed: ui.armed, nameOf: (dest, from) => destName(st, dest, from) });
 }
 
 function tapTitle(st, tap) {
@@ -933,18 +857,7 @@ function mapTap(tap) {
 }
 
 // ---- tap-a-place: verbs on the map, the paying card in the tray
-function verbOf(o) {
-  const a = o.act; const def = HERO_CARDS[o.c.key];
-  if (a.type === 'discardFor') return { move: 'Move', investigate: a.params.creature ? 'Size up' : 'Investigate', disarm: 'Disarm', snip: 'Snip the beard' }[a.purpose] || 'Discard';
-  const p = a.params || {}; const k = def.impl.kind;
-  if (p.mode === 'move') return 'Move';
-  if (p.mode === 'disarm') return 'Disarm';
-  if (p.mode === 'attack' || p.cheapShot) return 'Attack';
-  if ((k === 'attack' || k === 'moveAttack') && (p.target || p.prop || p.door || p.area)) return 'Attack';
-  if (k === 'move' || k === 'moveAttack') return 'Move';
-  if (k === 'portal') return p.direction === 'toAlly' ? 'Go to ally' : 'Bring ally here';
-  return def.name;
-}
+const verbOf = optionVerb;
 function verbGroups(options) {
   const map = new Map();
   for (const o of options) { const v = verbOf(o); if (!map.has(v)) map.set(v, []); map.get(v).push(o); }
@@ -1295,8 +1208,10 @@ function enableCardDrag(card, uid) {
         const t = d.targets.get(d.snap.key);
         const pt = d.g.createSVGPoint(); pt.x = d.snap.x; pt.y = d.snap.y;
         const sp = pt.matrixTransform(d.g.getScreenCTM().inverse());
-        ui.radial = { uid, tap: t.tap, at: [sp.x, sp.y] };
         ui.error = '';
+        const plan = releasePlan(contextOptions(s(), t.tap, uid).options);
+        if (plan.kind === 'auto') { ui.radial = null; ui.sheet = null; runOption(plan.option); return; }
+        if (plan.kind === 'menu') ui.radial = { uid, tap: t.tap, at: [sp.x, sp.y] };
       } else ui.error = 'Drop the card on a glowing spot to use it.';
       render();
     };

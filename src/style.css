@@ -290,9 +290,9 @@ select,input{font-size:16px}
 .drag-wrap .radial{position:fixed}
 .rpill{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;margin:0;min-height:44px;padding:4px 14px;border-radius:22px;background:#2a1d10;color:#f8ecd2;border:2px solid #e0b040;font-weight:700;font-size:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;box-shadow:0 6px 14px rgba(0,0,0,.55)}
 .rpill small{font-weight:400;font-size:11px;opacity:.8}
-.rpill.disc{border-style:dashed;border-color:#b8a07a}
+.rpill.disc{border-style:solid}
 .rpill.rx{left:0;top:0;min-height:36px;width:36px;padding:0;border-radius:50%;font-weight:400;font-size:18px;border-color:#6d5537;background:rgba(42,29,16,.85)}
-.radial.preview .rpill{opacity:.55;animation:none}
+.radial.preview .rpill{opacity:.5;animation:none;border-style:solid}
 .radial.solid .rpill{animation:pop .16s ease-out}
 @keyframes pop{from{transform:translate(-50%,-50%) scale(.6);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
 /* Sun deck: two piles, cards fly between them */
