@@ -1,0 +1,471 @@
+// Browser UI. Bundled into one HTML file by build.mjs; engine functions are available on `E`.
+/* global E, VARIANTS, defaultVariants, HEROES, HERO_ORDER, CREATURES, HERO_CARDS, DM_CARDS, GEAR, STORY_GEAR, DUNGEON_POWERS,
+   AREAS, CONNECTIONS, ROOMS, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
+
+const ui = {
+  s: null, history: [], dmEyes: true, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+};
+const svg = (tag, attrs = {}, ...kids) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v); }
+  for (const kid of kids.flat()) if (kid) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+};
+
+const ZONE_COLORS = { purple: '#a68cc0', green: '#bcd98a', yellow: '#fcef8c', orange: '#f2c886', red: '#e98f7f', teal: '#a0d4c0', taupe: '#c8b89c', blue: '#8cc4ea' };
+const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridged');
+
+// ------------------------------------------------------------------ state + actions
+
+function newGame(variants, seed) {
+  ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants });
+  ui.history = []; ui.error = ''; ui.sel = {}; ui.endDiscards.clear(); ui.defense = {};
+  save(); render();
+}
+function dispatch(action) {
+  const snap = JSON.stringify(ui.s);
+  try {
+    E.act(ui.s, action);
+    ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();
+    ui.error = ''; ui.sel = {};
+    if (action.type === 'resolveAttack') ui.defense = {};
+  } catch (e) {
+    ui.s = JSON.parse(snap);
+    ui.error = e.message;
+    if (!(e instanceof E.RuleError)) console.error(e);
+  }
+  save(); render();
+}
+function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; save(); render(); }
+function save() { try { localStorage.setItem('bh-proto', JSON.stringify(ui.s)); } catch (_) {} }
+function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); return true; } } catch (_) {} return false; }
+
+// ------------------------------------------------------------------ helpers
+
+const s = () => ui.s;
+const unitName = (u) => (u.type ? CREATURES[u.type].name : HEROES[u.id].short);
+const areaOptions = (filter = () => true) => Object.entries(AREAS).filter(([id]) => filter(id)).map(([id, a]) => [id, a.name]);
+const adjacentAreas = (from) => CONNECTIONS.filter((c) => c.a === from || c.b === from).map((c) => (c.a === from ? c.b : c.a));
+function select(name, options, { blank = '—', onchange } = {}) {
+  const el = h('select', { onchange: (e) => { ui.sel[name] = e.target.value; onchange && onchange(e.target.value); } },
+    blank != null ? h('option', { value: '' }, blank) : null,
+    options.map(([v, l]) => h('option', { value: v, selected: ui.sel[name] === v ? true : null }, l)));
+  return el;
+}
+const val = (name) => ui.sel[name] || undefined;
+function cardFace(def, { bridged, extra } = {}) {
+  const typeClass = (def.type || '').toLowerCase();
+  return h('div', { class: `card ${typeClass}` },
+    h('div', { class: 'card-head' }, h('b', {}, def.name), def.cost != null ? h('span', { class: 'cost', title: 'Cost in kills' }, def.cost) : null),
+    h('div', { class: 'card-type' }, `${def.type}${def.level ? ' · Lvl ' + def.level : ''}${def.impl && def.impl.base != null ? ` · ${def.impl.base} + roll` : ''}`),
+    h('div', { class: 'card-text' }, def.text),
+    def.keywords ? h('div', { class: 'card-kw' }, def.keywords.map((k) => h('span', { title: SUPPLEMENTAL[k] || '' }, k))) : null,
+    def.impl && def.impl.kind === 'manual' ? h('div', { class: 'manual-tag', title: 'The prototype shows this card but you resolve it with the manual tools.' }, 'Manual resolve') : null,
+    (bridged || def.bridged) ? bridgedBadge(bridged || def.bridged) : null,
+    extra || null);
+}
+
+// ------------------------------------------------------------------ render
+
+function render() {
+  const root = $('#app'); root.innerHTML = '';
+  const st = s();
+  root.append(topBar(st));
+  const main = h('div', { class: 'main' });
+  main.append(h('div', { class: 'left' }, mapView(st), oddsPanel(), logView(st)));
+  main.append(h('div', { class: 'right' }, ui.error ? h('div', { class: 'error' }, ui.error) : null, controls(st), ui.showManual ? manualTools(st) : null));
+  root.append(main);
+  if (ui.modal) root.append(modal());
+}
+
+function topBar(st) {
+  const sc = E.score(st);
+  return h('div', { class: 'top' },
+    h('h1', {}, 'Becoming Hero · The Cellars'),
+    h('span', { class: 'pill' }, `Round ${st.round}`),
+    h('span', { class: 'pill sun', title: 'Sun Tracker cards left' }, `☀ ${st.sun.remaining}/42`),
+    h('span', { class: 'pill' }, st.phase === 'dm' ? "Dungeon Master's turn" : st.phase === 'over' ? 'Game over' : st.activeHero ? `${HEROES[st.activeHero].short}'s turn` : 'Pick a hero'),
+    h('span', { class: 'pill', title: 'Par score so far' }, `Heroes ${sc.heroVP} VP · DM ${sc.dmVP} VP (${sc.kos} KO)`),
+    h('span', { class: 'grow' }),
+    h('label', { class: 'toggle', title: 'Off hides the DM hand, enemy stats, unexplored rooms and unknown traps' }, h('input', { type: 'checkbox', checked: ui.dmEyes ? true : null, onchange: (e) => { ui.dmEyes = e.target.checked; render(); } }), 'DM eyes'),
+    h('button', { onclick: undo, disabled: ui.history.length ? null : true }, 'Undo'),
+    h('button', { onclick: () => { ui.showManual = !ui.showManual; render(); } }, ui.showManual ? 'Hide manual tools' : 'Manual tools'),
+    h('button', { onclick: () => { ui.modal = 'rules'; render(); } }, 'Rule variants'),
+    h('button', { onclick: () => { ui.modal = 'bridged'; render(); } }, `Bridged content (${BRIDGED.length})`),
+    h('button', { onclick: () => { ui.modal = 'help'; render(); } }, 'How to play'),
+  );
+}
+
+// ------------------------------------------------------------------ map
+
+function centroid(poly) { const xs = poly.map((p) => p[0]); const ys = poly.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }
+
+function mapView(st) {
+  const g = svg('svg', { viewBox: '380 500 1450 760', class: 'map' });
+  for (const [id, a] of Object.entries(AREAS)) {
+    const seen = ui.dmEyes || st.discovered[id];
+    const zone = st.zones[a.zone];
+    const fill = seen ? ZONE_COLORS[a.zone] : '#3a3530';
+    const poly = id === 'eastWing' ? [[1426, 725], [1814, 725], [1814, 1110], [1426, 1110]] : a.poly;
+    g.append(svg('polygon', { points: poly.map((p) => p.join(',')).join(' '), fill, stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === id ? ' picked' : ''), onclick: () => { ui.sel.mapArea = id; ui.sel.to = id; ui.sel.area = id; render(); } },
+      svg('title', {}, `${a.name} — ${a.zone} zone${zone.active ? ' (active)' : ''}${zone.cleared ? ' (cleared)' : ''}`)));
+  }
+  // distillery drawn on top of east wing
+  const d = AREAS.distillery;
+  g.append(svg('polygon', { points: d.poly.map((p) => p.join(',')).join(' '), fill: ui.dmEyes || st.discovered.distillery ? ZONE_COLORS.blue : '#3a3530', stroke: '#222', 'stroke-width': 4, class: 'area', onclick: () => { ui.sel.mapArea = 'distillery'; ui.sel.to = 'distillery'; ui.sel.area = 'distillery'; render(); } }, svg('title', {}, 'The Distillery')));
+  // labels
+  for (const [id, a] of Object.entries(AREAS)) {
+    if (!(ui.dmEyes || st.discovered[id])) continue;
+    const [x, y] = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);
+    g.append(svg('text', { x, y: id === 'eastWing' ? y : y - 70 + (a.room === 'meadhall' && id !== 'meadCenter' ? 40 : 0), class: 'area-label', 'text-anchor': 'middle' }, a.name.replace('Mead Hall ', '').replace(/[()]/g, '')));
+  }
+  // props
+  for (const p of Object.values(st.props)) {
+    if (p.destroyed || !(ui.dmEyes || st.discovered[p.area])) continue;
+    const [cx, cy] = propPos(p);
+    const powder = p.powder && (ui.dmEyes || st.flags.powderKnown);
+    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', onclick: () => { ui.sel.prop = p.id; render(); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
+  }
+  // doors
+  for (const c of CONNECTIONS) {
+    if (!c.door) continue;
+    const ds = st.doors[c.id];
+    if (ds.hidden && !ui.dmEyes && !st.flags.hiddenDoorKnown) continue;
+    const [x, y] = c.door.at;
+    const color = ds.hidden ? '#7a5' : ds.locked ? '#c33' : ds.open ? '#eee' : '#777';
+    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: '#111', 'stroke-width': 3, class: 'door', onclick: () => { ui.sel.door = c.id; render(); } },
+      svg('title', {}, `Door ${AREAS[c.a].name} ↔ ${AREAS[c.b].name}: ${ds.hidden ? 'hidden (mortared)' : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed'}${ds.springArmed && (ui.dmEyes || st.flags.springKnown) ? ' · SPRING TRAP' : ''}`)));
+    if (ds.springArmed && (ui.dmEyes || st.flags.springKnown)) g.append(svg('text', { x: x + 16, y: y - 12, class: 'trap-mark' }, '⚠'));
+  }
+  if (st.flags.dartArmed && (ui.dmEyes || st.flags.dartKnown)) g.append(svg('text', { x: 1320, y: 950, class: 'trap-mark' }, '⚠ darts'));
+  // tokens
+  const byArea = {};
+  for (const hero of Object.values(st.heroes)) (byArea[hero.area] ||= []).push(hero);
+  for (const c of Object.values(st.creatures)) if (!c.dead && (ui.dmEyes || st.discovered[c.area])) (byArea[c.area] ||= []).push(c);
+  for (const [area, units] of Object.entries(byArea)) {
+    const [cx, cy] = area === 'eastWing' ? [1490, 900] : centroid(AREAS[area].poly);
+    units.forEach((u, i) => {
+      const cols = Math.min(units.length, 3);
+      const x = cx + ((i % cols) - (cols - 1) / 2) * 52; const y = cy + Math.floor(i / cols) * 52 - 10;
+      const hero = !u.type;
+      const picked = ui.sel.target === u.id;
+      g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; render(); } },
+        svg('circle', { cx: x, cy: y, r: 23, fill: hero ? HEROES[u.id].color : u.asleep ? '#666' : '#222', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : '#000', 'stroke-width': picked ? 6 : 3, opacity: hero && u.downed ? 0.45 : 1 }),
+        svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, hero ? HEROES[u.id].short[0] : CREATURES[u.type].abbr),
+        (u.wounds ? svg('text', { x: x + 18, y: y - 14, class: 'wound-text' }, '✖' + u.wounds) : null),
+        svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`)));
+    });
+  }
+  return h('div', { class: 'map-wrap' }, g, h('div', { class: 'legend' }, 'Click an area to pick a destination, a token to pick a target, a prop or door to target it. Door colours: grey closed, white open, red locked, green hidden.'));
+}
+function propPos(p) {
+  const fixed = { 'p-rec-keg': [622, 563], 'p-rec-table': [525, 692], 'p-qnw-keg1': [750, 627], 'p-qnw-keg2': [686, 692], 'p-mn-keg': [980, 660], 'p-mc-table1': [943, 822], 'p-mc-table2': [943, 950], 'p-mc-powder1': [1007, 840], 'p-mc-powder2': [878, 938], 'p-me-keg': [1170, 835], 'p-qne-bed': [1170, 627], 'p-off-table': [720, 1142], 'p-lib-shelf': [1170, 1142], 'p-tres-chest': [1330, 692], 'p-dist-keg': [1686, 918] };
+  return fixed[p.id] || centroid(AREAS[p.area].poly);
+}
+
+// ------------------------------------------------------------------ controls
+
+function controls(st) {
+  const box = h('div', { class: 'controls' });
+  if (st.result) {
+    box.append(h('div', { class: 'result' }, h('h2', {}, st.result.winner === 'heroes' ? 'The Heroes win!' : 'The Dungeon Master wins'), h('p', {}, st.result.text),
+      h('p', {}, `Heroes ${st.result.score.heroVP} VP (${st.result.score.turns} Sun Tracker cards) · Dungeon Master ${st.result.score.dmVP} VP (${st.result.score.kos} KOs, ${st.result.score.tkos} TKOs)`),
+      h('button', { onclick: () => newGame(st.variants) }, 'Play again')));
+    return box;
+  }
+  if (st.pending) { box.append(attackPanel(st)); return box; }
+  if (st.prompt) {
+    box.append(h('div', { class: 'panel prompt' }, h('h3', {}, 'Choose'), h('p', {}, st.prompt.text),
+      st.prompt.options.map((o, i) => h('button', { onclick: () => dispatch({ type: 'answerPrompt', index: i }) }, o))));
+    return box;
+  }
+  if (st.rebound) {
+    box.append(h('div', { class: 'panel' }, h('h3', {}, 'Rebound!'), h('p', {}, `Cast again with ${st.rebound.dice} dice at a target within three areas.`),
+      select('rebTarget', Object.values(st.creatures).filter((c) => !c.dead).map((c) => [c.id, `${CREATURES[c.type].name} (${AREAS[c.area].name})`])),
+      h('button', { onclick: () => dispatch({ type: 'rebound', target: val('rebTarget') || val('target') }) }, 'Rebound'),
+      h('button', { onclick: () => dispatch({ type: 'skipRebound' }) }, 'Skip')));
+  }
+  if (st.phase === 'hero') box.append(heroControls(st));
+  if (st.phase === 'dm') box.append(dmControls(st));
+  box.append(heroSummary(st));
+  if (ui.dmEyes) box.append(dmSummary(st));
+  return box;
+}
+
+function heroSummary(st) {
+  return h('div', { class: 'panel heroes' }, h('h3', {}, 'Heroes'),
+    HERO_ORDER.map((id) => {
+      const hero = st.heroes[id]; const stt = E.statsOf(st, hero); const sp = E.heroSpecials(st, id);
+      return h('div', { class: 'hero-row' + (st.acted.includes(id) ? ' acted' : '') },
+        h('b', { style: `color:${HEROES[id].color}` }, HEROES[id].name),
+        h('span', {}, ` Str ${stt.str} · ${st.variants.defense === 'health' ? 'Health' : 'Fort'} ${E.woundCap(st, hero)}${stt.speed != null && st.variants.defense === 'block_dodge' ? ` · Spd ${stt.speed}` : ''}${st.variants.special === 'intelligence' ? ` · Int ${stt.int}` : ''} · wounds ${hero.wounds} · kills ${hero.kills}${hero.downed ? ' · DOWNED' : ''}${hero.skipNext ? ' · loses next turn' : ''}${hero.snared ? ' · snared' : ''}`),
+        h('div', { class: 'small' }, `Atk: ${sp.atk.name} (${sp.atk.text}) · Def: ${sp.def.name} (${sp.def.text})`),
+        hero.gear.length || hero.consumables.length || hero.items.length ? h('div', { class: 'small' }, 'Gear: ', [...hero.gear.map((g) => (GEAR[g] || STORY_GEAR[g]).name), ...hero.consumables.map((g) => GEAR[g].name + ' (1 use)'), ...hero.items.map((i) => (i === 'treasuryKey' ? 'Treasury key' : i))].join(', ')) : null,
+        h('div', { class: 'small' }, `Deck ${hero.deck.length} · Discard ${hero.discard.length}`));
+    }));
+}
+
+function dmSummary(st) {
+  const live = Object.values(st.creatures).filter((c) => !c.dead);
+  return h('div', { class: 'panel dm' }, h('h3', {}, 'Dungeon Master'),
+    h('div', { class: 'small' }, `Hand ${st.dm.hand.length} · Deck ${st.dm.deck.length} · KOs ${st.dm.kos} · TKOs ${st.dm.tkos}`),
+    st.dm.powers.length ? h('div', {}, 'Dungeon Powers in play: ', st.dm.powers.map((p) => h('span', { class: 'power', title: DUNGEON_POWERS[p].text }, DUNGEON_POWERS[p].name, DUNGEON_POWERS[p].bridged ? bridgedBadge(DUNGEON_POWERS[p].bridged) : null))) : null,
+    h('details', {}, h('summary', {}, `Creatures (${live.length} standing)`),
+      live.map((c) => { const d = CREATURES[c.type]; const stt = E.statsOf(st, c); return h('div', { class: 'small' }, h('b', {}, `${d.name} `), `${AREAS[c.area].name} · Str ${stt.str} · ${st.variants.defense === 'health' ? 'Health' : 'Fort'} ${E.woundCap(st, c)} · wounds ${c.wounds}${c.asleep ? ' · asleep' : ''}${st.zones[AREAS[c.area].zone].active ? '' : ' · inactive zone'} · ${d.intelligence}`); })));
+}
+
+function heroControls(st) {
+  const box = h('div', { class: 'panel' });
+  if (!st.activeHero) {
+    const el = E.eligibleHeroes(st);
+    box.append(h('h3', {}, 'Whose turn?'), h('p', { class: 'small' }, st.variants.turnOrder === 'free' ? 'Heroes may go in any order. The Dungeon Master activates one creature after each hero.' : ''),
+      ...el.map((id) => h('button', { class: 'big', style: `border-color:${HEROES[id].color}`, onclick: () => dispatch({ type: 'startHeroTurn', hero: id }) }, `Start ${HEROES[id].short}'s turn`)));
+    return box;
+  }
+  const id = st.activeHero; const hero = st.heroes[id];
+  box.append(h('h3', {}, `${HEROES[id].name}`, h('span', { class: 'small' }, ` · in ${AREAS[hero.area].name} · played ${hero.played}/${E.playLimit(st, hero)}${hero.downed ? ' · DOWNED (1 card: move, investigate, disarm or Basic attack)' : ''}${hero.nextAttackBonus ? ` · +${hero.nextAttackBonus} die on next attack` : ''}`)));
+  // shared pickers
+  const others = Object.values(st.heroes).filter((x) => x.id !== id);
+  box.append(h('div', { class: 'pickers' },
+    h('label', {}, 'Target ', select('target', Object.values(st.creatures).filter((c) => !c.dead && (ui.dmEyes || st.discovered[c.area])).map((c) => [c.id, `${CREATURES[c.type].name} (${AREAS[c.area].name})`]))),
+    h('label', {}, 'Area ', select('to', areaOptions(), { onchange: (v) => { ui.sel.area = v; } })),
+    h('label', {}, '2nd area ', select('to2', areaOptions())),
+    h('label', {}, 'Ally ', select('ally', others.map((x) => [x.id, `${HEROES[x.id].short}${x.downed ? ' (downed)' : ''}`]))),
+    h('label', {}, 'Prop ', select('prop', Object.values(st.props).filter((p) => !p.destroyed && p.area === hero.area || (!p.destroyed && E.distance(p.area, hero.area) <= 1)).map((p) => [p.id, `${p.kind}${p.powder && st.flags.powderKnown ? ' (powder)' : ''} in ${AREAS[p.area].name}`]))),
+    h('label', {}, 'Door ', select('door', CONNECTIONS.filter((c) => c.door && (c.a === hero.area || c.b === hero.area)).map((c) => [c.id, `${AREAS[c.a === hero.area ? c.b : c.a].name}${st.doors[c.id].locked ? ' (locked)' : ''}`]))),
+    h('label', {}, 'Extra discard ', select('extra', hero.hand.map((c) => [String(c.uid), HERO_CARDS[c.key].name]))),
+  ));
+  box.append(h('p', { class: 'small hint' }, 'Pick a target, area or ally above (or click the map), then use a card. Moving out of an area with enemies needs an extra discard.'));
+  // hand
+  const hand = h('div', { class: 'hand' });
+  for (const c of hero.hand) {
+    const def = HERO_CARDS[c.key];
+    const params = () => {
+      const p = { to: val('to'), area: val('to'), target: val('target'), ally: val('ally'), extraDiscard: val('extra') ? Number(val('extra')) : undefined, prop: val('prop'), door: val('door') };
+      if (val('to2')) p.path = [val('to'), val('to2')];
+      if (def.impl.kind === 'attack' || def.impl.kind === 'moveAttack') { if (p.prop || p.door) p.target = undefined; }
+      return p;
+    };
+    const actions = [];
+    if (def.impl.kind === 'basic') {
+      actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { ...params(), mode: 'move' } }) }, 'Move'));
+      actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { ...params(), mode: 'attack' } }) }, 'Attack'));
+      actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { mode: 'disarm' } }) }, 'Disarm'));
+    } else if (!['reduce', 'negate', 'takeCover'].includes(def.impl.kind)) {
+      actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { ...params(), direction: val('portalDir') } }) }, 'Play'));
+      if (def.impl.kind === 'portal') actions.push(select('portalDir', [['toMe', 'bring ally to me'], ['toAlly', 'go to ally']], { blank: null }));
+      if ((def.keywords || []).includes('Cheap Shot')) actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { ...params(), cheapShot: true } }) }, 'Cheap Shot'));
+    } else actions.push(h('span', { class: 'small' }, 'Play when attacked'));
+    if ((def.keywords || []).includes('Trade In Value')) actions.push(h('button', { onclick: () => dispatch({ type: 'tradeIn', hero: id, uid: c.uid }) }, 'Trade in'));
+    const disc = h('div', { class: 'discard-row' }, 'Discard to: ',
+      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'move', params: params() }) }, 'Move'),
+      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'investigate', params: { area: val('to') && val('to') !== hero.area ? val('to') : undefined } }) }, 'Investigate'),
+      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'investigate', params: { creature: val('target') } }) }, 'Size up target'),
+      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'disarm', params: {} }) }, 'Disarm'),
+      hero.area === 'distillery' && !st.flags.beardBy ? h('button', { class: 'gold', onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'snip', params: {} }) }, 'Snip beard') : null);
+    const keep = h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: ui.endDiscards.has(c.uid) ? true : null, onchange: (e) => { e.target.checked ? ui.endDiscards.add(c.uid) : ui.endDiscards.delete(c.uid); } }), ' discard at end of turn');
+    hand.append(cardFace(def, { extra: h('div', { class: 'card-actions' }, actions, disc, keep) }));
+  }
+  box.append(hand);
+  // consumables
+  if (hero.consumables.length) box.append(h('div', {}, 'Use: ', hero.consumables.map((k) => h('button', { title: GEAR[k].text, onclick: () => dispatch({ type: 'useConsumable', hero: id, key: k, params: { target: val('ally'), door: val('door') } }) }, GEAR[k].name))));
+  box.append(h('div', { class: 'row' },
+    h('button', { class: 'big primary', onclick: () => { const d = [...ui.endDiscards].filter((u) => hero.hand.some((c) => c.uid === u)); ui.endDiscards.clear(); dispatch({ type: 'endHeroTurn', hero: id, discard: d }); } }, 'End turn (draw up to 3)'),
+    h('button', { onclick: () => { ui.modal = 'market'; render(); } }, `Market (${hero.kills} kills)`)));
+  return box;
+}
+
+function dmControls(st) {
+  const box = h('div', { class: 'panel dmturn' });
+  box.append(h('h3', {}, "Dungeon Master's turn", h('span', { class: 'small' }, ` · activations left ${st.dm.activationsLeft}`)));
+  if (!ui.dmEyes) { box.append(h('p', {}, 'DM eyes is off. Turn it on to run the Dungeon Master.')); return box; }
+  if (!st.dm.active) {
+    const can = Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active);
+    if (!can.length) box.append(h('p', {}, 'No active creatures. ', st.dm.hand.length >= 3 ? 'With three cards in hand you may summon a Wolf Hound into an empty area of an active zone (discards 3).' : ''),
+      st.dm.hand.length >= 3 ? h('span', {}, select('summonArea', areaOptions((a) => st.zones[AREAS[a].zone].active)), h('button', { onclick: () => dispatch({ type: 'dmSummon', area: val('summonArea') }) }, 'Summon Hound')) : null);
+    else if (st.dm.activationsLeft > 0) box.append(h('div', { class: 'activate' }, can.map((c) => h('button', { disabled: st.dm.last === c.id && can.length > 1 && st.variants.turnOrder !== 'round' ? true : null, onclick: () => dispatch({ type: 'dmActivate', creature: c.id }) }, `${CREATURES[c.type].name} · ${AREAS[c.area].name}`))));
+    box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'dmEndPhase' }) }, 'End DM turn'));
+    box.append(dmHandView(st, false));
+    return box;
+  }
+  const c = st.creatures[st.dm.active]; const d = CREATURES[c.type];
+  box.append(h('div', {}, h('b', {}, d.name), ` in ${AREAS[c.area].name} · plays left ${st.dm.playsLeft}`, d.notes ? h('div', { class: 'small' }, d.notes.join(' ')) : null,
+    h('div', { class: 'small' }, d.skills.map((sk, i) => h('div', {}, h('b', {}, `Slot ${i + 1}: ${sk.name}`), ` ${sk.base != null ? `(${sk.base} + ${sk.dice} dice) ` : ''}${sk.text}`)))));
+  box.append(h('div', { class: 'pickers' },
+    h('label', {}, 'Target ', select('target', [...Object.values(st.heroes).filter((x) => !x.downed).map((x) => [x.id, `${HEROES[x.id].short} (${AREAS[x.area].name})`]), ...Object.values(st.creatures).filter((x) => !x.dead && x.type === 'hound').map((x) => [x.id, `Wolf Hound (${AREAS[x.area].name})`])])),
+    h('label', {}, 'Area ', select('to', areaOptions())),
+    h('label', {}, 'Then move to ', select('moveTo', areaOptions())),
+    h('label', {}, 'Extra discard ', select('extra', st.dm.hand.map((x) => [String(x.uid), DM_CARDS[x.key].name]))),
+    h('label', {}, 'Prop ', select('prop', Object.values(st.props).filter((p) => !p.destroyed && E.distance(p.area, c.area) <= 1).map((p) => [p.id, `${p.kind} in ${AREAS[p.area].name}`])))));
+  box.append(dmHandView(st, true));
+  box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'dmEndActivation' }) }, 'End activation'));
+  return box;
+}
+
+function dmHandView(st, active) {
+  const hand = h('div', { class: 'hand' });
+  for (const c of st.dm.hand) {
+    const def = DM_CARDS[c.key];
+    const p = () => ({ target: val('target'), to: val('to'), area: val('to'), moveTo: val('moveTo'), extraDiscard: val('extra') ? Number(val('extra')) : undefined, prop: val('prop') });
+    const actions = active ? [
+      def.type !== 'Instant' ? h('button', { onclick: () => dispatch({ type: 'dmPlayCard', uid: c.uid, params: p() }) }, 'Play') : def.impl.orNextAttackBonus ? h('button', { onclick: () => dispatch({ type: 'dmPlayCard', uid: c.uid, params: { digIn: true } }) }, 'Dig in (+2 dice next attack)') : h('span', { class: 'small' }, 'Play when attacked'),
+      h('button', { onclick: () => dispatch({ type: 'dmDiscardMove', uid: c.uid, to: val('to'), extra: val('extra') ? Number(val('extra')) : undefined }) }, 'Discard: move'),
+    ] : [];
+    hand.append(cardFace(def, { bridged: c.key.startsWith('slot') ? null : null, extra: h('div', { class: 'card-actions' }, actions) }));
+  }
+  return h('div', {}, h('div', { class: 'small' }, 'DM hand'), hand);
+}
+
+// ------------------------------------------------------------------ attack resolution
+
+function attackPanel(st) {
+  const P = st.pending;
+  const box = h('div', { class: 'panel attack' });
+  const who = P.attacker.kind === 'hero' ? HEROES[P.attacker.id].short : P.attacker.kind === 'creature' ? CREATURES[st.creatures[P.attacker.id].type].name : 'Explosion';
+  box.append(h('h3', {}, `${who}: ${P.opts.cardName}`));
+  box.append(h('div', { class: 'dice' }, P.roll.map((f) => h('span', { class: 'die ' + (f.skull ? 'skull' : f.shield ? 'shield' : 'blank') }, f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : ' ')),
+    P.specialFace != null ? h('span', { class: 'die special', title: 'Special die' }, String(P.specialFace)) : null));
+  box.append(h('div', { class: 'small' }, `Skull total ${P.skulls}${st.variants.defense === 'health' && P.base != null ? ` + base ${P.base}` : ''}${P.atkSpecial ? ` · ${P.atkSpecial.name}: ${P.atkSpecial.text}` : ''}${P.notes.length ? ' · ' + P.notes.join('; ') : ''}`));
+  const choices = ui.defense;
+  const preview = E.previewDamage(st, Object.fromEntries(Object.entries(choices).map(([i, ch]) => [i, { ...ch, instants: (ch.instants || []).map((x) => ({ ...x, card: (x.owner === 'dm' ? st.dm : st.heroes[x.owner]).hand.find((c) => c.uid === x.uid) })) }])));
+  P.targets.forEach((t, i) => {
+    const u = t.kind === 'hero' ? st.heroes[t.id] : st.creatures[t.id];
+    const ch = (choices[i] ||= { instants: [] });
+    const row = h('div', { class: 'target' }, h('b', {}, unitName(u)), ` · ${preview[i].parts.join(', ')} → `, h('b', {}, `${preview[i].wounds} wound(s)`));
+    if (t.defenseRoll) row.append(h('div', { class: 'dice small' }, 'Defense roll: ', t.defenseRoll.map((f) => h('span', { class: 'die ' + (f.skull ? 'skull' : f.shield ? 'shield' : 'blank') }, f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : ' '))));
+    if (t.defSpecial) row.append(h('div', { class: 'small' }, `Defense special: ${t.defSpecial.name} — ${t.defSpecial.text}`));
+    if (t.defSpecial && t.defSpecial.key === 'evade') row.append(h('div', {}, 'Evade to ', h('select', { onchange: (e) => { ch.evadeTo = e.target.value || undefined; render(); } }, h('option', { value: '' }, "don't evade"), adjacentAreas(u.area).map((a) => h('option', { value: a, selected: ch.evadeTo === a ? true : null }, AREAS[a].name)))));
+    if (t.defSpecial && t.defSpecial.key === 'forcefield') row.append(h('div', {}, 'Forcefield: discard ', h('select', { onchange: (e) => { ch.forcefieldDiscard = e.target.value ? Number(e.target.value) : undefined; render(); } }, h('option', { value: '' }, "don't use"), u.hand.map((c) => h('option', { value: c.uid, selected: ch.forcefieldDiscard === c.uid ? true : null }, HERO_CARDS[c.key].name)))));
+    // instants available to the defender
+    const inst = [];
+    if (t.kind === 'hero') {
+      for (const hero of Object.values(st.heroes)) for (const c of hero.hand) {
+        const def = HERO_CARDS[c.key];
+        const usable = (hero.id === u.id && (def.impl.kind === 'reduce' || def.impl.kind === 'negate' || (def.keywords || []).includes('Tuck and Roll'))) || (hero.id === 'troll' && def.impl.kind === 'status' && hero.area === u.area);
+        if (usable) inst.push({ owner: hero.id, c, label: `${HEROES[hero.id].short}: ${def.name}${(def.keywords || []).includes('Tuck and Roll') && def.impl.kind !== 'reduce' ? ' (Tuck and Roll)' : ''}` });
+      }
+    } else if (ui.dmEyes) {
+      for (const c of st.dm.hand) { const def = DM_CARDS[c.key]; if (def.type === 'Instant') inst.push({ owner: 'dm', c, label: `DM: ${def.name}` }); }
+    }
+    if (inst.length) row.append(h('div', { class: 'small' }, 'Respond with: ', inst.map((x) => h('label', {}, h('input', { type: 'checkbox', checked: ch.instants.some((y) => y.uid === x.c.uid) ? true : null, onchange: (e) => {
+      if (e.target.checked) { if (x.owner !== 'dm' && HERO_CARDS[x.c.key].impl.kind === 'status') { dispatchStatus(x.owner, x.c.uid); return; } ch.instants.push({ owner: x.owner, uid: x.c.uid }); } else ch.instants = ch.instants.filter((y) => y.uid !== x.c.uid); render(); } }), x.label, ' '))));
+    box.append(row);
+  });
+  box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'resolveAttack', choices: ui.defense }) }, 'Apply damage'));
+  return box;
+}
+// Meat Shield / Brick Wall: set Terrence's status then re-preview.
+// Instant status cards (Brick Wall, Meat Shield) played in response to an attack: apply now, keep undo.
+function dispatchStatus(heroId, uid) {
+  ui.history.push(JSON.stringify(ui.s));
+  const hero = ui.s.heroes[heroId]; const i = hero.hand.findIndex((c) => c.uid === uid);
+  const c = hero.hand.splice(i, 1)[0]; hero.discard.push(c); hero.statuses[HERO_CARDS[c.key].impl.status] = true;
+  E.log(ui.s, `${HEROES[heroId].short} plays ${HERO_CARDS[c.key].name}.`, 'play'); save(); render();
+}
+
+// ------------------------------------------------------------------ manual tools, log, odds
+
+function manualTools(st) {
+  const all = [...Object.values(st.heroes).map((x) => [x.id, HEROES[x.id].short]), ...Object.values(st.creatures).filter((c) => !c.dead).map((c) => [c.id, `${CREATURES[c.type].name} (${AREAS[c.area].name})`])];
+  return h('div', { class: 'panel manual' }, h('h3', {}, 'Manual tools (referee)'),
+    h('p', { class: 'small' }, 'For cards marked "Manual resolve" and anything the engine does not cover. Every use is logged.'),
+    h('div', {}, select('mUnit', all), ' ',
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'wound', id: val('mUnit'), delta: 1 }) }, '+1 wound'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'wound', id: val('mUnit'), delta: -1 }) }, '−1 wound'),
+      select('mTo', areaOptions()), h('button', { onclick: () => dispatch({ type: 'manual', op: 'move', id: val('mUnit'), to: val('mTo') }) }, 'Place')),
+    h('div', {}, select('mHero', HERO_ORDER.map((x) => [x, HEROES[x].short])),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'kills', id: val('mHero'), delta: 1 }) }, '+1 kill'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'draw', owner: val('mHero') }) }, 'Hero draws'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'draw', owner: 'dm' }) }, 'DM draws')),
+    h('div', {}, select('mDoor', CONNECTIONS.filter((c) => c.door).map((c) => [c.id, `${AREAS[c.a].name} ↔ ${AREAS[c.b].name}`])),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'door', id: val('mDoor'), set: { open: true, locked: false, hidden: false } }) }, 'Open'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'door', id: val('mDoor'), set: { open: false } }) }, 'Close'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'door', id: val('mDoor'), set: { locked: true, open: false } }) }, 'Lock')),
+    h('div', {}, h('button', { onclick: () => dispatch({ type: 'manual', op: 'wake' }) }, 'Wake the Honor Guard'),
+      select('mZone', Object.keys(st.zones).map((z) => [z, z])), h('button', { onclick: () => dispatch({ type: 'manual', op: 'activateZone', zone: val('mZone') }) }, 'Activate zone')),
+    h('div', {}, h('button', { onclick: () => { const r = 1 + Math.floor(Math.random() * 6); E.log(ui.s, `[Manual] d6 roll: ${r}`, 'roll'); render(); } }, 'Roll a d6'),
+      select('mDice', [1,2,3,4,5,6,7,8].map((n) => [String(n), `${n} dice`])), h('button', { onclick: () => { const n = Number(val('mDice')) || 1; const f = COMBAT_DICE[ui.s.variants.dice]; const r = Array.from({ length: n }, () => f[Math.floor(Math.random() * 6)]); E.log(ui.s, `[Manual] ${n} dice: ${r.map((x) => (x.skull ? '☠' + x.skull : x.shield ? '⛨' + x.shield : '·')).join(' ')}`, 'roll'); render(); } }, 'Roll combat dice')));
+}
+
+function logView(st) {
+  const box = h('div', { class: 'log' });
+  for (const l of st.log.slice(-80).reverse()) box.append(h('div', { class: 'log-' + l.kind }, l.text));
+  return h('div', { class: 'panel' }, h('h3', {}, 'Log'), box);
+}
+
+function oddsPanel() {
+  const v = ui.s.variants.dice;
+  const rows = [];
+  for (let n = 1; n <= 6; n++) {
+    const d = skullDistribution(n, v); const at = (k) => [...d].filter(([x]) => x >= k).reduce((a, [, p]) => a + p, 0);
+    rows.push(h('tr', {}, h('td', {}, n), [1, 2, 3, 4, 5].map((k) => h('td', {}, Math.round(at(k) * 100) + '%'))));
+  }
+  return h('details', { class: 'panel' }, h('summary', {}, `Dice odds (current dice: ${VARIANTS.dice.options[v].label})`),
+    h('table', { class: 'odds' }, h('tr', {}, h('th', {}, 'Dice'), [1, 2, 3, 4, 5].map((k) => h('th', {}, `≥${k} skulls`))), rows));
+}
+
+// ------------------------------------------------------------------ modals
+
+function modal() {
+  const close = () => { ui.modal = null; render(); };
+  let body;
+  if (ui.modal === 'rules') {
+    const draft = (ui.draftVariants ||= { ...ui.s.variants });
+    body = h('div', {}, h('h2', {}, 'Rule variants'),
+      h('p', {}, 'Each switch is a rule the design files leave open. Defaults follow the newest (October 2014) files. Changing rules starts a new game.'),
+      Object.entries(VARIANTS).map(([k, def]) => h('div', { class: 'variant' }, h('b', {}, def.label),
+        Object.entries(def.options).map(([ok, o]) => h('label', { class: 'opt' }, h('input', { type: 'radio', name: k, checked: draft[k] === ok ? true : null, onchange: () => { draft[k] = ok; } }), ` ${o.label} `, h('span', { class: 'src' }, o.source))))),
+      h('div', { class: 'row' },
+        h('button', { class: 'primary', onclick: () => { const v = ui.draftVariants; ui.draftVariants = null; ui.modal = null; newGame(v); } }, 'Start new game with these rules'),
+        h('button', { onclick: () => { ui.draftVariants = defaultVariants(); render(); } }, 'Reset to defaults'),
+        h('label', {}, ' Seed ', h('input', { id: 'seed', size: 10, placeholder: 'random' })),
+        h('button', { onclick: () => { const seed = Number($('#seed').value) || undefined; const v = ui.draftVariants; ui.draftVariants = null; ui.modal = null; newGame(v, seed); } }, 'Start with seed')));
+  } else if (ui.modal === 'bridged') {
+    body = h('div', {}, h('h2', {}, 'Bridged content'), h('p', {}, 'Everything here is invented to fill a gap in the design files. Each one carries a yellow "Bridged" badge wherever it shows up in play.'),
+      h('ol', {}, BRIDGED.map((b) => h('li', {}, h('b', {}, b.what), ': ', b.why))));
+  } else if (ui.modal === 'market') {
+    const id = ui.s.activeHero; const hero = ui.s.heroes[id];
+    const cards = Object.entries(HERO_CARDS).filter(([, d]) => d.hero === id).sort((a, b) => a[1].level - b[1].level || a[1].cost - b[1].cost);
+    body = h('div', {}, h('h2', {}, `${HEROES[id].name}: market (${hero.kills} kills)`), h('p', {}, 'Spend kills to buy a card into your discard pile. Train a card out of your deck for 3 kills.'),
+      h('div', { class: 'hand' }, cards.map(([k, d]) => cardFace(d, { extra: h('button', { disabled: hero.kills < d.cost ? true : null, onclick: () => { ui.modal = null; dispatch({ type: 'buyCard', hero: id, key: k }); } }, `Buy (${d.cost})`) }))),
+      h('h3', {}, 'Train out (3 kills)'), h('div', {}, [...hero.hand, ...hero.discard].map((c) => h('button', { disabled: hero.kills < 3 ? true : null, onclick: () => { ui.modal = null; dispatch({ type: 'trainOut', hero: id, uid: c.uid }); } }, HERO_CARDS[c.key].name))));
+  } else if (ui.modal === 'help') {
+    body = h('div', { class: 'help' }, h('h2', {}, 'How to play this prototype'),
+      h('p', {}, 'You run both sides. Pick a hero, play cards, end the turn; then the Dungeon Master activates one creature. Repeat. The goal: bring a lock of the sleeping Honor Guard\'s beard out of the Distillery, or wake him and beat him, before the 42-card Sun Tracker runs out.'),
+      h('ul', {},
+        h('li', {}, 'Any card can be discarded to move one area, investigate (your area or one you can see through an open door), disarm a known trap, or size up an enemy.'),
+        h('li', {}, 'Leaving an area that holds an enemy costs an extra discard. Choose it in "Extra discard".'),
+        h('li', {}, 'Attacks roll, then wait so the defender can answer with instants, Evade, or Forcefield. Press "Apply damage".'),
+        h('li', {}, 'Every card played in, into or out of the Distillery rolls to wake the Honor Guard.'),
+        h('li', {}, 'Cards marked "Manual resolve" are shown but not automated. Use Manual tools to apply them.'),
+        h('li', {}, '"DM eyes" off hides what the heroes should not know. Undo steps back one action.'),
+        h('li', {}, 'Rule variants switch the open design questions. Bridged content lists everything invented.')));
+  }
+  return h('div', { class: 'modal-bg', onclick: (e) => { if (e.target.classList.contains('modal-bg')) close(); } }, h('div', { class: 'modal' }, h('button', { class: 'close', onclick: close }, '×'), body));
+}
+
+// ------------------------------------------------------------------ boot
+function boot(data) {
+  if (data && data.s && data.s.heroes) { ui.s = data.s; render(); return; }
+  if (!load() || !ui.s.heroes) newGame(defaultVariants());
+  else render();
+}
+function start() {
+  window.claude?.hot?.snapshot?.(() => ({ s: ui.s }));
+  window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', start); else start();

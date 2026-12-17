@@ -1,0 +1,2510 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Becoming Hero prototype</title>
+<meta name="claude:search" content="A digital rules sandbox for a tabletop dungeon crawl board game. One person plays the dungeon master and three heroes on a map of a dwarven cellar, playing cards, rolling custom dice and switching between rule variants. Dark tavern style with a coloured room map and parchment cards.">
+<style>@import url('https://fonts.googleapis.com/css2?family=Uncial+Antiqua&family=Alegreya+Sans:wght@400;700&display=swap');
+:root{color-scheme:dark;--bg:#1d1814;--panel:#2a231d;--edge:#4a3d31;--ink:#f1e7d6;--dim:#c2b29c;--gold:#e7b545;--red:#d9573f;--blue:#6fb3df}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Alegreya Sans',system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;font-size:15px}
+button{background:#3b3027;color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:6px 10px;min-height:36px;cursor:pointer;margin:2px}
+button:hover:not([disabled]){border-color:var(--gold)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+button[disabled]{opacity:.45;cursor:default}
+button.primary{background:var(--gold);color:#1d1814;border-color:var(--gold);font-weight:700}
+button.big{min-height:44px;padding:8px 14px}
+button.gold{border-color:var(--gold);color:var(--gold)}
+select,input{background:#1f1a16;color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:5px 6px;min-height:34px;max-width:100%}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 16px;background:#120f0c;border-bottom:2px solid var(--edge);position:sticky;top:0;z-index:5}
+.top h1{font:400 24px/1.05 'Uncial Antiqua',serif;margin:0 10px 0 0;color:var(--gold)}
+.pill{background:var(--panel);border:1px solid var(--edge);border-radius:20px;padding:3px 10px;font-size:14px}
+.pill.sun{color:var(--gold)}
+.grow{flex:1}
+.toggle{display:flex;align-items:center;gap:4px;font-size:14px}
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;padding:12px 16px}
+@media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.panel h3{margin:0 0 6px;font:400 19px 'Uncial Antiqua',serif;color:var(--gold)}
+.map-wrap{background:#0e0c0a;border-radius:10px;border:1px solid var(--edge);padding:6px;margin-bottom:10px}
+.map{width:100%;height:auto;display:block}
+.area{cursor:pointer;transition:opacity .15s}
+.area:hover{opacity:.85}
+.area.picked{stroke:#fff;stroke-width:8}
+.area-label{font:600 26px 'Alegreya Sans',sans-serif;fill:#2b2118;pointer-events:none}
+.token{cursor:pointer}
+.token-text{font:700 22px 'Alegreya Sans',sans-serif;fill:#fff;pointer-events:none}
+.wound-text{font:700 20px sans-serif;fill:#ff6b57}
+.door,.prop{cursor:pointer}
+.trap-mark{font:700 26px sans-serif;fill:#ff3b2f}
+.legend{font-size:13px;color:var(--dim);padding:4px 6px}
+.small{font-size:13.5px;color:var(--dim)}
+.hint{margin:4px 0}
+.pickers{display:flex;flex-wrap:wrap;gap:6px 10px;margin:6px 0}
+.pickers label{font-size:14px;display:flex;align-items:center;gap:4px}
+.hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:6px 0}
+.card{background:#f4ead6;color:#211a14;border-radius:10px;padding:8px 9px;border:3px solid #8a2a1e;position:relative;font-size:14px}
+.card.move{border-color:#3c6e47}.card.spell{border-color:#2e5f8a}.card.skill{border-color:#5b4a8a}.card.instant{border-color:#a07a16}.card.revive{border-color:#777}.card.basic{border-color:#6b5a48}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.card-head b{font-size:16px}
+.cost{background:#211a14;color:#f4ead6;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.card-type{font-size:12.5px;color:#6b5a48;margin-bottom:3px}
+.card-text{margin-bottom:4px}
+.card-kw span{display:inline-block;background:#e2d3b5;border-radius:4px;padding:0 5px;margin:1px;font-size:12.5px}
+.card-actions{border-top:1px solid #d8c9a9;padding-top:4px;margin-top:4px}
+.card-actions button{background:#e8dcc2;color:#211a14;border-color:#bca880;min-height:32px;padding:3px 8px;font-size:14px}
+.card-actions .discard-row{font-size:13px;color:#6b5a48}
+.manual-tag{display:inline-block;font-size:12px;background:#ccc;border-radius:4px;padding:0 5px}
+.bridged{display:inline-block;background:#ffd84a;color:#211a14;font-size:12px;font-weight:700;border-radius:4px;padding:0 6px;margin-left:4px;cursor:help}
+.error{background:#5a1f17;border:1px solid var(--red);color:#ffd9d2;border-radius:8px;padding:8px 10px;margin-bottom:10px}
+.hero-row{border-top:1px solid var(--edge);padding:5px 0}.hero-row.acted{opacity:.7}
+.power{display:inline-block;border:1px solid var(--red);border-radius:4px;padding:0 6px;margin:2px;font-size:13.5px}
+.attack .target{border-top:1px solid var(--edge);padding:6px 0}
+.dice{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0}
+.die{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:7px;background:#e9dfcc;color:#211a14;font-weight:700;font-size:16px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.die.skull{background:#2f7fb8;color:#fff}.die.shield{background:#cfe3f0}.die.special{background:#f2a64a;width:auto;padding:0 8px}
+.dice.small .die{width:28px;height:28px;font-size:13px}
+.log{max-height:320px;overflow-y:auto;font-size:14px}
+.log div{padding:3px 0;border-bottom:1px solid #362d25}
+.log-story{color:#f3dfb4;font-style:italic}.log-roll{color:var(--blue)}.log-damage{color:#ffb3a5}.log-kill{color:var(--red);font-weight:700}.log-turn{color:var(--gold);font-weight:700}.log-sun{color:#e7c86a}.log-dm{color:#d6a1ff}.log-trap{color:#ff8a6b}.log-manual{color:#999}.log-loot{color:#9fe39a}.log-score{color:var(--gold);font-weight:700}
+.result h2{font:400 28px 'Uncial Antiqua',serif;color:var(--gold);margin:0}
+.odds{border-collapse:collapse;font-size:14px;margin-top:6px}.odds td,.odds th{border:1px solid var(--edge);padding:3px 8px;text-align:right}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:10;padding:16px}
+.modal{background:var(--panel);border:1px solid var(--edge);border-radius:12px;max-width:900px;width:100%;max-height:90vh;overflow-y:auto;padding:16px 20px;position:relative}
+.modal h2{font:400 26px 'Uncial Antiqua',serif;color:var(--gold);margin:0 0 8px}
+.modal .close{position:absolute;right:10px;top:8px;font-size:22px}
+.variant{border-top:1px solid var(--edge);padding:8px 0}
+.opt{display:block;margin:3px 0 3px 8px}
+.src{font-size:12.5px;color:var(--dim)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.activate{display:flex;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body><div id="app"></div>
+<script>
+(() => {
+
+// ---- src/rng.js
+// Seeded RNG so playtests and unit tests are reproducible.
+function makeRng(seed) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return {
+    next,
+    int(n) { return Math.floor(next() * n); },
+    d6() { return 1 + Math.floor(next() * 6); },
+    shuffle(arr) {
+      const a2 = arr.slice();
+      for (let i = a2.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [a2[i], a2[j]] = [a2[j], a2[i]]; }
+      return a2;
+    },
+    state() { return a; },
+  };
+}
+
+// ---- src/variants.js
+// Every rule the design files leave open is a variant. `source` says which file each option comes from.
+const VARIANTS = {
+  dice: {
+    label: 'Combat dice faces',
+    default: 'oct',
+    options: {
+      oct:   { label: 'Oct: three +1 skulls, three blanks', source: 'No Grid Notes.docx, 10/10/2014 playtest plan' },
+      sep:   { label: 'Early Sep: skull 1, two skull 2s, three shields', source: 'Dice Probability_V4.xlsx (Atk_2 tab only)' },
+      aug:   { label: 'Aug sticker sheet: skull 1, 2, 3 and three shields', source: 'DiceV2.ai sticker sheet' },
+      aug17: { label: 'Sep 19: skull 1, skull 2, four shields', source: 'Notes.docx 8/17 "Solution 1"; Dice Probability_V4.xlsx Atk_3-8 and Def tabs' },
+    },
+  },
+  defense: {
+    label: 'Defense model',
+    default: 'health',
+    options: {
+      health:      { label: 'Oct: card base damage + skulls; wounds = damage above Health', source: 'No Grid Notes.docx, 10/10 plan' },
+      block_dodge: { label: 'Sep: block 1 per Fortitude, then dodge with Speed dice', source: 'Notes.docx RULES section; character cards' },
+      fort_roll:   { label: 'Aug 17: defender rolls dice equal to Fortitude, shields cancel skulls', source: 'Notes.docx, 8/17 "Solution 1"' },
+    },
+  },
+  stats: {
+    label: 'Hero and enemy stats',
+    default: 'oct',
+    options: {
+      oct: { label: 'Oct: Stats_V1 (Strength and Health)', source: 'No Grid/Stats_V1.xlsx' },
+      sep: { label: 'Sep: character cards (Str/Fort/Speed/Int)', source: 'Character Cards_V2.ai, Character Cards.ai, Stats_V7.xlsx' },
+    },
+  },
+  special: {
+    label: 'Special die',
+    default: 'runes',
+    options: {
+      runes:        { label: 'Rune die: each hero succeeds on their own runes', source: 'No Grid Notes.docx "Specials"' },
+      intelligence: { label: 'Intelligence die: succeed if Int >= face (1-4, two blanks)', source: 'DiceV2.ai orange die; Notes.docx 6/3' },
+      off:          { label: 'No specials', source: 'Baseline for comparison' },
+    },
+  },
+  thiefRunes: {
+    label: "Leah's runes",
+    default: 'notes',
+    options: {
+      notes: { label: 'Triangle, Square (notes)', source: 'No Grid Notes.docx' },
+      card:  { label: 'Triangle, Star (character card)', source: 'Character Cards.ai' },
+    },
+  },
+  cardsPerTurn: {
+    label: 'Cards a hero may play per turn',
+    default: '3',
+    options: {
+      '3': { label: '3 (whole hand)', source: 'Decks_V1B.xlsx Proposed Rules' },
+      '2': { label: '2', source: 'No Grid Notes.docx, 10/10 "I should..."' },
+    },
+  },
+  basics: {
+    label: 'Basic cards',
+    default: 'on',
+    options: {
+      on:  { label: 'Printed starting decks with Basic (Move/Attack/Disarm) cards', source: 'Troll Cards.ai, Thief Cards.ai' },
+      off: { label: 'No Basics: Attack cards, discard any card to move', source: 'No Grid Notes.docx, 10/10 plan; Decks_V1B starting decks' },
+    },
+  },
+  turnOrder: {
+    label: 'Turn order',
+    default: 'free',
+    options: {
+      free:  { label: 'Heroes in any order; DM activates one creature after each hero', source: 'V1 Rules.docx' },
+      fixed: { label: 'Fixed Troll, Thief, Wizard; DM activates one creature after each', source: 'Notes.docx 8/17 "Recommended turn order"' },
+      round: { label: 'All heroes, then a full DM turn activating every active creature', source: 'Decks_V1B.xlsx Proposed Rules' },
+    },
+  },
+  dmDraw: {
+    label: 'DM card draw',
+    default: 'v1',
+    options: {
+      v1:        { label: 'Refill hand to 3 per activation (+1 for a boss); creature plays up to 2', source: 'V1 Rules.docx' },
+      oct:       { label: 'Draw 3 per activation, play 2, discard the rest', source: 'No Grid Notes.docx, 10/10 plan' },
+      perCreature: { label: 'Draw 2 per active creature +1 at the start of the DM turn; keep cards', source: 'Decks_V1B.xlsx Proposed Rules' },
+    },
+  },
+  sunTracker: {
+    label: 'Sun Tracker timing',
+    default: 'heroTurn',
+    options: {
+      heroTurn: { label: 'Flip at the start of each hero turn', source: 'V1 Rules.docx' },
+      round:    { label: 'Flip once per round', source: 'No Grid Notes.docx, 10/10 plan' },
+    },
+  },
+  wakeRoll: {
+    label: 'Waking the Honor Guard',
+    default: 'sheet',
+    options: {
+      sheet: { label: 'Safe on 1-4, wakes on 5-6', source: 'The Cellars.xlsx' },
+      v1:    { label: 'Safe below 4, wakes on 4-6', source: 'V1 Rules.docx' },
+    },
+  },
+  zoneClearHeals: {
+    label: 'Clearing a zone heals heroes',
+    default: 'off',
+    options: {
+      off: { label: 'Off', source: 'Not in the card-era rules' },
+      on:  { label: 'On', source: 'Notes.docx "Recovery" (grid era)' },
+    },
+  },
+};
+
+function defaultVariants() {
+  const v = {};
+  for (const [k, def] of Object.entries(VARIANTS)) v[k] = def.default;
+  return v;
+}
+
+// ---- src/dice.js
+// Die face sets. A face is { skull: n } or { shield: n } or {} (blank).
+const COMBAT_DICE = {
+  oct:   [{ skull: 1 }, { skull: 1 }, { skull: 1 }, {}, {}, {}],
+  sep:   [{ skull: 1 }, { skull: 2 }, { skull: 2 }, { shield: 1 }, { shield: 1 }, { shield: 1 }],
+  aug:   [{ skull: 1 }, { skull: 2 }, { skull: 3 }, { shield: 1 }, { shield: 1 }, { shield: 1 }],
+  aug17: [{ skull: 1 }, { skull: 2 }, { shield: 1 }, { shield: 1 }, { shield: 1 }, { shield: 1 }],
+};
+
+const SPECIAL_DICE = {
+  runes: ['triangle', 'square', 'star', 'crescent', 'sun', 'blank'],
+  intelligence: [1, 2, 3, 4, 'blank', 'blank'],
+};
+const SPECIAL_DICE_BRIDGED = {
+  runes: 'The notes name five runes (triangle, square, star, crescent, sun) for a six-sided die. The sixth face is a blank, which is invented.',
+};
+
+function faceLabel(f) {
+  if (f.skull) return `skull ${f.skull}`;
+  if (f.shield) return `shield ${f.shield}`;
+  return 'blank';
+}
+
+function rollCombat(rng, n, variant) {
+  const faces = COMBAT_DICE[variant];
+  const out = [];
+  for (let i = 0; i < Math.max(0, n); i++) out.push(faces[rng.int(6)]);
+  return out;
+}
+
+const skullTotal = (roll) => roll.reduce((s, f) => s + (f.skull || 0), 0);
+const shieldTotal = (roll) => roll.reduce((s, f) => s + (f.shield || 0), 0);
+const nonSkullCount = (roll) => roll.filter((f) => !f.skull).length;
+
+// Exact distribution of skull totals for n dice (used by the odds panel and tests).
+function skullDistribution(n, variant) {
+  const faces = COMBAT_DICE[variant];
+  let dist = new Map([[0, 1]]);
+  for (let i = 0; i < n; i++) {
+    const next = new Map();
+    for (const [v, p] of dist) for (const f of faces) {
+      const k = v + (f.skull || 0);
+      next.set(k, (next.get(k) || 0) + p / 6);
+    }
+    dist = next;
+  }
+  return dist;
+}
+function probAtLeast(n, variant, k) {
+  let p = 0;
+  for (const [v, q] of skullDistribution(n, variant)) if (v >= k) p += q;
+  return p;
+}
+
+// ---- src/data/units.js
+// Hero and creature stat blocks. `oct` = No Grid/Stats_V1.xlsx, `sep` = character cards + Stats_V7.xlsx.
+// Fields: str, health (wound cap / soak in the Oct model), fort, speed, int, runes, size.
+const HEROES = {
+  troll: {
+    id: 'troll', name: 'Terrence the Troll', short: 'Terrence', vp: 3, color: '#b5452f',
+    stats: {
+      oct: { str: 4, health: 4 },
+      sep: { str: 5, fort: 4, speed: 2, int: 1 },
+    },
+    // Oct sheet drops Speed and Intelligence; the room text still checks "Moronic", so we borrow the Sep value.
+    moronic: true,
+    runes: ['triangle'],
+    atkSpecial: {
+      oct: { key: 'bash', name: 'Bash', text: 'Reroll any dice that did not roll a skull.' },
+      sep: { key: 'bash', name: 'Plunge', text: 'Reroll any shields.' },
+    },
+    defSpecial: {
+      oct: { key: 'guard', name: 'Guard', text: 'Reduce incoming damage by one. Remove one wound from Terrence.' },
+      sep: { key: 'guard', name: 'Guard', text: 'Special resolves as a shield. Remove one wound.' },
+    },
+  },
+  thief: {
+    id: 'thief', name: 'Leah the Thief', short: 'Leah', vp: 2, color: '#5b5b7a',
+    stats: {
+      oct: { str: 3, health: 3 },
+      sep: { str: 4, fort: 3, speed: 4, int: 2 },
+    },
+    moronic: false,
+    runes: { notes: ['triangle', 'square'], card: ['triangle', 'star'] },
+    atkSpecial: {
+      oct: { key: 'plunge', name: 'Plunge', text: 'Deal 1 unblockable point of damage.' },
+      sep: { key: 'plunge', name: 'Plunge', text: 'Deal 1 unblockable point of damage.' },
+    },
+    defSpecial: {
+      oct: { key: 'evade', name: 'Evade', text: 'You may move into an adjacent area and negate damage.' },
+      sep: { key: 'evade', name: 'Evade', text: 'Move one space and negate damage.' },
+    },
+  },
+  wizard: {
+    id: 'wizard', name: 'Warren the Wizard', short: 'Warren', vp: 2, color: '#3a7ca5',
+    stats: {
+      oct: { str: 2, health: 3 },
+      sep: { str: 3, fort: 2, speed: 3, int: 4 },
+    },
+    moronic: false,
+    runes: ['triangle', 'square', 'star'],
+    atkSpecial: {
+      oct: { key: 'confuse', name: 'Confuse', text: 'Choose either skulls or the other faces as damage (use the higher count).' },
+      sep: { key: 'rebound', name: 'Rebound', text: 'Cast this spell again, rolling one fewer attack dice. You may choose new targets. Do not roll a special.' },
+    },
+    defSpecial: {
+      oct: { key: 'forcefield', name: 'Forcefield', text: 'You may reduce incoming damage by one. If you do, discard a card.' },
+      sep: { key: 'forcefield', name: 'Forcefield', text: 'You may change all defense dice to Dodge. If you do, discard a card from your hand.' },
+    },
+  },
+};
+
+const HERO_ORDER = ['troll', 'thief', 'wizard'];
+
+// Creature skills list slot 1, 2, 3 in order. Values from Stats_V1 (oct) and Stats_V7 (sep).
+const CREATURES = {
+  brewzur: {
+    name: 'Brew-zur', abbr: 'BW', intelligence: 'moronic',
+    stats: { oct: { str: 3, health: 4 }, sep: { str: 5, fort: 3, speed: 3, int: 1 } },
+    skills: [
+      { name: 'Mug Smash', kind: 'attack', base: 2, dice: 4, range: 0, onHit: 'discard', text: 'If this attack deals damage, target discards a card.' },
+      { name: 'Barge', kind: 'attack', base: 2, dice: 3, range: 0, targets: 'allInArea', thenMove: true, text: 'Attack all enemies in your area. Move to an adjacent area. Do not discard a card to leave a fight.' },
+    ],
+    description: 'Burly bar patron, fights with fists, holds a mug of ale in one hand, pounds you with the other.',
+  },
+  hound: {
+    name: 'Wolf Hound', abbr: 'WH', intelligence: 'moronic',
+    stats: { oct: { str: 2, health: 3 }, sep: { str: 4, fort: 2, speed: 4, int: 1 } },
+    skills: [
+      { name: 'Pursue', kind: 'pursue', text: "If hound has line of sight to an enemy, move to that target's area." },
+    ],
+  },
+  packmaster: {
+    name: 'Dwarf Packmaster', abbr: 'DP', intelligence: 'dull', boss: 'midway', playLimit: 3, reach: 1,
+    stats: { oct: { str: 5, health: 4 }, sep: { str: 6, fort: 4, speed: 2, int: 2 } },
+    skills: [
+      { name: 'Whip Crack', kind: 'whip', text: "Target a Wolf Hound. Crack your whip menacingly over the Wolf Hound. Target's strength is permanently increased by 1." },
+    ],
+    notes: ['Can attack a target in his own area or an adjacent area.', 'Plays three cards per turn and draws four cards when activating.'],
+  },
+  meadeater: {
+    name: 'Mead Eater', abbr: 'ME', intelligence: 'dull',
+    stats: { oct: { str: 2, health: 2 }, sep: { str: 4, fort: 2, speed: 3, int: 2 } },
+    skills: [
+      { name: 'Buuuurp!', kind: 'attack', base: 3, dice: 4, range: 1, targets: 'allInTargetArea', text: 'Target an adjacent area. Belch a fantastic fiery blast into the target area. All enemies in the target area roll to defend.' },
+    ],
+    description: 'Wields a torch in one hand, mug in the other. Terrible belch blasts flame.',
+  },
+  trapper: {
+    name: 'Dwarf Trapper', abbr: 'DT', intelligence: 'clever',
+    stats: { oct: { str: 3, health: 3 }, sep: { str: 4, fort: 2, speed: 3, int: 3 } },
+    skills: [
+      { name: 'Lasso', kind: 'lasso', range: 2, text: 'Target a creature up to two areas away. Move target one area closer to you. Requires line of sight.' },
+      { name: 'Snare', kind: 'snare', text: 'Target a creature in your area. Target cannot move or play Basic Attacks next turn.' },
+      { name: 'Tan Your Hide', kind: 'attack', base: 4, dice: 2, range: 0, requires: 'snared', text: 'Can only be used against snared enemies.' },
+    ],
+  },
+  hunter: {
+    name: 'Hunter', abbr: 'H', intelligence: 'clever',
+    stats: { oct: { str: 3, health: 2 }, sep: { str: 4, fort: 2, speed: 3, int: 3 } },
+    skills: [
+      { name: 'Bow Shot', kind: 'attack', base: 2, dice: 3, range: 'los', notOwnArea: true, text: "Fire a deadly shot from a longbow at a target. You may not attack a target in your area. You must have line of sight with the target's area." },
+      { name: 'Take Aim', kind: 'takeAim', text: 'Roll one additional dice on your next Bow Shot this turn.' },
+    ],
+  },
+  honorguard: {
+    name: 'Drunken Honor Guard', abbr: 'DHG', intelligence: 'dull', boss: 'final', playLimit: 3,
+    stats: { oct: { str: 5, health: 4 }, sep: { str: 6, fort: 4, speed: 2, int: 2 } },
+    skills: [
+      { name: 'Whirling Strike', kind: 'attack', base: 2, dice: 5, range: 0, targets: 'allInArea', destroyProps: true, text: 'Lash out, striking all enemies in your area. Destroy all props.' },
+      { name: 'Flail Strike', kind: 'attack', base: 3, dice: 5, range: 1, onlyAdjacent: true, pullIn: true, text: 'Attack a target in an adjacent area. Move target into your area.' },
+      { name: 'Thunder Bolt', kind: 'attack', base: 2, dice: 5, range: 'los', text: "Fire a wicked crossbow bolt from the legendary Thunder bows at a target. You must have line of sight to target's area." },
+    ],
+    atkSpecial: { oct: { key: 'stumble', name: 'Stumble', text: 'Reroll any skulls on a 1 or a 2.' }, sep: { key: 'stumble', name: 'Stumble', text: 'Reroll any skulls.' } },
+    defSpecial: { oct: { key: 'shrugoff', name: 'Shrug Off', text: 'Reduce incoming damage by 2.' }, sep: { key: 'shrugoff', name: 'Shrug Off', text: "Any shields rolled resolve as 2's instead of 1's." } },
+  },
+};
+
+// Creatures have no rune list in the files.
+const CREATURE_RUNES = ['triangle'];
+const CREATURE_RUNES_BRIDGED = 'The files never give creatures runes. Creatures succeed on the triangle, like Terrence.';
+
+const INT_VALUE = { moronic: 1, dull: 2, clever: 3, brilliant: 4 };
+
+// ---- src/data/cards.js
+// Card definitions from Decks_V1B.xlsx (level sheets), Troll/Thief Cards.ai and Dungeon Master Cards.ai.
+// `impl` tells the engine how to resolve the card. Cards with impl.kind 'manual' show their text and
+// let the person playing resolve them with the manual tools. `bridged` marks invented content.
+
+const A = (base, dice, extra = {}) => ({ kind: 'attack', base, dice, range: 0, targets: 'one', ...extra });
+
+const HERO_CARDS = {
+  // ---------- shared ----------
+  basic: { name: 'Basic', type: 'Basic', level: 0, cost: 2, text: 'Move to an adjacent area -or- Attack rolling one dice for each point of strength (base 2) -or- disarm.', impl: { kind: 'basic', attack: A(2, 'str') } },
+  attack: { name: 'Attack', type: 'Attack', level: 0, cost: 2, text: 'Attack rolling one dice for each point of strength.', impl: A(2, 'str') },
+  revive: { name: 'Revive', type: 'Revive', level: 0, cost: 4, text: 'Revive an unconscious ally in your area.', impl: { kind: 'revive' } },
+
+  // ---------- Terrence ----------
+  charge: { hero: 'troll', name: 'Charge', type: 'Move', level: 1, cost: 5, path: 'Movement', text: 'Move through up to two areas. If you pass through an area with enemies, do not fight them. Roll one extra dice on your next attack this turn.', impl: { kind: 'move', areas: 2, ignoreFight: true, nextAttackBonus: 1 } },
+  furious: { hero: 'troll', name: 'Furious Attack', type: 'Attack', level: 1, cost: 5, path: 'Single target', text: 'Attack rolling one dice more than your strength.', impl: A(3, 'str+1') },
+  thrash: { hero: 'troll', name: 'Thrash', type: 'Attack', level: 1, cost: 5, path: 'Crowd control', text: 'Attack all enemies in your area, rolling one dice for each point of strength. Destroy any props in the area.', impl: A(2, 'str', { targets: 'allInArea', destroyProps: true }) },
+  fistSandwich: { hero: 'troll', name: 'Fist Sandwich', type: 'Attack', level: 1, cost: 5, path: 'More actions', keywords: ['Trade In Value'], text: 'Attack rolling one dice for each point of strength.', impl: A(2, 'str') },
+  meatShield: { hero: 'troll', name: 'Meat Shield', type: 'Instant', level: 1, cost: 4, path: 'Tank', keywords: ['Trade In Value'], text: 'Enemies may not attack an ally in the same area with Terrence this turn.', impl: { kind: 'status', status: 'meatShield' } },
+  enraged: { hero: 'troll', name: 'Enraged Attack', type: 'Attack', level: 2, cost: 7, path: 'Single target', text: 'If wounded, roll two additional attack dice.', impl: A(3, 'str', { woundedBonus: 2 }) },
+  vengeance: { hero: 'troll', name: 'Vengeance', type: 'Instant', level: 2, cost: 6, path: 'Single target', keywords: ['Tuck and Roll', 'Trade In Value'], text: 'This turn, roll two more dice when attacking an enemy who has downed an ally.', impl: { kind: 'manual' } },
+  slapFest: { hero: 'troll', name: 'Slap Fest', type: 'Attack', level: 2, cost: 7, path: 'More actions', keywords: ['Trade In Value', 'Steroids'], text: 'Attack rolling one dice for each point of strength.', impl: A(2, 'str') },
+  batteringRam: { hero: 'troll', name: 'Battering Ram', type: 'Attack', level: 2, cost: 7, path: 'Crowd control', text: 'Attack all enemies in your area. Move to an adjacent area. All enemies in your area move with you.', impl: A(2, 'str', { targets: 'allInArea', thenMoveWithTargets: true }) },
+  thickenSkin: { hero: 'troll', name: 'Thicken Skin', type: 'Instant', level: 2, cost: 6, path: 'Tank', keywords: ['Trade In Value'], text: 'Reduce the damage of an incoming attack by 2.', impl: { kind: 'reduce', amount: 2 } },
+  drawAgro: { hero: 'troll', name: 'Draw Agro', type: 'Instant', level: 2, cost: 6, path: 'Tank', text: 'Force an enemy in an adjacent area to move into your area for his/her first action.', impl: { kind: 'pullAdjacent' } },
+  seekDestroy: { hero: 'troll', name: 'Seek and Destroy', type: 'Move', level: 2, cost: 7, path: 'Movement', text: 'Move through up to two areas. If you pass through an area with enemies, do not fight them. Attack a target in the destination area.', impl: { kind: 'moveAttack', areas: 2, ignoreFight: true, attack: A(2, 'str') } },
+  pulverizer: { hero: 'troll', name: 'Pulverizer', type: 'Attack', level: 3, cost: 7, path: 'Single target', keywords: ['Impulsive'], text: 'Roll one fewer attack dice.', impl: A(4, 'str-1') },
+  suckerPunch: { hero: 'troll', name: 'Sucker Punch', type: 'Attack', level: 3, cost: 9, path: 'More actions', keywords: ['Piggyback'], text: 'Roll one additional attack dice.', impl: A(2, 'str+1') },
+  witheringTaunt: { hero: 'troll', name: 'Withering Taunt', type: 'Instant', level: 3, cost: 6, path: 'Tank', text: "Force an enemy in an adjacent area to move into your area for his/her first action. Damage from that enemy's attacks is reduced by 1.", impl: { kind: 'pullAdjacent', weaken: 1 } },
+  steamroll: { hero: 'troll', name: 'Steamroll', type: 'Attack', level: 3, cost: 9, path: 'Movement', text: 'Move through up to two areas. Attack all targets in the areas you move through, rolling dice equal to your strength.', impl: { kind: 'manual' } },
+  brickWall: { hero: 'troll', name: 'Brick Wall', type: 'Instant', level: 4, cost: 9, path: 'Tank', text: 'Prevent damage to you or any allies in your area this turn.', impl: { kind: 'status', status: 'brickWall' } },
+
+  // ---------- Leah ----------
+  backstab: { hero: 'thief', name: 'Backstab', type: 'Skill', level: 1, cost: 4, path: 'Sneak & Scout', keywords: ['Cheap Shot'], text: 'Attack an enemy in your area. Play Backstab only if there is also an ally in your area.', impl: A(4, 'str', { requiresAllyInArea: true }) },
+  throwingDagger: { hero: 'thief', name: 'Throwing Dagger', type: 'Skill', level: 1, cost: 4, path: 'Combat', text: 'Throw a dagger at a target in an adjacent area.', impl: A(2, 'str', { range: 1, onlyAdjacent: true }) },
+  spotWeakness: { hero: 'thief', name: 'Spot Weakness', type: 'Skill', level: 1, cost: 4, path: 'Debilitate', text: 'Roll a dice and assign the associated effect to a target: 1 - Roll one fewer dice when attacking. 2 - Apply one wound. 3 - Cannot move out of a Fight. 4 - Play one fewer cards per turn. 5 - Cannot use skills. 6 - Wild.', impl: { kind: 'spotWeakness' } },
+  leap: { hero: 'thief', name: 'Leap', type: 'Move', level: 1, cost: 5, path: 'Speed', keywords: ['Magic 8 Ball'], text: 'Move through up to two areas. If you pass through an area with enemies, do not fight them.', impl: { kind: 'move', areas: 2, ignoreFight: true } },
+  bowShot: { hero: 'thief', name: 'Bow Shot', type: 'Skill', level: 1, cost: 5, path: 'Combat', text: "Fire a deadly shot from a longbow at a target. You may not attack a target in your area. You must have line of sight with the target's area.", impl: A(3, 'str', { range: 'los', notOwnArea: true }) },
+  blindingPowder: { hero: 'thief', name: 'Blinding Powder', type: 'Instant', level: 2, cost: 5, path: 'Debilitate', text: "Target an enemy in your area or an adjacent area. Damage from target's attacks is reduced by two until the end of the turn.", impl: { kind: 'manual' } },
+  sneak: { hero: 'thief', name: 'Sneak', type: 'Move', level: 2, cost: 5, path: 'Sneak & Scout', keywords: ['Steroids'], text: "Move to an adjacent area. If you reveal enemies that were not already in an active zone, they may not be activated on the Dungeon Master's next turn.", impl: { kind: 'move', areas: 1, sneak: true } },
+  pounce: { hero: 'thief', name: 'Pounce', type: 'Skill', level: 2, cost: 7, path: 'Speed', keywords: ['Cheap Shot'], text: "You may move to an adjacent area. If there's an enemy in your destination area, attack rolling dice equal to your strength.", impl: { kind: 'moveAttack', areas: 1, attack: A(2, 'str') } },
+  tripleShot: { hero: 'thief', name: 'Triple Shot', type: 'Skill', level: 2, cost: 7, path: 'Combat', text: 'Fire three arrows at one target in line of sight, rolling one fewer dice for each arrow after the first.', bridged: 'Triple Shot has a name and LOS range only. Cost, damage and text are invented from Whirling Blades.', impl: { kind: 'manual' } },
+  poisonBolt: { hero: 'thief', name: 'Poison Bolt', type: 'Skill', level: 2, cost: 6, path: 'Damage over time', text: 'If this attack deals damage, target takes one wound each turn at the end of his/her turn in addition to the attack damage.', impl: A(3, 'str', { range: 'los', notOwnArea: true, onHit: 'poison' }) },
+  tippedDagger: { hero: 'thief', name: 'Tipped Throwing Dagger', type: 'Skill', level: 2, cost: 7, path: 'Damage over time', keywords: ['Extra Special'], text: 'Throw a drugged dagger at a target in an adjacent area. If this attack deals damage, target creature cannot be activated next turn.', impl: A(2, 'str', { range: 1, onlyAdjacent: true, onHit: 'stun' }) },
+  decoy: { hero: 'thief', name: 'Decoy', type: 'Instant', level: 3, cost: 7, path: 'Debilitate', text: 'Target an area within three of your current position. Force any enemy activating this turn to move toward target area as his/her first action.', impl: { kind: 'manual' } },
+  vanish: { hero: 'thief', name: 'Vanish', type: 'Instant', level: 3, cost: 7, path: 'Sneak & Scout', text: 'You cannot be the target of attacks or spells this turn; can be played after the opponent rolls an attack roll.', impl: { kind: 'negate' } },
+  repeater: { hero: 'thief', name: 'Bow Shot Repeater', type: 'Skill', level: 3, cost: 8, path: 'Speed', text: 'Attack a target in an area where you have line of sight. You may not attack an enemy in your area. If this attack knocks target out, draw another card.', impl: A(3, 'str', { range: 'los', notOwnArea: true, onKill: 'draw' }) },
+  runAndGun: { hero: 'thief', name: 'Run and Gun', type: 'Skill', level: 3, cost: 7, path: 'Speed', text: 'Attack a target, rolling dice equal to your strength. After attacking, if you moved this turn, draw another card.', impl: A(2, 'str', { ifMovedDraw: true }) },
+  whirlingBlades: { hero: 'thief', name: 'Whirling Blades', type: 'Skill', level: 3, cost: 7, path: 'Combat', text: 'Throw three daggers at up to three different targets in your area or adjacent areas. Each subsequent dagger rolls one fewer dice than the previous.', impl: { kind: 'manual' } },
+  flamingArrow: { hero: 'thief', name: 'Flaming Arrow', type: 'Skill', level: 3, cost: 9, path: 'Damage over time', keywords: ['Impulsive'], text: 'Target a prop, causing it to explode, damaging all enemies in the area.', impl: { kind: 'manual' } },
+  strawMan: { hero: 'thief', name: 'Straw Man', type: 'Skill', level: 4, cost: 9, path: 'Debilitate', text: 'Set up a dummy in your area. The next enemy to activate must move toward and attack the dummy this turn, if able.', impl: { kind: 'manual' } },
+  bulletTime: { hero: 'thief', name: 'Bullet Time', type: 'Skill', level: 4, cost: 9, path: 'Speed', text: 'Draw two cards.', impl: { kind: 'draw', amount: 2 } },
+  hailOfArrows: { hero: 'thief', name: 'Hail of Arrows', type: 'Skill', level: 4, cost: 10, path: 'Combat', text: 'Roll six dice. Target enemies equal to the number of skulls rolled in any area for which you have line of sight. Damage is equal to the number of skulls rolled.', impl: { kind: 'manual' } },
+
+  // ---------- Warren ----------
+  magicMissile: { hero: 'wizard', name: 'Magic Missile', type: 'Spell', level: 1, cost: 4, path: 'Long range', text: 'Fling a bolt of fizz-popping energy hurtling toward a target creature up to three areas away. Does not require line of sight.', impl: A(2, 'str', { range: 3, noLOS: true, spell: true }) },
+  blaze: { hero: 'wizard', name: 'Blaze', type: 'Spell', level: 1, cost: 5, path: 'Long range', text: 'Send tongues of flame streaming into an adjacent area. All enemies in target area roll to defend. Destroy any props.', impl: A(3, 'str', { range: 1, onlyAdjacent: true, targets: 'allInTargetArea', destroyProps: true, spell: true }) },
+  portal: { hero: 'wizard', name: 'Portal', type: 'Spell', level: 1, cost: 4, path: 'Support', text: "Teleport an ally (including unconscious) to your area. Or teleport to an ally's area.", impl: { kind: 'portal' } },
+  trip: { hero: 'wizard', name: 'Trip', type: 'Attack', level: 1, cost: 4, path: 'Close range', keywords: ['Tuck and Roll'], text: 'Knock a target off his/her feet. Target draws one fewer cards during his/her next activation.', impl: A(2, 'str', { onHit: 'trip' }) },
+  essentialOils: { hero: 'wizard', name: 'Essential Oils', type: 'Spell', level: 2, cost: 6, path: 'Support', text: 'Remove one wound from yourself or an ally.', impl: { kind: 'heal', amount: 1, rangeAllyArea: true } },
+  fling: { hero: 'wizard', name: 'Fling', type: 'Spell', level: 2, cost: 5, path: 'Control', text: 'Target an enemy creature or a prop. Hurl target into an adjacent area. All creatures and/or props in target area are damaged.', impl: { kind: 'manual' } },
+  bindFast: { hero: 'wizard', name: 'Bind Fast', type: 'Spell', level: 2, cost: 5, path: 'Control', text: 'Target two creatures in the same area. Glue them together. Bound creatures must be moved together by discarding two cards. Or seal a door closed with 5 Health.', impl: { kind: 'manual' } },
+  etherealBlade: { hero: 'wizard', name: 'Ethereal Blade', type: 'Spell', level: 2, cost: 6, path: 'Close range', text: "Strike an opponent in your area with an ethereal blade. Damage is not reduced by target's Health.", impl: A(2, 'str', { spell: true, ignoreHealth: true }) },
+  holyHandGrenade: { hero: 'wizard', name: 'Holy Hand Grenade', type: 'Spell', level: 2, cost: 7, path: 'Long range', text: 'Lob a mysterious orb that bursts into flame on impact. All enemies in target area and adjacent areas are affected.', impl: A(2, 'str', { range: 2, targets: 'allInTargetAndAdjacent', spell: true }) },
+  boilOver: { hero: 'wizard', name: 'Boil Over', type: 'Spell', level: 3, cost: 6, path: 'Control', text: 'Agitate all enemies in a target area. The next time an enemy is activated in that area, s/he suffers a basic attack from all other enemies in the area.', impl: { kind: 'manual' } },
+  levitate: { hero: 'wizard', name: 'Levitate', type: 'Spell', level: 3, cost: 6, path: 'Control', text: 'Send target floating weightlessly into the air. Attacks against the target roll one additional dice. Target may not perform movement actions.', impl: { kind: 'manual' } },
+  furiousGale: { hero: 'wizard', name: 'Furious Gale', type: 'Spell', level: 3, cost: 6, path: 'Control', text: 'Scatter enemies, repel props, and rip doors from their hinges.', impl: { kind: 'manual' } },
+  encrust: { hero: 'wizard', name: 'Encrust', type: 'Spell', level: 3, cost: 8, path: 'Control', text: 'Freeze a target in strong ice crystals for one turn. Any attack that deals damage destroys an encrusted target. The DM may not activate an encrusted creature during his/her next turn.', impl: { kind: 'manual' } },
+  kamikazee: { hero: 'wizard', name: 'Kamikazee', type: 'Spell', level: 3, cost: 9, path: 'Close range', text: 'As an additional cost to play this card, discard another card from your hand. Combust, damaging all enemies in your area and destroying any props.', impl: A(4, 'str', { targets: 'allInArea', destroyProps: true, spell: true, extraDiscard: 1 }) },
+  megaMissile: { hero: 'wizard', name: 'Mega Missile', type: 'Spell', level: 3, cost: 9, path: 'Long range', text: 'Hurl a blast of energy toward your target. On impact, the blast breaks into two magic missiles that leap to two other targets, if possible. Does not require line of sight.', impl: { kind: 'manual' } },
+  goFish: { hero: 'wizard', name: 'Go Fish', type: 'Spell', level: 4, cost: 8, path: 'Control', text: 'Search your Deck for a card of your choice and put it into your hand. Shuffle your deck.', impl: { kind: 'manual' } },
+  meteor: { hero: 'wizard', name: 'Meteor', type: 'Spell', level: 4, cost: 10, path: 'Long range', text: 'Rain down colossal damage, affecting all visible targets in your area and all adjacent areas. Decimate props. Play only this card this turn.', impl: A(4, 'str', { targets: 'allInOwnAndAdjacent', destroyProps: true, spell: true }) },
+  redirect: { hero: 'wizard', name: 'Redirect Projectile', type: 'Instant', level: 2, cost: 6, path: 'Control', keywords: ['Piggyback'], text: 'Assign a new target for an incoming projectile attack.', bridged: 'Redirect Projectile has no cost in the files. Cost 6 is invented to match other level 2 instants.', impl: { kind: 'manual' } },
+};
+
+// Starting decks. `on` = printed card sheets with Basics; `off` = Decks_V1B "Starting Deck" rows.
+const STARTING_DECKS = {
+  on: {
+    troll: ['basic', 'basic', 'basic', 'basic', 'basic', 'charge', 'furious', 'thrash', 'revive'],
+    thief: ['basic', 'basic', 'basic', 'backstab', 'leap', 'bowShot', 'spotWeakness', 'revive', 'throwingDagger'],
+    wizard: ['basic', 'basic', 'basic', 'basic', 'magicMissile', 'magicMissile', 'blaze', 'portal', 'revive'],
+  },
+  off: {
+    troll: ['attack', 'attack', 'charge', 'furious', 'thrash', 'revive'],
+    thief: ['backstab', 'attack', 'throwingDagger', 'spotWeakness', 'revive', 'bowShot'],
+    wizard: ['magicMissile', 'magicMissile', 'blaze', 'attack', 'portal', 'revive'],
+  },
+};
+const STARTING_DECK_BRIDGED = {
+  'on.wizard': "There is no printed Wizard card sheet. Warren's Basics deck mirrors Leah's sheet: 4 Basics plus his 5 starting cards.",
+};
+
+const SUPPLEMENTAL = {
+  'Piggyback': 'This card does not count towards your hand limit.',
+  'Trade In Value': 'You may discard this card for no effect. If you do, draw another card.',
+  'Tuck and Roll': 'This card may be discarded to reduce the damage from an incoming attack by one.',
+  'Impulsive': 'This card must be played this turn, or discarded for no effect.',
+  'Cheap Shot': "Instead of playing this card's effect, you may instead play it as a Basic Attack (damage 2).",
+  'Helter Skelter': 'You may discard this card for no effect. If you do, shuffle your discard pile into your deck and draw two cards.',
+  'Steroids': 'You may discard this card to increase the damage of an attack by 1. You may play this after the attack roll.',
+  'Magic 8 Ball': 'When you draw this card, immediately draw another card. Discard down to three, unless one has Piggyback.',
+  'Extra Special': 'Your attack Special succeeds on rolling the Star rune, in addition to the standard Runes.',
+};
+
+// Dungeon Master deck: Decks_V1B "Dungeon Master Starting Decks". Slot cards from Dungeon Master Cards.ai.
+const DM_CARDS = {
+  dmAttack: { name: 'Attack', type: 'Attack', text: 'Roll one attack dice for each point of strength.', impl: A(2, 'str') },
+  dmFurious: { name: 'Attack - Furious', type: 'Attack', text: 'Roll one attack dice for each point of strength.', impl: A(3, 'str') },
+  dmFlee: { name: 'Flee', type: 'Move', text: 'Move to an adjacent area. If you are in a fight, do not discard a card.', impl: { kind: 'move', areas: 1, ignoreFight: true } },
+  dmRun: { name: 'Run', type: 'Move', text: 'Move through up to two areas. Discard a card for each area where you leave a fight.', impl: { kind: 'move', areas: 2 } },
+  dmTakeCover: { name: 'Take Cover', type: 'Instant', text: "If you're in an area with a prop, negate damage.", impl: { kind: 'takeCover' } },
+  dmDigIn: { name: 'Dig In', type: 'Instant', text: 'Roll two additional dice on your next attack. Or reduce the damage of an incoming attack by one.', impl: { kind: 'reduce', amount: 1, orNextAttackBonus: 2 } },
+  slot1: { name: 'Slot 1', type: 'Skill', text: 'Use the skill in Slot 1.', impl: { kind: 'slot', slot: 0 } },
+  slot2: { name: 'Slot 2', type: 'Skill', text: 'Use the skill in Slot 2.', impl: { kind: 'slot', slot: 1 } },
+  slot3: { name: 'Slot 3', type: 'Skill', text: 'Use the skill in Slot 3.', impl: { kind: 'slot', slot: 2 } },
+};
+const DM_DECK = [
+  ...Array(4).fill('dmAttack'), 'dmFlee', 'dmFurious', 'dmFurious', 'dmRun', 'dmTakeCover', 'dmTakeCover', 'dmDigIn',
+  'slot1', 'slot1', 'slot1', 'slot2', 'slot2', 'slot3',
+];
+const DM_DECK_BRIDGED = 'The sheet lists "Skill x6" without slots. The split of 3 Slot 1, 2 Slot 2 and 1 Slot 3 is invented. If a creature lacks the slot, the card plays as a basic Attack.';
+
+const VULNERABILITY = [
+  ['Wounded', 3, 'A wounded target rolls one fewer defense dice'],
+  ['Weak Spot', 3, 'Target rolls one fewer defense dice'],
+  ['Crippled', 2, 'A wounded target cannot use skills'],
+  ['Clumsy', 2, 'A target cannot use skills'],
+  ['Club foot', 3, 'A target moves one space fewer on movement actions'],
+  ['Limp', 3, 'A wounded target moves one space fewer on movement actions'],
+  ['Winded', 2, 'A target can play only one card per turn'],
+  ['Brain Damaged', 2, "A target's intelligence is reduced by one"],
+  ['Inflammation', 2, 'A target takes one wound'],
+  ['Setback', 2, 'Dungeon master discards two cards from his/her hand.'],
+];
+
+const DUNGEON_POWERS = {
+  yardSale: { name: 'Yard Sale', text: 'Heroes trade gear items to the right.', impl: 'yardSale' },
+  dampening: { name: 'Dampening Field', text: 'All spells roll one less attack dice. Remove this effect the next time a Dungeon Power card is played.', impl: 'persistent' },
+  hussle: { name: 'Hussle', text: "Take one Gear item from a Hero. Apply its effect to all relevant creatures.", impl: 'manual' },
+  cloningVat: { name: 'Cloning Vat', text: 'Pick a creature. Duplicate that creature and place it anywhere in the same zone. Does not apply to bosses.', impl: 'manual' },
+  springDoor: { name: 'Spring Door Trap', text: 'Instant. Play after a hero enters a room through a door. Slam the door shut behind them, locking it shut. The door has six fortitude.', impl: 'manual' },
+  redAlert: { name: 'Red Alert', text: 'Activate every zone on the map.', impl: 'redAlert', bridged: 'Red Alert has a name only. "Activate every zone" is invented from the name and the alarm idea in the level design notes.' },
+  imitate: { name: 'Imitate', text: 'Choose a zone. All creatures in this zone can use the abilities of any other creature in this zone. Does not apply to bosses.', impl: 'manual' },
+  blackSpot: { name: 'The Black Spot', text: 'Choose an active zone. Heroes cannot be revived until this zone is cleared.', impl: 'persistent' },
+};
+
+// Gear from Stats_V1 Gear sheet. `tier` is invented (files say tiers exist but never assign them).
+const GEAR = {
+  whettingStone: { name: 'Whetting Stone', type: 'Gear', tier: 1, text: 'Roll an additional dice when playing a Furious Attack card.', mod: { extraDie: 'furious' } },
+  paddedBoots: { name: 'Padded Boots', type: 'Gear', tier: 1, text: 'Roll an additional dice when playing Backstab.', mod: { extraDie: 'backstab' } },
+  laserScope: { name: 'Laser Scope', type: 'Gear', tier: 1, text: 'Roll an additional dice when playing Bow Shot.', mod: { extraDie: 'bowShot' } },
+  corset: { name: 'The Corset of Crushing', type: 'Gear', tier: 2, text: 'At the start of each turn, discard a card. Roll an additional dice when playing an offensive Attack or Skill card.', mod: { extraDieAll: true, discardAtStart: true } },
+  napalm: { name: 'Staff of Napalm', type: 'Gear', tier: 3, text: 'All Spell cards are now Blaze.', mod: { manual: true } },
+  doorKicking: { name: 'Boots of Door Kicking', type: 'Gear', tier: 1, text: 'Smash in the door when opening. Any enemy in the adjacent space takes one wound.', mod: { manual: true } },
+  bucket: { name: 'Bucket', type: 'Gear', tier: 1, text: 'Carry over up to two cards between turns.', mod: { manual: true } },
+  trousers: { name: 'Hand Me Down Trousers', type: 'Gear', tier: 1, text: 'No effect. But dang are they stylish.', mod: {} },
+  handMeDownBoots: { name: 'Hand Me Down Boots', type: 'Gear', tier: 1, text: 'When discarding a card for movement, you may move two spaces instead of one.', mod: { discardMove: 2 } },
+  plateMail: { name: 'Plate Mail of Pandering', type: 'Gear', tier: 2, text: 'You may not use Spell or Skill cards.', mod: { noSpellsSkills: true } },
+  bookOfProphecy: { name: 'The Book of Prophecy', type: 'Consumable', tier: 2, text: 'Thumb through the tattered pages. All Heroes take two extra kill tokens.', use: { allKills: 2 } },
+  staffOfInfection: { name: 'Staff of Infection', type: 'Gear', tier: 3, text: "When dealing damage with a spell, draw a vulnerability card and apply its effect to target.", mod: { manual: true } },
+  polioShirt: { name: 'Polio Shirt', type: 'Gear', tier: 1, text: 'Are you kidding me? Do not put that on.', mod: {} },
+  janitorsKeys: { name: "Janitor's Key Ring", type: 'Consumable', tier: 1, text: 'Open a locked door. Discard this card.', use: { unlockDoor: true } },
+  rabbitsFoot: { name: "Lucky Rabbit's Foot", type: 'Consumable', tier: 2, text: "Reroll any dice roll, whether yours, an ally's, or an enemy's. Discard this card.", use: { reroll: true } },
+  houndsFoot: { name: "Lucky Hound's Foot", type: 'Consumable', tier: 1, text: 'If you have line of sight to an enemy, move adjacent to the target. Discard this card.', use: { manual: true } },
+  goblinsFoot: { name: "Lucky Goblin's Foot", type: 'Gear', tier: 2, text: 'Reroll one dice of your choice on each dodge roll.', mod: { manual: true } },
+  ogresFoot: { name: "Lucky Ogre's Foot", type: 'Gear', tier: 2, text: 'Reroll one dice of your choice on an attack roll. Move one space fewer than your speed with movement actions.', mod: { manual: true } },
+  orb: { name: 'Orb of Illumination', type: 'Gear', tier: 2, text: 'When standing adjacent to a closed door, see through it without opening it. The Dungeon Master does not draw cards for enemies observed this way.', mod: { seeThroughDoors: true } },
+  spectacles: { name: 'Speckled Spectacles', type: 'Gear', tier: 1, text: 'Play any card as an Investigate - Basic', mod: {} },
+  potRoast: { name: 'Pot Roast', type: 'Consumable', tier: 2, text: 'All Heroes remove two Wounds. Discard this card.', use: { healAll: 2 } },
+  porkPancreas: { name: 'Pork Pancreas', type: 'Consumable', tier: 1, text: 'Remove two wounds. Discard this card.', use: { healSelf: 2 } },
+  highTail: { name: 'Boots of High Tail', type: 'Gear', tier: 2, text: 'When rolling a defense roll, blanks count as dodge (boots).', mod: { blanksDodge: true } },
+  mothersDrapes: { name: "Mother's Drapes", type: 'Gear', tier: 2, text: 'When defending against a magic attack, resist one additional point of damage.', mod: { magicReduce: 1 } },
+  potpourri: { name: 'Potpourri', type: 'Consumable', tier: 2, text: 'Revive an ally.', use: { revive: true } },
+  springBoots: { name: 'Boots of Spring', type: 'Gear', tier: 2, text: 'When playing an Attack card, you may first move one space.', mod: { manual: true } },
+  magic8: { name: 'Magic 8 Ball', type: 'Gear', tier: 3, text: 'When dodging physical attacks, place your first dice with a boot face up. Roll the remainder.', mod: { manual: true } },
+  tourette: { name: 'Tourette Syndrome', type: 'Gear', tier: 1, text: 'D#&n, not this f*$ing card again!', mod: {} },
+};
+const STORY_GEAR = {
+  cuirass: { name: 'Honor Guard Cuirass', type: 'Gear', tier: 'story', text: 'When defending physical attacks, block one additional point of damage.', mod: { physicalReduce: 1 } },
+};
+const GEAR_TIER_BRIDGED = 'The files say gear comes in tiers 1 to 3 but never assign them. The tiers here are invented from how strong each item is.';
+
+// ---- src/data/cellars.js
+// The Cellars, October 2014 version. Layout traced from No Grid/The Cellars.ai, room text from
+// No Grid/The Cellars.xlsx. Polygon coordinates are in the map's own pixel space (see cellars_no_grid_map.png).
+
+const LEVEL = {
+  id: 'cellars',
+  name: 'The Cellars',
+  intro: "Congratulations, you're a Hero! Or rather, one step away from one. On this, the eve of graduation, you have only one task left. Infiltrate the Cellars of your rival clan and drain the largest ale keg dry. Only when you stagger through the cellar entrance wholly inebriated will the brotherhood welcome you into their ranks.",
+  sunTrackerCards: 42,
+  heroStart: 'entrance',
+  par: {
+    heroes: [[25, 3], [30, 2], [35, 1], [Infinity, 0]], // turns <= n => VP
+    dm: [[7, 3], [6, 2], [5, 1], [0, 0]],              // KOs >= n => VP
+    dmPerTko: 1,
+  },
+  summonCreature: 'hound',
+};
+
+// zone: colour group on the DM map. room: which room-description entry the area uses.
+const AREAS = {
+  entrance:    { name: 'The Entrance', room: 'entrance', zone: 'purple', capacity: 6, poly: [[397,981],[655,981],[655,1239],[397,1239]] },
+  hallway:     { name: 'Hallway', room: 'hallway', zone: 'green', capacity: 4, poly: [[462,789],[655,789],[655,981],[462,981]] },
+  receiving:   { name: 'Receiving Room', room: 'receiving', zone: 'yellow', capacity: 5, poly: [[397,531],[655,531],[655,789],[397,789]] },
+  office:      { name: "Supervisor's Office", room: 'office', zone: 'purple', capacity: 4, poly: [[655,981],[784,981],[848,1046],[848,1175],[655,1175]] },
+  quartersNW:  { name: 'First Quarters', room: 'quarters1', zone: 'red', capacity: 4, poly: [[655,597],[848,597],[848,723],[784,789],[655,789]] },
+  quartersNE:  { name: 'Second Quarters', room: 'quarters2', zone: 'red', capacity: 4, poly: [[1041,597],[1235,597],[1235,789],[1105,789],[1041,723]] },
+  library:     { name: 'Library', room: 'library', zone: 'red', capacity: 4, poly: [[1105,981],[1235,981],[1235,1175],[1041,1175],[1041,1046]] },
+  meadCenter:  { name: 'Mead Hall (center)', room: 'meadhall', zone: 'orange', capacity: 8, poly: [[784,789],[848,723],[1041,723],[1105,789],[1105,981],[1041,1046],[848,1046],[784,981]] },
+  meadWest:    { name: 'Mead Hall (west bay)', room: 'meadhall', zone: 'orange', capacity: 3, poly: [[655,789],[784,789],[784,981],[655,981]] },
+  meadNorth:   { name: 'Mead Hall (north bay)', room: 'meadhall', zone: 'orange', capacity: 3, poly: [[848,597],[1041,597],[1041,723],[848,723]] },
+  meadEast:    { name: 'Mead Hall (east bay)', room: 'meadhall', zone: 'orange', capacity: 3, poly: [[1105,789],[1235,789],[1235,981],[1105,981]] },
+  meadSouth:   { name: 'Mead Hall (south bay)', room: 'meadhall', zone: 'orange', capacity: 3, poly: [[848,1046],[1041,1046],[1041,1175],[848,1175]] },
+  treasury:    { name: 'Treasury', room: 'treasury', zone: 'teal', capacity: 4, poly: [[1235,597],[1426,597],[1426,789],[1235,789]] },
+  overflow:    { name: 'Overflow', room: 'overflow', zone: 'taupe', capacity: 4, poly: [[1235,789],[1426,789],[1426,981],[1235,981]] },
+  eastWing:    { name: 'East Wing', room: 'eastwing', zone: 'taupe', capacity: 6, poly: [[1426,725],[1814,725],[1814,1110],[1426,1110],[1426,981],[1556,981],[1750,981],[1750,789],[1556,789],[1556,981],[1426,981]] },
+  distillery:  { name: 'The Distillery', room: 'distillery', zone: 'blue', capacity: 6, poly: [[1556,789],[1750,789],[1750,981],[1556,981]] },
+};
+
+const AREAS_BRIDGED = {
+  split: 'The notes say an area is "a room or a portion of a room" but never finish the sentence. Mead Hall is split into a center and four bays because the map colours them differently.',
+  capacity: 'Area capacity (when an area is "full") is invented: 3 to 8 bases depending on room size.',
+  zoneTaupe: 'Overflow and East Wing share a zone, following the 10/10 note "the Overflow should be part of the East Wing".',
+};
+
+// Connections. door: null = open boundary (always passable, always line of sight).
+// trap/hidden/locked state lives in the game state; these are starting values.
+const CONNECTIONS = [
+  { id: 'd-ent-hall', a: 'entrance', b: 'hallway', door: { at: [557, 981] } },
+  { id: 'd-ent-off', a: 'entrance', b: 'office', door: { at: [655, 1075] } },
+  { id: 'd-hall-rec', a: 'hallway', b: 'receiving', door: { at: [557, 789], springTrap: true } },
+  { id: 'd-hall-mead', a: 'hallway', b: 'meadWest', door: { at: [655, 885] } },
+  { id: 'd-off-mead', a: 'office', b: 'meadCenter', door: { at: [815, 1012] } },
+  { id: 'd-qnw-mead', a: 'quartersNW', b: 'meadCenter', door: { at: [815, 755] } },
+  { id: 'd-qne-mead', a: 'quartersNE', b: 'meadCenter', door: { at: [1075, 755] } },
+  { id: 'd-lib-mead', a: 'library', b: 'meadCenter', door: { at: [1075, 1012] } },
+  { id: 'o-mw', a: 'meadWest', b: 'meadCenter', door: null },
+  { id: 'o-mn', a: 'meadNorth', b: 'meadCenter', door: null },
+  { id: 'o-me', a: 'meadEast', b: 'meadCenter', door: null },
+  { id: 'o-ms', a: 'meadSouth', b: 'meadCenter', door: null },
+  { id: 'd-mead-over', a: 'meadEast', b: 'overflow', door: { at: [1235, 885] } },
+  { id: 'd-over-tres', a: 'overflow', b: 'treasury', door: { at: [1330, 789], hidden: true, health: 3 } },
+  { id: 'd-over-east', a: 'overflow', b: 'eastWing', door: { at: [1426, 885] } },
+  { id: 'd-east-dist', a: 'eastWing', b: 'distillery', door: { at: [1556, 885] } },
+];
+const CONNECTIONS_BRIDGED = {
+  'd-over-tres': 'Mortared hidden door health is invented (3, same as the spring door). The sheet only says "attacking the door might break it free".',
+};
+
+// Props on the map. kegs marked powder are the two red-outlined kegs in the Mead Hall.
+const PROPS = [
+  { id: 'p-rec-keg', area: 'receiving', kind: 'keg' },
+  { id: 'p-rec-table', area: 'receiving', kind: 'table' },
+  { id: 'p-qnw-keg1', area: 'quartersNW', kind: 'keg' },
+  { id: 'p-qnw-keg2', area: 'quartersNW', kind: 'keg' },
+  { id: 'p-mn-keg', area: 'meadNorth', kind: 'keg' },
+  { id: 'p-mc-table1', area: 'meadCenter', kind: 'table' },
+  { id: 'p-mc-table2', area: 'meadCenter', kind: 'table' },
+  { id: 'p-mc-powder1', area: 'meadCenter', kind: 'keg', powder: true },
+  { id: 'p-mc-powder2', area: 'meadCenter', kind: 'keg', powder: true },
+  { id: 'p-me-keg', area: 'meadEast', kind: 'keg' },
+  { id: 'p-qne-bed', area: 'quartersNE', kind: 'bed' },
+  { id: 'p-off-table', area: 'office', kind: 'table' },
+  { id: 'p-lib-shelf', area: 'library', kind: 'bookshelf' },
+  { id: 'p-tres-chest', area: 'treasury', kind: 'chest', locked: true },
+  { id: 'p-dist-keg', area: 'distillery', kind: 'greatKeg' },
+];
+
+// Enemy placement read from the letters on the map.
+const ENEMIES = [
+  { id: 'bw-rec', type: 'brewzur', area: 'receiving' },
+  { id: 'wh-rec', type: 'hound', area: 'receiving' },
+  { id: 'bw-hall', type: 'brewzur', area: 'hallway' },
+  { id: 'h-mn', type: 'hunter', area: 'meadNorth' },
+  { id: 'bw-mc', type: 'brewzur', area: 'meadCenter' },
+  { id: 'h-me', type: 'hunter', area: 'meadEast' },
+  { id: 'dt-ms', type: 'trapper', area: 'meadSouth' },
+  { id: 'wh-qne1', type: 'hound', area: 'quartersNE' },
+  { id: 'dp-qne', type: 'packmaster', area: 'quartersNE' },
+  { id: 'wh-qne2', type: 'hound', area: 'quartersNE' },
+  { id: 'me-lib', type: 'meadeater', area: 'library' },
+  { id: 'bw-ew1', type: 'brewzur', area: 'eastWing' },
+  { id: 'bw-ew2', type: 'brewzur', area: 'eastWing' },
+  { id: 'me-dist', type: 'meadeater', area: 'distillery', asleep: true },
+  { id: 'dhg', type: 'honorguard', area: 'distillery', asleep: true },
+];
+
+// Room description entries. Each investigate step may carry a prompt (choices) and an effect.
+// Effects are interpreted by the engine (see engine.js applyRoomEffect).
+const ROOMS = {
+  entrance: {
+    onEntry: null,
+    investigate: [
+      { text: 'A sign on the door in the north wall reads, "To the Mead Hall". In the east wall, the door reads, "Employees only."' },
+    ],
+  },
+  hallway: {
+    onEntry: null,
+    investigate: [
+      { text: 'The sign on the door in the east wall reads, "The Mead Hall." The door in the north wall has a heavy spring loaded contraption attached to it.', effect: { revealTrap: 'd-hall-rec' } },
+      { text: 'The spring rigged to the north doorway is definitely a trap designed to trap the first person who steps through. Attempt to disarm it?',
+        prompt: [
+          { label: 'Disarm it', effect: { disarmSpring: 'd-hall-rec' } },
+          { label: 'Leave it', effect: null },
+        ] },
+    ],
+  },
+  receiving: {
+    onEntry: '[If the trap isn\'t disarmed] The door slams shut and locks behind you, preventing entry or exit. It looks sturdy.',
+    investigate: [
+      { text: "On the table, there's a stack of receipts in one corner. In the other, there's a cold glass of mead. Looks like you interrupted happy hour. Choose to drink it?",
+        prompt: [
+          { label: 'Drink it', effect: { healInvestigator: 1, once: 'mead-glass' } },
+          { label: 'Leave it', effect: null },
+        ] },
+      { text: "Looks like there's nothing else of interest here." },
+    ],
+  },
+  office: {
+    onEntry: null,
+    investigate: [
+      { text: "The head honcho's office. The desk drawer is slightly ajar, and there's a gleam shining through. You open the drawer and take out a key. This will come in handy. There's nothing else of note here.", effect: { giveItem: 'treasuryKey' } },
+    ],
+  },
+  meadhall: {
+    onEntry: null,
+    investigate: [
+      { text: 'Two of the kegs (the ones in the middle of the hall) look different than the others. They are missing a spigot and have a layer of black dirt on them.', effect: { revealPowder: true } },
+      { text: "[If the kegs haven't gone off] These are filled with black powder. Attacking them will surely cause an explosion. There's nothing more to learn here." },
+    ],
+  },
+  quarters1: {
+    onEntry: null,
+    investigate: [
+      { text: "The bed is disheveled, and the room is turned upside down, like someone has been looking for something. However, it's clear there's nothing of value here. Maybe whatever this person was looking for is in a different room." },
+    ],
+  },
+  quarters2: {
+    onEntry: null,
+    investigate: [
+      { text: 'Something is gleaming under the bed. You take it. Claim a Gear card.', effect: { drawGear: 1 } },
+    ],
+  },
+  library: {
+    onEntry: null,
+    investigate: [
+      { text: 'There\'s a book shelf along the back wall. One title catches your eye, "Kills For Skills." You leaf through the book. Gain two kills (allies do not).', effect: { killsInvestigator: 2 } },
+    ],
+  },
+  overflow: {
+    onEntry: null,
+    investigate: [
+      { text: 'There are small holes here in the South wall that clearly indicate some type of dart trap. You should attempt to disarm it.', effect: { revealDart: true } },
+      { text: "[If the trap hasn't been triggered] You trigger the trap, striking any enemies in this line. [Intelligence Moronic] You clumsily trigger the trap, striking yourself by mistake.", effect: { springDart: true } },
+      { text: "On closer look, it's clear someone hastily packed mortar into a door frame in the north wall to conceal it. The mortar is still wet. Attacking the door might break it free.", effect: { revealHiddenDoor: 'd-over-tres' } },
+    ],
+  },
+  treasury: {
+    onEntry: 'A plain square room, reinforced with rock and stone. In the corner sits a strong box bound with a heavy padlock.',
+    onEntryBridged: 'The Treasure Room entry text is blank in the level sheet. This line is borrowed from "The Coffers" in the July script.',
+    investigate: [
+      { text: '[With the key from the Supervisor\'s Office] The padlock clicks open. Inside, nestled in straw, is something worth fighting for. Claim a Gear card from tier 2. [Without the key] It\'s locked tight. Somebody around here has the key.',
+        bridged: 'The Treasure Room investigate text is blank. This text and its reward (one tier 2 Gear card) are invented. The sheet does say the Supervisor\'s key opens this chest.',
+        effect: { openChest: 'p-tres-chest', gearTier: 2 } },
+    ],
+  },
+  eastwing: {
+    onEntry: null,
+    investigate: [
+      { text: 'You hear a loud, rhythmic sawing sound coming from just beyond this door (the door to the Distillery).' },
+    ],
+  },
+  distillery: {
+    onEntry: "You're here at last! The Keg of your Quest! You hear a loud, overbearing snoring coming from the northwest corner of the room.",
+    investigate: [
+      { text: "The monstrous oak aging barrel has been drained completely dry, the spigot wide open with the last few drops drizzling onto the beard of the one responsible. An equally massive dwarf honor guard - one of the most feared and revered warriors in the land. He is sound asleep, as is the hapless Mead Eater on the other side of the room. Your quest may be foiled, but imagine your fame if you take back a lock of his beard! You'll become legends! Tread carefully! If you wake him, it may be the last mistake you ever make. [Discard a card while in the Distillery to snip a lock of his beard.]" },
+    ],
+  },
+};
+
+const WIN_TEXT = {
+  sneak: "You successfully make your way back to the entrance in your skin. You've survived your first quest, and fortune and glory await. You stroke the scraggly mess in anticipation.",
+  fight: "Your first quest, and you've taken down a legendary warrior. Not a bad day's work, you think. You pop the leather straps on his breastplate and toss it on your shoulder. It won't hurt to have a little proof for the lads. [Claim the Honor Guard Cuirass gear card]",
+  wake: "The sleepy dwarf stirs from his slumber at the sound of your shuffling boots. \"Who goes there? I'll halve yer head.. hiccup... for pruning me prized locks!\" He digs in for a fight.",
+  beard: 'You carefully remove a lock of his ale soaked beard. It reeks a bit like a dead rat. No matter - this matted mess is your ticket to fame and fortune.',
+};
+
+// Enemy "Investigate" text. Only the Brew-zur has text (The Cellars.docx). The rest are bridged.
+const ENEMY_LORE = {
+  brewzur: { text: "You size up the squat burly fellow. From the build, you'd peg him for a Brew-zur - the security employed around the Cellars. Low maintenance staff as they take their payment in kind. He's solid built and looks strong as an ox, but his cross-eyed gaze tells a different story about what the drink's done to his mind. He balls up a fist and clamps down tighter on that mug of ale. You'd venture to guess those two are inseparable." },
+  meadeater: { bridged: true, text: "A Mead Eater, torch in one fist, mug in the other, cheeks puffed like a bellows. Every few breaths a small blue flame licks out between his teeth. Whatever he's been drinking, you'd rather not be downwind of it." },
+  hound: { bridged: true, text: "A Wolf Hound of the Wulf Pak: more teeth than dog, and every one of them pointed at you. It hasn't blinked since you walked in. It isn't going to stop chasing you until one of you stops moving." },
+  packmaster: { bridged: true, text: "The Dwarf Packmaster coils a whip around one arm and jingles a purse with the other. He's here for gold, and his hounds are here for whatever he doesn't want. One crack of that whip and they'll go from hungry to rabid." },
+  trapper: { bridged: true, text: "A Dwarf Trapper, festooned with snares, nets and a lasso that's seen more necks than a barber. He's eyeing your ankles. Keep your distance, or you'll find yourself reeled in like a trout." },
+  hunter: { bridged: true, text: "A Hunter with a longbow taller than he is, perched where he can see half the hall. He's already nocked an arrow. Standing in the open is a fine way to become a pincushion." },
+  honorguard: { bridged: true, text: "The Dwarf High Honor Guard. Even asleep his knuckles look dangerous. His belly is grotesque, engorged to bursting from the Keg Mother, and his beard is matted with ale. Drunk, he's half the warrior he was. Half of a legend is still a legend." },
+};
+
+// ---- src/bridged.js
+// One list of every invented piece of content or rule, shown in the "Bridged content" screen.
+
+
+
+
+const RULE_GAPS = [
+  ['Line of sight', 'The rule says a line can be drawn through an open door. The prototype simplifies this to "you can see your own area and any area joined to it by an open door or opening", and all parts of the Mead Hall see each other.'],
+  ['Revived heroes', 'The files never say how healthy a revived hero is. Here a revived hero comes back one wound short of going down.'],
+  ['Summoning cost', 'V1 Rules says the DM summons when holding three cards but not what it costs. Summoning discards those three cards.'],
+  ['Terrence is Moronic in the Oct stats', 'Stats_V1 drops Intelligence, but the room text still tests for "Moronic". Terrence keeps his Moronic rating from the character card.'],
+  ['Speed and Intelligence under Oct stats', 'When a variant needs Speed or Intelligence (Sep defense, Intelligence die) with Oct stats, the Sep value is borrowed.'],
+  ['Dice without shields', 'Under the Sep and Aug 17 defense models, dice with no shield faces (Oct dice) count blank faces as dodges/blocks.'],
+  ['Mug Smash discard', '"Target discards a card" does not say who picks the card. The prototype picks one at random.'],
+  ['Dart trap', 'The dart trap fires once. After it fires (or is disarmed) the Overflow is safe.'],
+  ['Which Quarters is which', 'The level sheet has "First Quarters" and "Second Quarters" but the map does not label them. West is First, east is Second.'],
+  ['Sizing up an enemy', 'The July script has "Investigate Brew-zur". Here any discard lets you size up an enemy in your area: you read its lore, and its type is added to the journal.'],
+  ['Bought cards', 'The files say buying adds a card to your deck. Here it goes to your discard pile, as in most deck builders.'],
+  ['Turn order and downed heroes', 'Downed heroes still take their turn (one card). V1 Rules implies this but does not say it outright.'],
+  ['Oct DM draw', 'The 10/10 plan says "draws three and can use two". The leftover card is discarded when the activation ends.'],
+  ['Spot Weakness 6 (Wild)', 'Wild is not explained. It is logged, and the person playing picks any of the other five effects with the manual tools.'],
+  ['Hero KOs from traps and explosions', 'Every hero knock out counts toward the DM par, whatever caused it.'],
+  ['Sneak win', 'The level sheet says the heroes win when they claim the beard and leave the Distillery. The win triggers as soon as the beard carrier steps out with the Honor Guard still asleep.'],
+];
+
+const BRIDGED = [
+  ...Object.entries(AREAS_BRIDGED).map(([k, why]) => ({ what: `Map: ${k}`, why })),
+  ...Object.entries(CONNECTIONS_BRIDGED).map(([k, why]) => ({ what: 'Hidden door', why })),
+  ...Object.entries(ROOMS).flatMap(([k, r]) => [
+    ...(r.onEntryBridged ? [{ what: `Room text: ${k} on entry`, why: r.onEntryBridged }] : []),
+    ...r.investigate.filter((i) => i.bridged).map((i) => ({ what: `Room text: ${k} investigate`, why: i.bridged })),
+  ]),
+  ...Object.entries(ENEMY_LORE).filter(([, l]) => l.bridged).map(([k]) => ({ what: `Lore: ${CREATURES[k].name}`, why: 'The "Investigate" text for this enemy is blank in The Cellars.docx. Written in the tone of the Brew-zur entry.' })),
+  ...Object.values(HERO_CARDS).filter((c) => c.bridged).map((c) => ({ what: `Card: ${c.name}`, why: c.bridged })),
+  ...Object.values(DUNGEON_POWERS).filter((c) => c.bridged).map((c) => ({ what: `Dungeon Power: ${c.name}`, why: c.bridged })),
+  { what: 'DM deck skill slots', why: DM_DECK_BRIDGED },
+  ...Object.entries(STARTING_DECK_BRIDGED).map(([k, why]) => ({ what: `Starting deck ${k}`, why })),
+  { what: 'Gear tiers', why: GEAR_TIER_BRIDGED },
+  { what: 'Creature runes', why: CREATURE_RUNES_BRIDGED },
+  { what: 'Rune die sixth face', why: SPECIAL_DICE_BRIDGED.runes },
+  ...RULE_GAPS.map(([what, why]) => ({ what: `Rule: ${what}`, why })),
+];
+
+// ---- src/engine.js
+// Becoming Hero rules engine. Pure-ish: every action mutates a state object that is plain JSON,
+// so the UI can snapshot it for undo and tests can drive it deterministically.
+
+
+
+
+
+
+class RuleError extends Error {}
+const fail = (msg) => { throw new RuleError(msg); };
+
+// ------------------------------------------------------------------ setup
+
+function createGame({ seed = 1, variants = {} } = {}) {
+  const v = { ...defaultVariants(), ...variants };
+  const rng = makeRng(seed);
+  const s = {
+    seed, rng: 0, variants: v, uid: 0,
+    round: 1, phase: 'hero', activeHero: null, acted: [], lastHero: null,
+    heroes: {}, creatures: {}, doors: {}, props: {}, zones: {}, discovered: {}, journal: {},
+    investigated: {}, onceUsed: {},
+    flags: { powderKnown: false, dartArmed: true, dartKnown: false, springKnown: false, beardBy: null, dhgAwake: false, keyHolder: null, chestOpen: false },
+    dm: { hand: [], deck: [], discard: [], active: null, last: null, playsLeft: 0, activationsLeft: 0, kos: 0, tkos: 0, powers: [], powerDeck: [], drewThisPhase: false },
+    sun: { remaining: LEVEL.sunTrackerCards, flipped: 0 },
+    gearDeck: [], pending: null, prompt: null, result: null, checkpoint: LEVEL.heroStart, log: [],
+  };
+  const r = () => rng;
+  // heroes
+  for (const id of HERO_ORDER) {
+    const deck = rng.shuffle(STARTING_DECKS[v.basics][id].map((key) => card(s, key)));
+    s.heroes[id] = { id, area: LEVEL.heroStart, wounds: 0, downed: false, deck, hand: [], discard: [], kills: 0, gear: [], consumables: [], items: [], played: 0, moved: false, nextAttackBonus: 0, snared: false, skipNext: false, poisoned: false, statuses: {} };
+    drawCards(s, rng, s.heroes[id], 3);
+  }
+  // creatures
+  for (const e of ENEMIES) s.creatures[e.id] = newCreature(e);
+  // doors
+  for (const c of CONNECTIONS) if (c.door) s.doors[c.id] = { open: false, locked: false, hidden: !!c.door.hidden, health: c.door.health || 0, damage: 0, springArmed: !!c.door.springTrap };
+  for (const p of PROPS) s.props[p.id] = { ...p, destroyed: false };
+  for (const a of Object.values(AREAS)) s.zones[a.zone] = { active: false, cleared: false };
+  s.dm.deck = rng.shuffle(DM_DECK.map((key) => ({ uid: ++s.uid, key })));
+  s.dm.powerDeck = rng.shuffle(Object.keys(DUNGEON_POWERS));
+  s.gearDeck = rng.shuffle(Object.keys(GEAR));
+  s.rng = rng.state();
+  log(s, LEVEL.intro, 'story');
+  enterArea(s, null, LEVEL.heroStart);
+  dmDraw(s, 3);
+  return s;
+}
+
+function newCreature(e) {
+  return { id: e.id, type: e.type, area: e.area, home: e.area, wounds: 0, dead: false, asleep: !!e.asleep, strBonus: 0, stunned: false, tripped: false, poisoned: false, takeAim: 0, digIn: 0, weaken: 0, summoned: !!e.summoned };
+}
+const card = (s, key) => ({ uid: ++s.uid, key });
+
+function withRng(s, fn) {
+  const rng = makeRng(s.rng);
+  const out = fn(rng);
+  s.rng = rng.state();
+  return out;
+}
+
+function log(s, text, kind = 'info') { s.log.push({ round: s.round, text, kind }); }
+
+// ------------------------------------------------------------------ stats
+
+function statsOf(s, unit) {
+  const set = s.variants.stats;
+  if (unit.type) {
+    const d = CREATURES[unit.type];
+    const base = { ...d.stats.sep, ...d.stats[set] };
+    const st = { str: base.str + (unit.strBonus || 0), health: set === 'oct' ? base.health : base.fort, fort: base.fort ?? base.health, speed: base.speed, int: base.int ?? INT_VALUE[d.intelligence] };
+    return st;
+  }
+  const d = HEROES[unit.id];
+  const base = { ...d.stats.sep, ...d.stats[set] };
+  return { str: base.str, health: set === 'oct' ? base.health : base.fort, fort: base.fort ?? base.health, speed: base.speed, int: base.int };
+}
+// Wounds a unit can take before going down.
+const woundCap = (s, u) => (s.variants.defense === 'health' ? statsOf(s, u).health : statsOf(s, u).fort);
+
+function heroSpecials(s, id) {
+  const d = HEROES[id];
+  return { atk: d.atkSpecial[s.variants.stats], def: d.defSpecial[s.variants.stats] };
+}
+
+function runesFor(s, unit) {
+  if (unit.type) return CREATURE_RUNES;
+  const r = HEROES[unit.id].runes;
+  return Array.isArray(r) ? r : r[s.variants.thiefRunes];
+}
+
+function specialSucceeds(s, unit, face, extraSpecial = false) {
+  const v = s.variants.special;
+  if (v === 'off' || face === 'blank' || face == null) return false;
+  if (v === 'runes') return runesFor(s, unit).includes(face) || (extraSpecial && face === 'star');
+  if (v === 'intelligence') return statsOf(s, unit).int >= face;
+  return false;
+}
+
+// ------------------------------------------------------------------ map queries
+
+function connectionsOf(areaId) { return CONNECTIONS.filter((c) => c.a === areaId || c.b === areaId); }
+const other = (c, id) => (c.a === id ? c.b : c.a);
+function connectionBetween(a, b) { return CONNECTIONS.find((c) => (c.a === a && c.b === b) || (c.a === b && c.b === a)); }
+
+function canPass(s, conn) {
+  if (!conn.door) return true;
+  const d = s.doors[conn.id];
+  if (d.hidden) return false;
+  if (d.locked) return false;
+  return true;
+}
+// Line of sight between two areas: same area, open boundary, or an open door. All Mead Hall areas see each other.
+function hasLOS(s, a, b) {
+  if (a === b) return true;
+  if (AREAS[a].room === 'meadhall' && AREAS[b].room === 'meadhall') return true;
+  const c = connectionBetween(a, b);
+  if (!c) return false;
+  return !c.door || (s.doors[c.id].open && !s.doors[c.id].hidden);
+}
+function visibleFrom(s, a) { return Object.keys(AREAS).filter((b) => hasLOS(s, a, b)); }
+
+// Area distance ignoring doors (used by "up to three areas away, no line of sight").
+function distance(a, b) {
+  if (a === b) return 0;
+  const seen = new Set([a]); let frontier = [a]; let d = 0;
+  while (frontier.length) {
+    d++; const next = [];
+    for (const x of frontier) for (const c of connectionsOf(x)) {
+      const y = other(c, x); if (seen.has(y)) continue;
+      if (y === b) return d; seen.add(y); next.push(y);
+    }
+    frontier = next;
+  }
+  return Infinity;
+}
+
+const liveCreatures = (s) => Object.values(s.creatures).filter((c) => !c.dead);
+const creaturesIn = (s, area) => liveCreatures(s).filter((c) => c.area === area);
+const heroesIn = (s, area) => Object.values(s.heroes).filter((h) => h.area === area);
+const occupants = (s, area) => creaturesIn(s, area).length + heroesIn(s, area).length;
+const inFight = (s, unit) => (unit.type ? heroesIn(s, unit.area).some((h) => !h.downed) : creaturesIn(s, unit.area).some((c) => !c.asleep));
+const zoneOf = (area) => AREAS[area].zone;
+
+function creatureCanAct(s, c) {
+  return !c.dead && !c.asleep && s.zones[zoneOf(c.area)].active;
+}
+
+// ------------------------------------------------------------------ cards / decks
+
+function drawCards(s, rng, owner, n) {
+  for (let i = 0; i < n; i++) {
+    if (!owner.deck.length) {
+      if (!owner.discard.length) return;
+      owner.deck = rng.shuffle(owner.discard); owner.discard = [];
+    }
+    owner.hand.push(owner.deck.shift());
+  }
+}
+function dmDraw(s, n) { withRng(s, (rng) => drawCards(s, rng, s.dm, n)); }
+function takeFromHand(owner, uid) {
+  const i = owner.hand.findIndex((c) => c.uid === uid);
+  if (i < 0) fail('That card is not in hand.');
+  return owner.hand.splice(i, 1)[0];
+}
+const cardDef = (c) => HERO_CARDS[c.key] || DM_CARDS[c.key];
+const countsTowardLimit = (def) => def.type !== 'Instant' && !(def.keywords || []).includes('Piggyback');
+
+// ------------------------------------------------------------------ sun tracker
+
+function flipSun(s, n, why) {
+  for (let i = 0; i < n; i++) {
+    if (s.sun.remaining <= 0) break;
+    s.sun.remaining--; s.sun.flipped++;
+  }
+  log(s, `Sun Tracker: flipped ${n} (${why}). ${s.sun.remaining} left.`, 'sun');
+  if (s.sun.remaining <= 0 && !s.result) endGame(s, 'dm', 'The Sun Tracker ran out. The Heroes lose the Dungeon.');
+}
+function unflipSun(s, why) {
+  if (s.sun.flipped > 0) { s.sun.flipped--; s.sun.remaining++; log(s, `Sun Tracker: one card returned (${why}).`, 'sun'); }
+}
+
+function score(s) {
+  const turns = s.sun.flipped;
+  const heroVP = LEVEL.par.heroes.find(([max]) => turns <= max)[1];
+  const dmVP = (LEVEL.par.dm.find(([min]) => s.dm.kos >= min) || [0, 0])[1] + s.dm.tkos * LEVEL.par.dmPerTko;
+  return { turns, heroVP, kos: s.dm.kos, tkos: s.dm.tkos, dmVP };
+}
+
+function endGame(s, winner, text, how = null) {
+  s.result = { winner, text, how, score: score(s) };
+  s.phase = 'over';
+  log(s, text, 'story');
+  const sc = s.result.score;
+  log(s, `Final score: Heroes ${sc.heroVP} VP (${sc.turns} Sun Tracker cards), Dungeon Master ${sc.dmVP} VP (${sc.kos} KOs, ${sc.tkos} TKOs).`, 'score');
+}
+
+// ------------------------------------------------------------------ turn flow
+
+function eligibleHeroes(s) {
+  if (s.phase !== 'hero' || s.activeHero) return [];
+  const left = HERO_ORDER.filter((id) => !s.acted.includes(id));
+  if (s.variants.turnOrder === 'fixed') return left.slice(0, 1);
+  return left;
+}
+
+function startHeroTurn(s, id) {
+  if (s.result) fail('The game is over.');
+  if (!eligibleHeroes(s).includes(id)) fail(`${HEROES[id].short} can't start a turn now.`);
+  const h = s.heroes[id];
+  s.activeHero = id; h.played = 0; h.moved = false; h.nextAttackBonus = 0; h.statuses = {};
+  log(s, `${HEROES[id].short}'s turn.`, 'turn');
+  if (s.variants.sunTracker === 'heroTurn') flipSun(s, 1, 'start of a hero turn');
+  if (s.result) return s;
+  if (h.skipNext) { h.skipNext = false; log(s, `${HEROES[id].short} loses this turn.`); return endHeroTurn(s, id, []); }
+  return s;
+}
+
+function playLimit(s, h) {
+  if (h.downed) return 1;
+  let n = Number(s.variants.cardsPerTurn);
+  if (h.statuses.winded) n = 1;
+  if (h.statuses.lessCards) n -= 1;
+  return n;
+}
+
+function requireActive(s, id) {
+  if (s.result) fail('The game is over.');
+  if (s.pending || s.prompt) fail('Resolve the open roll or question first.');
+  if (s.phase !== 'hero' || s.activeHero !== id) fail(`It is not ${HEROES[id].short}'s turn.`);
+  return s.heroes[id];
+}
+function spendPlay(s, h, def) {
+  if (def && !countsTowardLimit(def)) return;
+  if (h.played >= playLimit(s, h)) fail(`${HEROES[h.id].short} has already played ${h.played} card(s) this turn.`);
+  h.played++;
+}
+
+function endHeroTurn(s, id, discardUids = []) {
+  if (s.pending || s.prompt) fail('Resolve the open roll or question first.');
+  const h = s.heroes[id];
+  for (const uid of discardUids) h.discard.push(takeFromHand(h, uid));
+  withRng(s, (rng) => drawCards(s, rng, h, Math.max(0, 3 - h.hand.length)));
+  if (h.poisoned) applyWounds(s, h, 1, null, 'poison');
+  h.snared = false;
+  s.acted.push(id); s.activeHero = null; s.lastHero = id;
+  log(s, `${HEROES[id].short} ends the turn.`, 'turn');
+  if (s.result) return s;
+  const mode = s.variants.turnOrder;
+  if (mode === 'round') {
+    if (s.acted.length >= HERO_ORDER.length) beginDmPhase(s, 'all');
+  } else {
+    beginDmPhase(s, 1);
+  }
+  return s;
+}
+
+function activatable(s) {
+  return liveCreatures(s).filter((c) => creatureCanAct(s, c));
+}
+
+function beginDmPhase(s, count) {
+  s.phase = 'dm'; s.dm.active = null; s.dm.drewThisPhase = false;
+  const act = activatable(s);
+  s.dm.activationsLeft = count === 'all' ? act.length : count;
+  if (s.variants.dmDraw === 'perCreature') { dmDraw(s, 2 * act.length + 1); s.dm.drewThisPhase = true; }
+  if (!act.length) {
+    dmDraw(s, 1);
+    log(s, 'The Dungeon Master has no active creatures and draws a card.', 'dm');
+    s.dm.activationsLeft = 0;
+  }
+  log(s, `Dungeon Master's turn.`, 'turn');
+}
+
+function dmActivate(s, creatureId) {
+  if (s.result) fail('The game is over.');
+  if (s.phase !== 'dm' || s.dm.active) fail('Not time to activate a creature.');
+  if (s.dm.activationsLeft <= 0) fail('No activations left this turn.');
+  const c = s.creatures[creatureId];
+  if (!c || !creatureCanAct(s, c)) fail('That creature cannot be activated.');
+  if (s.variants.turnOrder !== 'round' && s.dm.last === creatureId && activatable(s).length > 1) fail('The same creature cannot be activated two turns in a row.');
+  if (s.variants.turnOrder === 'round' && (s.dm.activatedThisPhase || []).includes(creatureId)) fail('That creature already acted this turn.');
+  if (c.stunned) { c.stunned = false; log(s, `${CREATURES[c.type].name} is stunned and cannot act.`, 'dm'); s.dm.activationsLeft--; s.dm.last = creatureId; return s; }
+  const d = CREATURES[c.type];
+  s.dm.active = creatureId; s.dm.playsLeft = d.playLimit || 2;
+  s.dm.activatedThisPhase = [...(s.dm.activatedThisPhase || []), creatureId];
+  const boss = !!d.boss;
+  if (s.variants.dmDraw === 'v1') dmDraw(s, Math.max(0, 3 - s.dm.hand.length) + (boss ? 1 : 0));
+  else if (s.variants.dmDraw === 'oct') dmDraw(s, 3 + (boss ? 1 : 0));
+  if (c.tripped) { c.tripped = false; if (s.dm.hand.length) s.dm.discard.push(s.dm.hand.pop()); log(s, `${d.name} was tripped and draws one fewer card.`, 'dm'); }
+  log(s, `The Dungeon Master activates ${d.name} (${AREAS[c.area].name}).`, 'dm');
+  return s;
+}
+
+function dmEndActivation(s) {
+  if (s.phase !== 'dm' || !s.dm.active) fail('No creature is active.');
+  if (s.pending) fail('Resolve the open roll first.');
+  const c = s.creatures[s.dm.active];
+  if (c && c.poisoned && !c.dead) applyWounds(s, c, 1, null, 'poison');
+  if (c) c.takeAim = 0;
+  if (s.variants.dmDraw === 'oct') { s.dm.discard.push(...s.dm.hand); s.dm.hand = []; }
+  s.dm.last = s.dm.active; s.dm.active = null; s.dm.activationsLeft--;
+  if (s.dm.activationsLeft <= 0 || !activatable(s).length) return dmEndPhase(s);
+  return s;
+}
+
+function dmEndPhase(s) {
+  if (s.phase !== 'dm') fail('It is not the Dungeon Master\'s turn.');
+  if (s.pending) fail('Resolve the open roll first.');
+  if (s.dm.active) { const id = s.dm.active; s.dm.active = null; s.dm.last = id; }
+  s.dm.activatedThisPhase = [];
+  s.phase = 'hero';
+  if (s.acted.length >= HERO_ORDER.length) newRound(s);
+  return s;
+}
+
+function newRound(s) {
+  s.round++; s.acted = [];
+  log(s, `Round ${s.round}.`, 'turn');
+  if (s.variants.sunTracker === 'round') flipSun(s, 1, 'new round');
+}
+
+function dmSummon(s, area) {
+  if (s.phase !== 'dm') fail('Only on the Dungeon Master\'s turn.');
+  if (!area || !AREAS[area]) fail("Pick an area to summon into first.");
+  if (activatable(s).length) fail('Summoning is only allowed when the Dungeon Master has no active creatures.');
+  if (s.dm.hand.length < 3) fail('The Dungeon Master needs three cards in hand to summon.');
+  if (!s.zones[zoneOf(area)].active) fail('Summon into an active zone.');
+  if (heroesIn(s, area).length || creaturesIn(s, area).length) fail('Summon into an unoccupied area.');
+  s.dm.discard.push(...s.dm.hand.splice(0, 3));
+  const id = `summon-${++s.uid}`;
+  s.creatures[id] = newCreature({ id, type: LEVEL.summonCreature, area, summoned: true });
+  s.dm.activationsLeft = Math.max(1, s.dm.activationsLeft);
+  log(s, `The Dungeon Master summons a ${CREATURES[LEVEL.summonCreature].name} in ${AREAS[area].name}.`, 'dm');
+  return s;
+}
+
+// ------------------------------------------------------------------ movement
+
+function stepCheck(s, unit, from, to) {
+  if (!to || !AREAS[to]) fail("Pick an area to move to first (Area picker or click the map).");
+  const c = connectionBetween(from, to);
+  if (!c) fail(`${AREAS[from].name} is not adjacent to ${AREAS[to].name}.`);
+  if (!canPass(s, c)) fail(`The way from ${AREAS[from].name} to ${AREAS[to].name} is blocked.`);
+  if (occupants(s, to) >= AREAS[to].capacity) fail(`${AREAS[to].name} is full.`);
+  return c;
+}
+
+// Move a hero along `path` (list of area ids). Returns false if movement was interrupted by a trap.
+function moveHero(s, h, path) {
+  for (const to of path) {
+    const from = h.area;
+    const c = stepCheck(s, h, from, to);
+    if (c.door) s.doors[c.id].open = true;
+    // spring door trap
+    if (c.door && c.door.springTrap && s.doors[c.id].springArmed && to === 'receiving') {
+      h.area = to; h.moved = true;
+      springTheDoor(s, c.id, h);
+      enterArea(s, h, to);
+      return false;
+    }
+    h.area = to; h.moved = true;
+    const stop = enterArea(s, h, to);
+    if (stop) return false;
+  }
+  return true;
+}
+
+function springTheDoor(s, connId, h) {
+  const d = s.doors[connId];
+  d.springArmed = false; d.open = false; d.locked = true; d.health = 3; d.damage = 0;
+  log(s, `${HEROES[h.id].short} is through the door. ${ROOMS.receiving.onEntry.replace("[If the trap isn't disarmed] ", '')}`, 'story');
+}
+
+function moveCreature(s, c, to) {
+  stepCheck(s, c, c.area, to);
+  const conn = connectionBetween(c.area, to);
+  if (conn.door) s.doors[conn.id].open = true;
+  c.area = to;
+  checkActivation(s);
+}
+
+// Called when a hero enters an area (or at setup). Returns true if the hero's turn must stop.
+function enterArea(s, h, area) {
+  if (h) log(s, `${HEROES[h.id].short} moves to ${AREAS[area].name}.`);
+  const z = zoneOf(area);
+  if (!s.zones[z].active) { s.zones[z].active = true; if (creaturesInZone(s, z).length) log(s, `The ${z} zone is now active.`, 'dm'); }
+  const room = ROOMS[AREAS[area].room];
+  if (h && room.onEntry && area !== 'receiving' && !s.onceUsed['entry-' + area]) { s.onceUsed['entry-' + area] = true; log(s, room.onEntry, 'story'); }
+  checkActivation(s);
+  if (h && area === 'overflow' && s.flags.dartArmed) {
+    s.flags.dartArmed = false; s.flags.dartKnown = true;
+    log(s, `A drugged dart shoots from the south wall and strikes ${HEROES[h.id].short}! Turn over, one wound, and the next turn is lost.`, 'trap');
+    applyWounds(s, h, 1, null, 'dart trap');
+    h.skipNext = true;
+    h.played = 99; // ends the turn: no more cards
+    return true;
+  }
+  return false;
+}
+
+const creaturesInZone = (s, z) => liveCreatures(s).filter((c) => zoneOf(c.area) === z);
+
+// Discover visible areas and activate zones whose creatures can see a hero.
+function checkActivation(s) {
+  for (const h of Object.values(s.heroes)) {
+    for (const a of visibleFrom(s, h.area)) {
+      s.discovered[a] = true;
+      const z = zoneOf(a);
+      if (!s.zones[z].active && creaturesIn(s, a).length) { s.zones[z].active = true; log(s, `Enemies in ${AREAS[a].name} spot the Heroes. The ${z} zone is now active.`, 'dm'); }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ hero actions
+
+function heroCardDef(c) { const d = HERO_CARDS[c.key]; if (!d) fail('Unknown card'); return d; }
+
+// Wake check: every card a hero plays while entering, inside or leaving the Distillery.
+function wakeCheck(s, h, wasIn) {
+  if (s.flags.dhgAwake || s.result) return;
+  if (!(wasIn || h.area === 'distillery')) return;
+  const dhg = s.creatures.dhg; if (!dhg || dhg.dead) return;
+  const roll = withRng(s, (rng) => rng.d6());
+  const wakesOn = s.variants.wakeRoll === 'v1' ? 4 : 5;
+  if (roll >= wakesOn) {
+    log(s, `Sneak roll: ${roll}. The Honor Guard wakes!`, 'roll');
+    wakeBoss(s);
+  } else log(s, `Sneak roll: ${roll}. He snores on.`, 'roll');
+}
+function wakeBoss(s) {
+  s.flags.dhgAwake = true;
+  for (const c of liveCreatures(s)) if (zoneOf(c.area) === 'blue' || c.id === 'dhg') c.asleep = false;
+  s.zones.blue.active = true;
+  log(s, WIN_TEXT.wake, 'story');
+}
+
+function afterHeroAction(s, h, wasInDistillery) {
+  wakeCheck(s, h, wasInDistillery);
+  if (s.result) return;
+  // Sneak win: beard holder has left the Distillery without waking the boss.
+  if (s.flags.beardBy === h.id && !s.flags.dhgAwake && wasInDistillery && h.area !== 'distillery') {
+    endGame(s, 'heroes', WIN_TEXT.sneak, 'sneak');
+  }
+}
+
+// Discard any card to move one area, investigate, or disarm (V1 Rules).
+function discardFor(s, id, uid, purpose, params = {}) {
+  const h = requireActive(s, id);
+  const was = h.area === 'distillery';
+  if (h.downed && !['move', 'investigate', 'disarm'].includes(purpose)) fail('A downed hero can only move, investigate or disarm.');
+  spendPlay(s, h, null);
+  const c = takeFromHand(h, uid);
+  h.discard.push(c);
+  if (purpose === 'move') {
+    const leaving = inFight(s, h);
+    if (leaving && !params.extraDiscard) { h.hand.push(h.discard.pop()); h.played--; fail('Leaving a fight costs a second discarded card.'); }
+    if (leaving) h.discard.push(takeFromHand(h, params.extraDiscard));
+    const steps = h.gear.includes('handMeDownBoots') && params.path && params.path.length === 2 ? params.path : [params.to];
+    moveHero(s, h, steps);
+  } else if (purpose === 'investigate') {
+    investigate(s, h, params);
+  } else if (purpose === 'disarm') {
+    disarm(s, h, params);
+  } else if (purpose === 'snip') {
+    if (h.area !== 'distillery') fail('You have to be in the Distillery.');
+    if (s.flags.dhgAwake) fail('He is awake. Too late for a trim.');
+    if (s.flags.beardBy) fail('You already have the lock of beard.');
+    s.flags.beardBy = h.id; log(s, WIN_TEXT.beard, 'story');
+  } else fail('Unknown purpose.');
+  afterHeroAction(s, h, was);
+  return s;
+}
+
+function investigate(s, h, params) {
+  if (params.creature) {
+    const c = s.creatures[params.creature];
+    if (!c || c.area !== h.area) fail('Investigate a creature in your area.');
+    s.journal[c.type] = true;
+    log(s, ENEMY_LORE[c.type].text, 'story');
+    return;
+  }
+  const area = params.area || h.area;
+  if (area !== h.area && !hasLOS(s, h.area, area)) fail('You can only investigate your area or an adjacent area through an open door.');
+  const roomKey = AREAS[area].room;
+  const room = ROOMS[roomKey];
+  const step = s.investigated[roomKey] || 0;
+  if (step >= room.investigate.length) { log(s, `There's nothing more to find in ${AREAS[area].name}.`, 'story'); return; }
+  const entry = room.investigate[step];
+  s.investigated[roomKey] = step + 1;
+  log(s, entry.text, 'story');
+  if (entry.effect) applyRoomEffect(s, h, entry.effect);
+  if (entry.prompt) s.prompt = { heroId: h.id, room: roomKey, text: entry.text, options: entry.prompt.map((o) => o.label) };
+}
+
+function answerPrompt(s, index) {
+  if (!s.prompt) fail('No question is open.');
+  const { heroId, room } = s.prompt;
+  const step = s.investigated[room] - 1;
+  const opt = ROOMS[room].investigate[step].prompt[index];
+  if (!opt) fail('No such option.');
+  s.prompt = null;
+  log(s, `${HEROES[heroId].short}: ${opt.label}.`);
+  if (opt.effect) applyRoomEffect(s, s.heroes[heroId], opt.effect);
+  return s;
+}
+
+function applyRoomEffect(s, h, e) {
+  if (e.once) { if (s.onceUsed[e.once]) { log(s, 'Already done.'); return; } s.onceUsed[e.once] = true; }
+  if (e.revealTrap) s.flags.springKnown = true;
+  if (e.disarmSpring) {
+    const d = s.doors[e.disarmSpring];
+    if (!d.springArmed) { log(s, 'The trap has already gone off.'); return; }
+    if (HEROES[h.id].moronic) {
+      log(s, `${HEROES[h.id].short} fumbles the spring. It fires, forcing ${HEROES[h.id].short} through the door, which locks behind.`, 'trap');
+      if (occupants(s, 'receiving') >= AREAS.receiving.capacity) fail('Receiving Room is full.');
+      h.area = 'receiving'; s.doors[e.disarmSpring].open = true;
+      springTheDoor(s, e.disarmSpring, h); enterArea(s, h, 'receiving');
+    } else { d.springArmed = false; log(s, 'You successfully disarm the trap.', 'trap'); }
+  }
+  if (e.healInvestigator) { h.wounds = Math.max(0, h.wounds - e.healInvestigator); log(s, `${HEROES[h.id].short} removes a wound.`); }
+  if (e.giveItem) { h.items.push(e.giveItem); s.flags.keyHolder = h.id; log(s, `${HEROES[h.id].short} takes the key.`); }
+  if (e.revealPowder) s.flags.powderKnown = true;
+  if (e.drawGear) drawGear(s, h);
+  if (e.killsInvestigator) { h.kills += e.killsInvestigator; log(s, `${HEROES[h.id].short} gains ${e.killsInvestigator} kills.`); }
+  if (e.revealDart) s.flags.dartKnown = true;
+  if (e.springDart) {
+    if (!s.flags.dartArmed) { log(s, 'The trap has already been triggered.'); return; }
+    s.flags.dartArmed = false;
+    if (HEROES[h.id].moronic) { log(s, `${HEROES[h.id].short} clumsily triggers the trap and is struck. One wound, and the next turn is lost.`, 'trap'); applyWounds(s, h, 1, null, 'dart trap'); h.skipNext = true; }
+    else { for (const c of creaturesIn(s, 'overflow')) applyWounds(s, c, 1, h, 'dart trap'); log(s, 'The dart trap fires harmlessly across the room (striking any enemies in its path).', 'trap'); }
+  }
+  if (e.revealHiddenDoor) { s.flags.hiddenDoorKnown = true; }
+  if (e.openChest) {
+    if (s.flags.chestOpen) { log(s, 'The chest is already empty.'); return; }
+    if (!h.items.includes('treasuryKey')) { s.investigated.treasury = 0; log(s, "It's locked tight. Somebody around here has the key."); return; }
+    s.flags.chestOpen = true; drawGear(s, h, e.gearTier);
+  }
+}
+
+function drawGear(s, h, tier = null) {
+  let i = tier ? s.gearDeck.findIndex((k) => GEAR[k].tier === tier) : 0;
+  if (i < 0) i = 0;
+  const key = s.gearDeck.splice(i, 1)[0];
+  if (!key) { log(s, 'The gear deck is empty.'); return; }
+  const g = GEAR[key];
+  if (g.type === 'Consumable') h.consumables.push(key); else h.gear.push(key);
+  log(s, `${HEROES[h.id].short} finds ${g.name}: ${g.text}`, 'loot');
+}
+
+function disarm(s, h, params) {
+  if (h.area === 'hallway' && s.doors['d-hall-rec'].springArmed && s.flags.springKnown) return applyRoomEffect(s, h, { disarmSpring: 'd-hall-rec' });
+  if (h.area === 'overflow' && s.flags.dartArmed && s.flags.dartKnown) return applyRoomEffect(s, h, { springDart: true });
+  fail('There is no known trap here to disarm.');
+}
+
+function useConsumable(s, id, key, params = {}) {
+  const h = requireActive(s, id);
+  const i = h.consumables.indexOf(key); if (i < 0) fail('Not carried.');
+  const u = GEAR[key].use;
+  if (u.healSelf) h.wounds = Math.max(0, h.wounds - u.healSelf);
+  if (u.healAll) for (const x of Object.values(s.heroes)) x.wounds = Math.max(0, x.wounds - u.healAll);
+  if (u.allKills) for (const x of Object.values(s.heroes)) x.kills += u.allKills;
+  if (u.revive) reviveHero(s, h, params.target, true);
+  if (u.unlockDoor) { const d = s.doors[params.door]; if (!d) fail('Pick a door.'); d.locked = false; d.open = true; }
+  h.consumables.splice(i, 1);
+  log(s, `${HEROES[id].short} uses ${GEAR[key].name}.`);
+  return s;
+}
+
+function buyCard(s, id, key) {
+  const h = requireActive(s, id);
+  const def = HERO_CARDS[key];
+  if (!def || (def.hero && def.hero !== id)) fail('That card is not in this hero\'s market.');
+  if (h.kills < def.cost) fail(`${def.name} costs ${def.cost} kills.`);
+  h.kills -= def.cost; h.discard.push(card(s, key));
+  log(s, `${HEROES[id].short} buys ${def.name} for ${def.cost} kills.`, 'loot');
+  return s;
+}
+function trainOut(s, id, uid) {
+  const h = requireActive(s, id);
+  if (h.kills < 3) fail('Training a card out costs 3 kills.');
+  let c; const i = h.discard.findIndex((x) => x.uid === uid);
+  if (i >= 0) c = h.discard.splice(i, 1)[0]; else c = takeFromHand(h, uid);
+  h.kills -= 3; log(s, `${HEROES[id].short} trains ${HERO_CARDS[c.key].name} out of the deck.`);
+  return s;
+}
+
+// Trade In Value: discard for no effect and draw another card. Does not count as a play.
+function tradeIn(s, id, uid) {
+  const h = requireActive(s, id);
+  const c = h.hand.find((x) => x.uid === uid);
+  if (!c || !(heroCardDef(c).keywords || []).includes('Trade In Value')) fail('That card has no Trade In Value.');
+  h.discard.push(takeFromHand(h, uid));
+  withRng(s, (rng) => drawCards(s, rng, h, 1));
+  log(s, `${HEROES[id].short} trades in ${heroCardDef(c).name}.`);
+  return s;
+}
+
+// Play a card for its printed effect.
+// params: { mode, target, targets, area, path, ally, extraDiscard }
+function playCard(s, id, uid, params = {}) {
+  const h = requireActive(s, id);
+  const c = h.hand.find((x) => x.uid === uid); if (!c) fail('That card is not in hand.');
+  const def = heroCardDef(c);
+  let impl = def.impl;
+  if (params.cheapShot) { if (!(def.keywords || []).includes('Cheap Shot')) fail('No Cheap Shot on this card.'); impl = { kind: 'attack', base: 2, dice: 'str', range: 0, targets: 'one' }; }
+  if (h.downed && !(impl.kind === 'basic' || impl.kind === 'move')) fail('A downed hero can only move, investigate, disarm or make a Basic attack.');
+  if (h.snared && (impl.kind === 'move' || impl.kind === 'moveAttack' || (impl.kind === 'basic' && params.mode !== 'disarm'))) fail('Snared: no moving or Basic attacks this turn.');
+  if (h.gear.includes('plateMail') && (def.type === 'Spell' || def.type === 'Skill')) fail('Plate Mail of Pandering: no Spell or Skill cards.');
+  if (impl.kind === 'reduce' || impl.kind === 'negate' || impl.kind === 'takeCover') fail(`${def.name} is played in response to an attack roll.`);
+  const was = h.area === 'distillery';
+  spendPlay(s, h, def);
+  takeFromHand(h, uid);
+  try {
+    resolveHeroCard(s, h, def, impl, params);
+  } catch (e) { h.hand.push(c); if (countsTowardLimit(def)) h.played--; throw e; }
+  h.discard.push(c);
+  log(s, `${HEROES[id].short} plays ${def.name}.`, 'play');
+  afterHeroAction(s, h, was);
+  return s;
+}
+
+function resolveHeroCard(s, h, def, impl, p) {
+  switch (impl.kind) {
+    case 'basic':
+      if (p.mode === 'move') return heroMove(s, h, [p.to], false, p);
+      if (p.mode === 'attack') return heroAttack(s, h, def, impl.attack, p);
+      if (p.mode === 'disarm') return disarm(s, h, p);
+      return fail('Choose move, attack or disarm.');
+    case 'attack': return heroAttack(s, h, def, impl, p);
+    case 'move': {
+      const path = p.path || [p.to];
+      if (path.length > impl.areas) fail(`Move up to ${impl.areas} area(s).`);
+      heroMove(s, h, path, impl.ignoreFight, p);
+      if (impl.nextAttackBonus) h.nextAttackBonus += impl.nextAttackBonus;
+      return;
+    }
+    case 'moveAttack': {
+      const path = p.path || (p.to ? [p.to] : []);
+      if (path.length > impl.areas) fail(`Move up to ${impl.areas} area(s).`);
+      if (path.length) heroMove(s, h, path, impl.ignoreFight, p);
+      if (p.target && !s.pending) return heroAttack(s, h, def, impl.attack, p);
+      return;
+    }
+    case 'revive': return reviveHero(s, h, p.ally, false);
+    case 'portal': {
+      const ally = s.heroes[p.ally]; if (!ally || ally.id === h.id) fail('Pick an ally.');
+      if (p.direction === 'toAlly') { h.area = ally.area; enterArea(s, h, ally.area); } else { ally.area = h.area; enterArea(s, ally, h.area); }
+      return;
+    }
+    case 'heal': {
+      const t = s.heroes[p.ally || h.id];
+      if (t.area !== h.area) fail('Heal someone in your area.');
+      t.wounds = Math.max(0, t.wounds - impl.amount); log(s, `${HEROES[t.id].short} removes a wound.`); return;
+    }
+    case 'status': h.statuses[impl.status] = true; return;
+    case 'pullAdjacent': {
+      const c = s.creatures[p.target]; if (!c || distance(c.area, h.area) !== 1) fail('Target an enemy in an adjacent area.');
+      moveCreature(s, c, h.area); if (impl.weaken) c.weaken = impl.weaken; return;
+    }
+    case 'spotWeakness': {
+      const c = s.creatures[p.target]; if (!c || c.area !== h.area) fail('Target an enemy in your area.');
+      const r = withRng(s, (rng) => rng.d6());
+      const effects = ['rolls one fewer dice when attacking', 'takes one wound', 'cannot move out of a fight', 'plays one fewer cards per turn', 'cannot use skills', 'wild: choose any of the above'];
+      c.weakness = r; log(s, `Spot Weakness rolls ${r}: ${CREATURES[c.type].name} ${effects[r - 1]}.`, 'roll');
+      if (r === 2) applyWounds(s, c, 1, h, 'Spot Weakness');
+      return;
+    }
+    case 'draw': withRng(s, (rng) => drawCards(s, rng, h, impl.amount)); return;
+    case 'manual': log(s, `[Manual] ${def.name}: ${def.text} Resolve it with the manual tools.`, 'manual'); return;
+    default: fail('This card cannot be played this way.');
+  }
+}
+
+function heroMove(s, h, path, ignoreFight, p) {
+  if (!path.length || path.some((x) => !x)) fail('Pick where to move.');
+  if (!ignoreFight && inFight(s, h)) {
+    if (!p.extraDiscard) fail('Leaving a fight costs a second discarded card.');
+    h.discard.push(takeFromHand(h, p.extraDiscard));
+  }
+  moveHero(s, h, path);
+}
+
+function reviveHero(s, h, allyId, viaItem) {
+  const ally = s.heroes[allyId];
+  if (!ally || !ally.downed) fail('Pick a downed ally.');
+  if (ally.area !== h.area) fail('The ally must be in your area.');
+  if (!viaItem && inFight(s, h)) fail("You can't revive an ally while in a fight.");
+  if (s.dm.powers.includes('blackSpot')) fail('The Black Spot: heroes cannot be revived.');
+  ally.downed = false; ally.wounds = woundCap(s, ally) - 1;
+  log(s, `${HEROES[ally.id].short} is revived, with one wound to spare.`, 'story');
+}
+
+// ------------------------------------------------------------------ combat
+
+function diceCount(spec, str) {
+  if (typeof spec === 'number') return spec;
+  if (spec === 'str') return str;
+  if (spec === 'str+1') return str + 1;
+  if (spec === 'str-1') return str - 1;
+  return str;
+}
+
+// Valid targets for an attack spec from a given area.
+function inRange(s, fromArea, toArea, spec) {
+  const r = spec.range ?? 0;
+  if (spec.notOwnArea && fromArea === toArea) return false;
+  if (spec.onlyAdjacent && distance(fromArea, toArea) !== 1) return false;
+  if (r === 'los') return hasLOS(s, fromArea, toArea);
+  if (r === 0) return fromArea === toArea;
+  if (spec.noLOS) return distance(fromArea, toArea) <= r;
+  return distance(fromArea, toArea) <= r && (r === 1 ? !!connectionBetween(fromArea, toArea) : true);
+}
+
+function heroAttack(s, h, def, spec, p) {
+  if (spec.requiresAllyInArea && !heroesIn(s, h.area).some((x) => x.id !== h.id && !x.downed)) fail('Backstab needs an ally in your area.');
+  if (spec.extraDiscard) { if (!p.extraDiscard) fail('Discard another card as an additional cost.'); h.discard.push(takeFromHand(h, p.extraDiscard)); }
+  const str = statsOf(s, h).str;
+  let dice = diceCount(spec.dice, str) + h.nextAttackBonus;
+  h.nextAttackBonus = 0;
+  if (spec.woundedBonus && h.wounds > 0) dice += spec.woundedBonus;
+  for (const g of h.gear) { const m = GEAR[g].mod; if (m.extraDie === cardKeyOf(def)) dice++; if (m.extraDieAll) dice++; }
+  if (spec.spell && s.dm.powers.includes('dampening')) dice--;
+  // targets
+  let targets = [];
+  if (p.prop || p.door) {
+    return attackObject(s, h, def, spec, p, dice);
+  }
+  if (spec.targets === 'allInArea') targets = creaturesIn(s, h.area);
+  else if (spec.targets === 'allInOwnAndAdjacent') targets = liveCreatures(s).filter((c) => distance(h.area, c.area) <= 1 && hasLOS(s, h.area, c.area));
+  else if (spec.targets === 'allInTargetArea' || spec.targets === 'allInTargetAndAdjacent') {
+    if (!p.area || !inRange(s, h.area, p.area, spec)) fail('Pick a target area in range.');
+    targets = spec.targets === 'allInTargetArea' ? creaturesIn(s, p.area) : liveCreatures(s).filter((c) => distance(p.area, c.area) <= 1);
+  } else {
+    const c = s.creatures[p.target];
+    if (!c || c.dead) fail('Pick a target.');
+    if (!inRange(s, h.area, c.area, spec)) fail('Target is out of range.');
+    targets = [c];
+  }
+  if (spec.destroyProps) destroyProps(s, spec.targets === 'allInTargetArea' ? p.area : h.area, h, spec.targets === 'allInOwnAndAdjacent');
+  if (!targets.length) { log(s, 'No enemies to hit.'); return; }
+  rollAttack(s, { kind: 'hero', id: h.id }, targets.map((t) => ({ kind: 'creature', id: t.id })), { base: spec.base, dice, spell: !!spec.spell, ignoreHealth: !!spec.ignoreHealth, onHit: spec.onHit, onKill: spec.onKill, ifMovedDraw: spec.ifMovedDraw, extraSpecial: (def.keywords || []).includes('Extra Special'), cardName: def.name, thenMoveWithTargets: spec.thenMoveWithTargets });
+}
+const cardKeyOf = (def) => Object.keys(HERO_CARDS).find((k) => HERO_CARDS[k] === def);
+
+function destroyProps(s, area, by, includeAdjacent = false) {
+  for (const p of Object.values(s.props)) {
+    if (p.destroyed || p.kind === 'chest' || p.kind === 'greatKeg') continue;
+    if (p.area === area || (includeAdjacent && distance(area, p.area) === 1)) destroyProp(s, p, by);
+  }
+}
+function destroyProp(s, p, by) {
+  if (p.destroyed) return;
+  p.destroyed = true;
+  log(s, `A ${p.kind} in ${AREAS[p.area].name} is smashed.`);
+  if (p.powder) explode(s, p, by);
+}
+// Black powder keg: 4 damage + 3 dice to every character in the area and adjacent areas. Destroy all props.
+function explode(s, p, by) {
+  log(s, 'KABOOM! The black powder keg explodes!', 'trap');
+  const areas = Object.keys(AREAS).filter((a) => a === p.area || distance(a, p.area) === 1);
+  const victims = [
+    ...liveCreatures(s).filter((c) => areas.includes(c.area)).map((c) => ({ kind: 'creature', id: c.id })),
+    ...Object.values(s.heroes).filter((h) => areas.includes(h.area) && !h.downed).map((h) => ({ kind: 'hero', id: h.id })),
+  ];
+  for (const q of Object.values(s.props)) if (!q.destroyed && areas.includes(q.area) && q.kind !== 'chest' && q.kind !== 'greatKeg') { q.destroyed = true; if (q.powder) log(s, 'The second powder keg goes up with it!', 'trap'); }
+  if (victims.length) rollAttack(s, { kind: 'explosion', by: by ? (by.type ? { kind: 'creature', id: by.id } : { kind: 'hero', id: by.id }) : null }, victims, { base: 4, dice: 3, spell: false, cardName: 'Black powder explosion', noSpecial: true });
+}
+
+function attackObject(s, unit, def, spec, p, dice) {
+  if (p.prop) {
+    const pr = s.props[p.prop];
+    if (!pr || pr.destroyed || !inRange(s, unit.area, pr.area, spec)) fail('Pick a prop in range.');
+    destroyProp(s, pr, unit);
+    return;
+  }
+  const d = s.doors[p.door]; const conn = CONNECTIONS.find((c) => c.id === p.door);
+  if (!d || (conn.a !== unit.area && conn.b !== unit.area)) fail('Pick a door next to you.');
+  if (!d.hidden && !d.locked) fail('That door is not barred.');
+  const roll = withRng(s, (rng) => rollCombat(rng, dice, s.variants.dice));
+  const dmg = (s.variants.defense === 'health' ? spec.base : 0) + skullTotal(roll);
+  d.damage += dmg;
+  log(s, `Attack on the door: ${dmg} damage (${d.damage}/${d.health}).`, 'roll');
+  if (d.damage >= d.health) { d.hidden = false; d.locked = false; d.open = true; log(s, p.door === 'd-over-tres' ? 'The wet mortar crumbles, revealing the Treasure Room!' : 'The door bursts open!', 'story'); checkActivation(s); }
+}
+
+// Create a pending attack. Damage is not applied until resolveAttack() so defenders can respond.
+function rollAttack(s, attacker, targets, opts) {
+  const v = s.variants;
+  withRng(s, (rng) => {
+    let roll = rollCombat(rng, opts.dice, v.dice);
+    const attUnit = attacker.kind === 'hero' ? s.heroes[attacker.id] : attacker.kind === 'creature' ? s.creatures[attacker.id] : null;
+    const specialFace = opts.noSpecial || v.special === 'off' ? null : SPECIAL_DICE[v.special][rng.int(6)];
+    const atkSpecial = attUnit && specialSucceeds(s, attUnit, specialFace, opts.extraSpecial) ? specialOf(s, attUnit, 'atk') : null;
+    const notes = [];
+    if (atkSpecial) {
+      if (atkSpecial.key === 'bash') { roll = roll.map((f) => (f.skull ? f : COMBAT_DICE[v.dice][rng.int(6)])); notes.push('Bash: rerolled non-skulls'); }
+      if (atkSpecial.key === 'stumble') { roll = roll.map((f) => (f.skull && (v.stats === 'sep' || f.skull <= 2) ? COMBAT_DICE[v.dice][rng.int(6)] : f)); notes.push('Stumble: rerolled skulls'); }
+    }
+    let skulls = skullTotal(roll);
+    if (atkSpecial && atkSpecial.key === 'confuse') { const alt = nonSkullCount(roll); if (alt > skulls) { skulls = alt; notes.push('Confuse: counted the other faces'); } }
+    const tgts = targets.map((t) => {
+      const u = t.kind === 'hero' ? s.heroes[t.id] : s.creatures[t.id];
+      const defSucc = specialSucceeds(s, u, specialFace) && !!specialOf(s, u, 'def');
+      const entry = { ...t, defSpecial: defSucc ? specialOf(s, u, 'def') : null };
+      if (v.defense === 'block_dodge') {
+        const st = statsOf(s, u);
+        entry.defenseRoll = opts.spell ? [] : rollCombat(rng, Math.max(0, st.speed - (u.weakness === 2 ? 1 : 0)), v.dice);
+      } else if (v.defense === 'fort_roll') {
+        const st = statsOf(s, u);
+        entry.defenseRoll = rollCombat(rng, opts.spell ? st.int : st.fort, v.dice);
+      }
+      return entry;
+    });
+    s.pending = { attacker, targets: tgts, roll, skulls, base: opts.base, spell: opts.spell, ignoreHealth: opts.ignoreHealth, specialFace, atkSpecial, notes, opts };
+    const who = attacker.kind === 'hero' ? HEROES[attacker.id].short : attacker.kind === 'creature' ? CREATURES[s.creatures[attacker.id].type].name : 'The explosion';
+    log(s, `${who} attacks with ${opts.cardName}: rolls ${roll.map(faceShort).join(' ')}${specialFace != null ? ` | special die: ${specialFace}` : ''}${atkSpecial ? ` (${atkSpecial.name}!)` : ''}${notes.length ? ' | ' + notes.join('; ') : ''}`, 'roll');
+  });
+}
+const faceShort = (f) => (f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : '·');
+
+function specialOf(s, u, which) {
+  if (u.type) { const d = CREATURES[u.type]; const sp = which === 'atk' ? d.atkSpecial : d.defSpecial; return sp ? sp[s.variants.stats] : null; }
+  return heroSpecials(s, u.id)[which];
+}
+
+// Preview damage for each pending target given defender choices (used by UI and resolve).
+function previewDamage(s, choices = {}) {
+  const P = s.pending; if (!P) return [];
+  const v = s.variants;
+  return P.targets.map((t, i) => {
+    const ch = choices[i] || {};
+    const u = t.kind === 'hero' ? s.heroes[t.id] : s.creatures[t.id];
+    const st = statsOf(s, u);
+    let raw = (v.defense === 'health' ? P.base || 0 : 0) + P.skulls;
+    const parts = [`${raw} damage`];
+    let reduce = 0; let negate = false; let healOne = false;
+    const attacker = P.attacker.kind === 'creature' ? s.creatures[P.attacker.id] : null;
+    if (attacker && attacker.weaken) { reduce += attacker.weaken; parts.push(`-${attacker.weaken} taunted`); }
+    if (attacker && attacker.weakness === 1) { /* handled in dice */ }
+    if (t.defSpecial) {
+      const k = t.defSpecial.key;
+      if (k === 'guard') { reduce += 1; healOne = true; parts.push('-1 Guard'); }
+      if (k === 'shrugoff') { if (v.stats === 'sep' && t.defenseRoll) { reduce += shieldTotal(t.defenseRoll); parts.push('Shrug Off: shields count double'); } else { reduce += 2; parts.push('-2 Shrug Off'); } }
+      if (k === 'evade' && ch.evadeTo) { negate = true; parts.push('Evade'); }
+      if (k === 'forcefield' && ch.forcefieldDiscard) { if (v.stats === 'sep' && t.defenseRoll) { reduce += t.defenseRoll.length - shieldTotal(t.defenseRoll); parts.push('Forcefield: all dice dodge'); } else { reduce += 1; parts.push('-1 Forcefield'); } }
+    }
+    for (const inst of ch.instants || []) {
+      const def = cardDef(inst.card);
+      const im = def.impl;
+      if (im.kind === 'reduce') { reduce += im.amount; parts.push(`-${im.amount} ${def.name}`); }
+      if (im.kind === 'negate') { negate = true; parts.push(def.name); }
+      if (im.kind === 'takeCover' && Object.values(s.props).some((p) => p.area === u.area && !p.destroyed)) { negate = true; parts.push('Take Cover'); }
+      if ((def.keywords || []).includes('Tuck and Roll') && im.kind !== 'reduce') { reduce += 1; parts.push('-1 Tuck and Roll'); }
+    }
+    if (!u.type) {
+      for (const g of u.gear) { const m = GEAR[g].mod; if (m.physicalReduce && !P.spell) { reduce += m.physicalReduce; parts.push(`-${m.physicalReduce} ${GEAR[g].name}`); } if (m.magicReduce && P.spell) { reduce += m.magicReduce; parts.push(`-${m.magicReduce} ${GEAR[g].name}`); } }
+      const troll = s.heroes.troll;
+      if (troll.statuses.brickWall && troll.area === u.area) { negate = true; parts.push('Brick Wall'); }
+      if (troll.statuses.meatShield && troll.area === u.area && u.id !== 'troll') { negate = true; parts.push('Meat Shield'); }
+    }
+    let soak = 0;
+    if (v.defense === 'health') soak = P.ignoreHealth ? 0 : st.health;
+    else if (v.defense === 'block_dodge') {
+      soak = P.spell ? st.int : st.fort;
+      const dodge = t.defenseRoll ? t.defenseRoll.reduce((n, f) => n + (f.shield ? f.shield : (!f.skull && (COMBAT_DICE[v.dice].every((x) => !x.shield) || (u.gear && u.gear.includes('highTail'))) ? 1 : 0)), 0) : 0;
+      soak += dodge; if (dodge) parts.push(`-${dodge} dodge`);
+    } else if (v.defense === 'fort_roll') {
+      soak = t.defenseRoll ? t.defenseRoll.reduce((n, f) => n + (f.shield || (!f.skull && COMBAT_DICE[v.dice].every((x) => !x.shield) ? 1 : 0)), 0) : 0;
+      if (soak) parts.push(`-${soak} shields`);
+    }
+    if (v.defense === 'health' && soak) parts.push(`-${soak} ${P.ignoreHealth ? '' : 'Health'}`);
+    if (v.defense === 'block_dodge') parts.push(`-${P.spell ? st.int : st.fort} ${P.spell ? 'Int' : 'block'}`);
+    let wounds = negate ? 0 : Math.max(0, raw - reduce - soak);
+    if (P.atkSpecial && P.atkSpecial.key === 'plunge' && !negate) { wounds += 1; parts.push('+1 Plunge'); }
+    return { target: t, wounds, healOne, parts };
+  });
+}
+
+// choices[i] = { evadeTo, forcefieldDiscard, instants: [{ owner: 'dm'|heroId, uid }] }
+function resolveAttack(s, choices = {}) {
+  const P = s.pending; if (!P) fail('No attack to resolve.');
+  // turn instant uids into cards for preview
+  const norm = {};
+  for (const [i, ch] of Object.entries(choices)) {
+    if (!P.targets[i]) fail('Defence choice for an unknown target.');
+    norm[i] = { ...ch, instants: (ch.instants || []).map((x) => {
+      const owner = x.owner === 'dm' ? s.dm : s.heroes[x.owner];
+      const c = owner.hand.find((y) => y.uid === x.uid); if (!c) fail('Instant not in hand.');
+      return { ...x, card: c };
+    }) };
+  }
+  const results = previewDamage(s, norm);
+  // pay costs
+  for (const [i, ch] of Object.entries(norm)) {
+    for (const x of ch.instants) { const owner = x.owner === 'dm' ? s.dm : s.heroes[x.owner]; owner.discard.push(takeFromHand(owner, x.uid)); log(s, `${x.owner === 'dm' ? 'The Dungeon Master' : HEROES[x.owner].short} plays ${cardDef(x.card).name}.`, 'play'); }
+    const t = P.targets[i];
+    if (ch.forcefieldDiscard && t.kind === 'hero') { const h = s.heroes[t.id]; h.discard.push(takeFromHand(h, ch.forcefieldDiscard)); }
+    if (ch.evadeTo && t.kind === 'hero' && t.defSpecial && t.defSpecial.key === 'evade') { const h = s.heroes[t.id]; stepCheck(s, h, h.area, ch.evadeTo); h.area = ch.evadeTo; enterArea(s, h, ch.evadeTo); }
+  }
+  s.pending = null;
+  const attackerUnit = P.attacker.kind === 'hero' ? s.heroes[P.attacker.id] : P.attacker.kind === 'creature' ? s.creatures[P.attacker.id] : P.attacker.by ? (P.attacker.by.kind === 'hero' ? s.heroes[P.attacker.by.id] : s.creatures[P.attacker.by.id]) : null;
+  let killedAny = false;
+  for (const r of results) {
+    const u = r.target.kind === 'hero' ? s.heroes[r.target.id] : s.creatures[r.target.id];
+    if (r.healOne && u.wounds > 0) { u.wounds--; }
+    const name = u.type ? CREATURES[u.type].name : HEROES[u.id].short;
+    log(s, `${name}: ${r.parts.join(', ')} → ${r.wounds} wound(s).`, 'damage');
+    const before = u.wounds;
+    if (r.wounds > 0) {
+      const killed = applyWounds(s, u, r.wounds, attackerUnit, P.opts.cardName, before === 0);
+      if (killed) killedAny = true;
+      if (u.type && !u.dead) {
+        if (P.opts.onHit === 'poison') u.poisoned = true;
+        if (P.opts.onHit === 'stun') u.stunned = true;
+        if (P.opts.onHit === 'trip') u.tripped = true;
+      }
+      if (!u.type && P.attacker.kind === 'creature') {
+        const sk = P.opts.onHit;
+        if (sk === 'discard' && u.hand.length) { const c = u.hand.splice(withRng(s, (rng) => rng.int(u.hand.length)), 1)[0]; u.discard.push(c); log(s, `${HEROES[u.id].short} discards ${HERO_CARDS[c.key].name}.`); }
+      }
+    }
+    if (u.type && P.opts.pullIn && !u.dead) {}
+  }
+  if (P.atkSpecial && P.atkSpecial.key === 'rebound' && P.attacker.kind === 'hero' && P.spell && P.opts.dice > 1) {
+    s.rebound = { heroId: P.attacker.id, dice: P.opts.dice - 1, base: P.base, cardName: P.opts.cardName };
+    log(s, 'Rebound! Warren may cast the spell again with one fewer die at a new target.', 'roll');
+  }
+  if (P.attacker.kind === 'hero') {
+    const h = s.heroes[P.attacker.id];
+    if (killedAny && P.opts.onKill === 'draw') withRng(s, (rng) => drawCards(s, rng, h, 1));
+    if (P.opts.ifMovedDraw && h.moved) withRng(s, (rng) => drawCards(s, rng, h, 1));
+    if (P.opts.thenMoveWithTargets && P.opts.moveTo) {}
+  }
+  if (P.opts.thenMove && P.opts.moveTo && P.attacker.kind === 'creature') moveCreature(s, s.creatures[P.attacker.id], P.opts.moveTo);
+  if (P.opts.pullIn && P.attacker.kind === 'creature') for (const t of P.targets) if (t.kind === 'hero') { const h = s.heroes[t.id]; h.area = s.creatures[P.attacker.id].area; log(s, `${HEROES[h.id].short} is dragged into ${AREAS[h.area].name}.`); }
+  checkWin(s);
+  return s;
+}
+
+function rebound(s, targetId) {
+  const R = s.rebound; if (!R) fail('No rebound available.');
+  const h = s.heroes[R.heroId]; const c = s.creatures[targetId];
+  if (!c || c.dead || distance(h.area, c.area) > 3) fail('Pick a target within three areas.');
+  s.rebound = null;
+  rollAttack(s, { kind: 'hero', id: h.id }, [{ kind: 'creature', id: c.id }], { base: R.base, dice: R.dice, spell: true, cardName: `${R.cardName} (Rebound)`, noSpecial: true });
+  return s;
+}
+function skipRebound(s) { s.rebound = null; return s; }
+
+// Returns true if the unit was killed or downed.
+function applyWounds(s, u, n, by, why, wasFresh = false) {
+  if (u.type) {
+    if (u.dead) return false;
+    if (u.asleep && u.id === 'dhg' && !s.flags.dhgAwake) wakeBoss(s);
+    u.wounds += n;
+    if (u.wounds >= woundCap(s, u)) {
+      u.dead = true;
+      log(s, `${CREATURES[u.type].name} is knocked out!`, 'kill');
+      if (u.id === 'dhg') s.flags.dhgDefeated = true;
+      if (by && !by.type) { by.kills++; log(s, `${HEROES[by.id].short} takes a kill (${by.kills}).`); }
+      if (wasFresh && by && !by.type) unflipSun(s, 'one-shot kill');
+      checkZoneCleared(s, zoneOf(u.area), by);
+      return true;
+    }
+    return false;
+  }
+  if (u.downed) return false;
+  u.wounds += n;
+  if (u.wounds >= woundCap(s, u)) {
+    u.downed = true; u.wounds = woundCap(s, u);
+    log(s, `${HEROES[u.id].short} is downed!`, 'kill');
+    {
+      s.dm.kos++;
+      flipSun(s, HEROES[u.id].vp, `${HEROES[u.id].short} downed`);
+      const p = s.dm.powerDeck.shift();
+      if (p) { s.dm.powers.push(p); log(s, `The Dungeon Master gains a Dungeon Power: ${DUNGEON_POWERS[p].name}. ${DUNGEON_POWERS[p].text}`, 'dm'); if (p === 'redAlert') for (const z of Object.values(s.zones)) z.active = true; }
+    }
+    if (Object.values(s.heroes).every((h) => h.downed)) tko(s);
+    return true;
+  }
+  return false;
+}
+
+function tko(s) {
+  if (s.result) return;
+  s.dm.tkos++;
+  log(s, 'TOTAL KNOCK OUT! The whole party is down.', 'kill');
+  flipSun(s, 1, 'TKO');
+  if (s.result) return;
+  s.dm.powers = [];
+  // Reset uncleared zones that are active, return heroes to the checkpoint.
+  for (const [z, st] of Object.entries(s.zones)) {
+    if (st.cleared || !st.active) continue;
+    st.active = false;
+    for (const e of ENEMIES) if (zoneOf(e.area) === z) { s.creatures[e.id] = newCreature(e); if (e.id === 'dhg' || e.id === 'me-dist') s.creatures[e.id].asleep = !s.flags.dhgAwake ? true : false; }
+  }
+  for (const id of Object.keys(s.creatures)) if (s.creatures[id].summoned) delete s.creatures[id];
+  for (const h of Object.values(s.heroes)) { h.downed = false; h.wounds = 0; h.area = s.checkpoint; h.poisoned = false; h.skipNext = false; }
+  s.pending = null; s.activeHero = null; s.dm.active = null;
+  s.phase = 'hero'; s.acted = [];
+  log(s, `The Heroes regroup in ${AREAS[s.checkpoint].name}. The zone that beat them resets.`, 'story');
+  checkActivation(s);
+}
+
+function checkZoneCleared(s, z, by) {
+  const st = s.zones[z];
+  if (st.cleared || creaturesInZone(s, z).length) return;
+  st.cleared = true;
+  const heroHere = Object.values(s.heroes).find((h) => zoneOf(h.area) === z && !h.downed);
+  if (heroHere) s.checkpoint = heroHere.area;
+  log(s, `The ${z} zone is cleared.`, 'dm');
+  if (s.variants.zoneClearHeals === 'on') for (const h of Object.values(s.heroes)) if (!h.downed) h.wounds = 0;
+}
+
+function checkWin(s) {
+  if (s.result) return;
+  const dhg = s.creatures.dhg;
+  if (dhg && s.flags.dhgDefeated && creaturesInZone(s, 'blue').length === 0) {
+    const winner = Object.values(s.heroes).find((h) => h.area === 'distillery' && !h.downed) || Object.values(s.heroes)[0];
+    winner.gear.push('cuirass');
+    endGame(s, 'heroes', WIN_TEXT.fight, 'fight');
+  }
+}
+
+// ------------------------------------------------------------------ DM actions
+
+function activeCreature(s) {
+  if (s.result) fail('The game is over.');
+  if (s.pending) fail('Resolve the open roll first.');
+  if (s.phase !== 'dm' || !s.dm.active) fail('Activate a creature first.');
+  if (s.dm.playsLeft <= 0) fail('This creature has played all its cards.');
+  return s.creatures[s.dm.active];
+}
+
+// params: { to, target, area, moveTo }
+function dmPlayCard(s, uid, params = {}) {
+  const c = activeCreature(s);
+  const cd = s.dm.hand.find((x) => x.uid === uid); if (!cd) fail('Card not in hand.');
+  const def = DM_CARDS[cd.key];
+  if (def.type === 'Instant' && !(def.impl.orNextAttackBonus && params.digIn)) fail(`${def.name} is played in response to an attack.`);
+  takeFromHand(s.dm, uid);
+  try {
+    dmResolve(s, c, def, params);
+  } catch (e) { s.dm.hand.push(cd); throw e; }
+  s.dm.discard.push(cd); s.dm.playsLeft--;
+  log(s, `${CREATURES[c.type].name} plays ${def.name}.`, 'play');
+  return s;
+}
+
+// Any card can be discarded to move one area (V1 Rules applies to all players).
+function dmDiscardMove(s, uid, to, extraUid) {
+  const c = activeCreature(s);
+  const cd = takeFromHand(s.dm, uid); s.dm.discard.push(cd);
+  if (inFight(s, c)) { if (!extraUid) { s.dm.hand.push(s.dm.discard.pop()); fail('Leaving a fight costs a second card.'); } s.dm.discard.push(takeFromHand(s.dm, extraUid)); }
+  try { moveCreature(s, c, to); } catch (e) { s.dm.hand.push(s.dm.discard.pop()); throw e; }
+  s.dm.playsLeft--;
+  log(s, `${CREATURES[c.type].name} moves to ${AREAS[to].name}.`);
+  return s;
+}
+
+function dmResolve(s, c, def, p) {
+  const im = def.impl;
+  const d = CREATURES[c.type];
+  if (im.kind === 'reduce' && p.digIn) { c.digIn += im.orNextAttackBonus; return; }
+  if (im.kind === 'move') {
+    const path = p.path || [p.to];
+    if (path.length > im.areas) fail(`Move up to ${im.areas} area(s).`);
+    if (!im.ignoreFight && inFight(s, c)) { if (!p.extraDiscard) fail('Leaving a fight costs a second card.'); s.dm.discard.push(takeFromHand(s.dm, p.extraDiscard)); }
+    for (const to of path) moveCreature(s, c, to);
+    return;
+  }
+  if (im.kind === 'attack') return creatureAttack(s, c, { ...im, range: d.reach ? 1 : 0, dice: statsOf(s, c).str }, def.name, p);
+  if (im.kind === 'slot') {
+    const sk = d.skills[im.slot];
+    if (!sk) { log(s, `${d.name} has no Slot ${im.slot + 1} skill, so it plays as a basic Attack.`); return creatureAttack(s, c, { base: 2, dice: statsOf(s, c).str, range: d.reach ? 1 : 0 }, 'Attack', p); }
+    if (c.weakness === 5) fail('Spot Weakness: this creature cannot use skills.');
+    return creatureSkill(s, c, sk, p);
+  }
+  fail('Cannot play that card.');
+}
+
+function creatureSkill(s, c, sk, p) {
+  switch (sk.kind) {
+    case 'attack': {
+      const spec = { ...sk };
+      if (sk.name === 'Bow Shot') spec.dice = sk.dice + c.takeAim;
+      return creatureAttack(s, c, spec, sk.name, p);
+    }
+    case 'pursue': {
+      const h = s.heroes[p.target];
+      if (!h || !hasLOS(s, c.area, h.area)) fail('The hound needs line of sight to its target.');
+      if (h.area !== c.area) moveCreature(s, c, h.area);
+      log(s, `${CREATURES[c.type].name} pursues ${HEROES[h.id].short}.`);
+      return;
+    }
+    case 'whip': {
+      const t = s.creatures[p.target];
+      if (!t || t.type !== 'hound' || t.dead) fail('Target a Wolf Hound.');
+      t.strBonus += 1; log(s, `Crack! The Wolf Hound's strength rises to ${statsOf(s, t).str}.`); return;
+    }
+    case 'lasso': {
+      const h = s.heroes[p.target];
+      if (!h || distance(c.area, h.area) > 2 || !hasLOS(s, c.area, h.area) && distance(c.area, h.area) === 1 || distance(c.area, h.area) === 0) fail('Target a hero one or two areas away, in line of sight.');
+      const step = Object.keys(AREAS).find((a) => connectionBetween(h.area, a) && distance(a, c.area) < distance(h.area, c.area) && canPass(s, connectionBetween(h.area, a)));
+      if (step) { h.area = step; log(s, `${HEROES[h.id].short} is lassoed into ${AREAS[step].name}!`); checkActivation(s); }
+      return;
+    }
+    case 'snare': {
+      const h = s.heroes[p.target]; if (!h || h.area !== c.area) fail('Target a hero in your area.');
+      h.snared = true; log(s, `${HEROES[h.id].short} is snared: no moving or Basic attacks next turn.`); return;
+    }
+    case 'takeAim': c.takeAim++; log(s, 'The Hunter takes aim (+1 die on the next Bow Shot).'); return;
+    default: fail('Unknown skill.');
+  }
+}
+
+function creatureAttack(s, c, spec, name, p) {
+  let dice = (typeof spec.dice === 'number' ? spec.dice : statsOf(s, c).str) + c.digIn;
+  c.digIn = 0;
+  if (c.weakness === 1) dice--;
+  if (spec.requires === 'snared') { const h = s.heroes[p.target]; if (!h || !h.snared) fail('Only against a snared hero.'); }
+  let targets;
+  if (p.prop || p.door) return attackObject(s, c, { name }, spec, p, dice);
+  if (spec.targets === 'allInArea') targets = heroesIn(s, c.area).filter((h) => !h.downed);
+  else if (spec.targets === 'allInTargetArea') {
+    if (!p.area || distance(c.area, p.area) !== 1 || !hasLOS(s, c.area, p.area)) fail('Pick an adjacent area in line of sight.');
+    targets = heroesIn(s, p.area).filter((h) => !h.downed);
+  } else {
+    const h = s.heroes[p.target]; if (!h || h.downed) fail('Pick a standing hero.');
+    const r = spec.range ?? 0;
+    const ok = r === 'los' ? hasLOS(s, c.area, h.area) && !(spec.notOwnArea && h.area === c.area) : spec.onlyAdjacent ? distance(c.area, h.area) === 1 && hasLOS(s, c.area, h.area) : distance(c.area, h.area) <= r && hasLOS(s, c.area, h.area);
+    if (!ok) fail('Target is out of range.');
+    targets = [h];
+  }
+  if (spec.destroyProps) destroyProps(s, c.area, c);
+  if (!targets.length) { log(s, 'No heroes to hit.'); return; }
+  rollAttack(s, { kind: 'creature', id: c.id }, targets.map((h) => ({ kind: 'hero', id: h.id })), { base: spec.base, dice, spell: false, cardName: name, onHit: spec.onHit, thenMove: spec.thenMove, moveTo: p.moveTo, pullIn: spec.pullIn });
+}
+
+// ------------------------------------------------------------------ manual tools (the person is the referee)
+
+function manual(s, action) {
+  const { op } = action;
+  if (op === 'wound') { const u = s.heroes[action.id] || s.creatures[action.id]; if (action.delta > 0) applyWounds(s, u, action.delta, null, 'manual'); else { u.wounds = Math.max(0, u.wounds + action.delta); if (u.downed && u.wounds < woundCap(s, u)) u.downed = false; } }
+  else if (op === 'move') { const u = s.heroes[action.id] || s.creatures[action.id]; u.area = action.to; checkActivation(s); }
+  else if (op === 'kills') { s.heroes[action.id].kills = Math.max(0, s.heroes[action.id].kills + action.delta); }
+  else if (op === 'door') { const d = s.doors[action.id]; Object.assign(d, action.set); checkActivation(s); }
+  else if (op === 'wake') wakeBoss(s);
+  else if (op === 'activateZone') { s.zones[action.zone].active = true; }
+  else if (op === 'draw') { if (action.owner === 'dm') dmDraw(s, 1); else withRng(s, (rng) => drawCards(s, rng, s.heroes[action.owner], 1)); }
+  else if (op === 'discard') { const o = action.owner === 'dm' ? s.dm : s.heroes[action.owner]; o.discard.push(takeFromHand(o, action.uid)); }
+  else fail('Unknown manual op');
+  log(s, `[Manual] ${op} ${JSON.stringify(action)}`, 'manual');
+  return s;
+}
+
+// ------------------------------------------------------------------ dispatcher
+
+function act(s, a) {
+  switch (a.type) {
+    case 'startHeroTurn': return startHeroTurn(s, a.hero);
+    case 'playCard': return playCard(s, a.hero, a.uid, a.params);
+    case 'discardFor': return discardFor(s, a.hero, a.uid, a.purpose, a.params);
+    case 'tradeIn': return tradeIn(s, a.hero, a.uid);
+    case 'endHeroTurn': return endHeroTurn(s, a.hero, a.discard || []);
+    case 'answerPrompt': return answerPrompt(s, a.index);
+    case 'resolveAttack': return resolveAttack(s, a.choices || {});
+    case 'rebound': return rebound(s, a.target);
+    case 'skipRebound': return skipRebound(s);
+    case 'buyCard': return buyCard(s, a.hero, a.key);
+    case 'trainOut': return trainOut(s, a.hero, a.uid);
+    case 'useConsumable': return useConsumable(s, a.hero, a.key, a.params);
+    case 'dmActivate': return dmActivate(s, a.creature);
+    case 'dmPlayCard': return dmPlayCard(s, a.uid, a.params);
+    case 'dmDiscardMove': return dmDiscardMove(s, a.uid, a.to, a.extra);
+    case 'dmEndActivation': return dmEndActivation(s);
+    case 'dmEndPhase': return dmEndPhase(s);
+    case 'dmSummon': return dmSummon(s, a.area);
+    case 'manual': return manual(s, a);
+    default: fail(`Unknown action ${a.type}`);
+  }
+}
+
+const E = { RuleError, createGame, log, statsOf, woundCap, heroSpecials, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, dmEndActivation, dmEndPhase, dmSummon, discardFor, answerPrompt, useConsumable, buyCard, trainOut, tradeIn, playCard, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
+// Browser UI. Bundled into one HTML file by build.mjs; engine functions are available on `E`.
+/* global E, VARIANTS, defaultVariants, HEROES, HERO_ORDER, CREATURES, HERO_CARDS, DM_CARDS, GEAR, STORY_GEAR, DUNGEON_POWERS,
+   AREAS, CONNECTIONS, ROOMS, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
+
+const ui = {
+  s: null, history: [], dmEyes: true, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+};
+const svg = (tag, attrs = {}, ...kids) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) { if (v == null) continue; if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v); }
+  for (const kid of kids.flat()) if (kid) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+};
+
+const ZONE_COLORS = { purple: '#a68cc0', green: '#bcd98a', yellow: '#fcef8c', orange: '#f2c886', red: '#e98f7f', teal: '#a0d4c0', taupe: '#c8b89c', blue: '#8cc4ea' };
+const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridged');
+
+// ------------------------------------------------------------------ state + actions
+
+function newGame(variants, seed) {
+  ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants });
+  ui.history = []; ui.error = ''; ui.sel = {}; ui.endDiscards.clear(); ui.defense = {};
+  save(); render();
+}
+function dispatch(action) {
+  const snap = JSON.stringify(ui.s);
+  try {
+    E.act(ui.s, action);
+    ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();
+    ui.error = ''; ui.sel = {};
+    if (action.type === 'resolveAttack') ui.defense = {};
+  } catch (e) {
+    ui.s = JSON.parse(snap);
+    ui.error = e.message;
+    if (!(e instanceof E.RuleError)) console.error(e);
+  }
+  save(); render();
+}
+function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; save(); render(); }
+function save() { try { localStorage.setItem('bh-proto', JSON.stringify(ui.s)); } catch (_) {} }
+function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); return true; } } catch (_) {} return false; }
+
+// ------------------------------------------------------------------ helpers
+
+const s = () => ui.s;
+const unitName = (u) => (u.type ? CREATURES[u.type].name : HEROES[u.id].short);
+const areaOptions = (filter = () => true) => Object.entries(AREAS).filter(([id]) => filter(id)).map(([id, a]) => [id, a.name]);
+const adjacentAreas = (from) => CONNECTIONS.filter((c) => c.a === from || c.b === from).map((c) => (c.a === from ? c.b : c.a));
+function select(name, options, { blank = '—', onchange } = {}) {
+  const el = h('select', { onchange: (e) => { ui.sel[name] = e.target.value; onchange && onchange(e.target.value); } },
+    blank != null ? h('option', { value: '' }, blank) : null,
+    options.map(([v, l]) => h('option', { value: v, selected: ui.sel[name] === v ? true : null }, l)));
+  return el;
+}
+const val = (name) => ui.sel[name] || undefined;
+function cardFace(def, { bridged, extra } = {}) {
+  const typeClass = (def.type || '').toLowerCase();
+  return h('div', { class: `card ${typeClass}` },
+    h('div', { class: 'card-head' }, h('b', {}, def.name), def.cost != null ? h('span', { class: 'cost', title: 'Cost in kills' }, def.cost) : null),
+    h('div', { class: 'card-type' }, `${def.type}${def.level ? ' · Lvl ' + def.level : ''}${def.impl && def.impl.base != null ? ` · ${def.impl.base} + roll` : ''}`),
+    h('div', { class: 'card-text' }, def.text),
+    def.keywords ? h('div', { class: 'card-kw' }, def.keywords.map((k) => h('span', { title: SUPPLEMENTAL[k] || '' }, k))) : null,
+    def.impl && def.impl.kind === 'manual' ? h('div', { class: 'manual-tag', title: 'The prototype shows this card but you resolve it with the manual tools.' }, 'Manual resolve') : null,
+    (bridged || def.bridged) ? bridgedBadge(bridged || def.bridged) : null,
+    extra || null);
+}
+
+// ------------------------------------------------------------------ render
+
+function render() {
+  const root = $('#app'); root.innerHTML = '';
+  const st = s();
+  root.append(topBar(st));
+  const main = h('div', { class: 'main' });
+  main.append(h('div', { class: 'left' }, mapView(st), oddsPanel(), logView(st)));
+  main.append(h('div', { class: 'right' }, ui.error ? h('div', { class: 'error' }, ui.error) : null, controls(st), ui.showManual ? manualTools(st) : null));
+  root.append(main);
+  if (ui.modal) root.append(modal());
+}
+
+function topBar(st) {
+  const sc = E.score(st);
+  return h('div', { class: 'top' },
+    h('h1', {}, 'Becoming Hero · The Cellars'),
+    h('span', { class: 'pill' }, `Round ${st.round}`),
+    h('span', { class: 'pill sun', title: 'Sun Tracker cards left' }, `☀ ${st.sun.remaining}/42`),
+    h('span', { class: 'pill' }, st.phase === 'dm' ? "Dungeon Master's turn" : st.phase === 'over' ? 'Game over' : st.activeHero ? `${HEROES[st.activeHero].short}'s turn` : 'Pick a hero'),
+    h('span', { class: 'pill', title: 'Par score so far' }, `Heroes ${sc.heroVP} VP · DM ${sc.dmVP} VP (${sc.kos} KO)`),
+    h('span', { class: 'grow' }),
+    h('label', { class: 'toggle', title: 'Off hides the DM hand, enemy stats, unexplored rooms and unknown traps' }, h('input', { type: 'checkbox', checked: ui.dmEyes ? true : null, onchange: (e) => { ui.dmEyes = e.target.checked; render(); } }), 'DM eyes'),
+    h('button', { onclick: undo, disabled: ui.history.length ? null : true }, 'Undo'),
+    h('button', { onclick: () => { ui.showManual = !ui.showManual; render(); } }, ui.showManual ? 'Hide manual tools' : 'Manual tools'),
+    h('button', { onclick: () => { ui.modal = 'rules'; render(); } }, 'Rule variants'),
+    h('button', { onclick: () => { ui.modal = 'bridged'; render(); } }, `Bridged content (${BRIDGED.length})`),
+    h('button', { onclick: () => { ui.modal = 'help'; render(); } }, 'How to play'),
+  );
+}
+
+// ------------------------------------------------------------------ map
+
+function centroid(poly) { const xs = poly.map((p) => p[0]); const ys = poly.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }
+
+function mapView(st) {
+  const g = svg('svg', { viewBox: '380 500 1450 760', class: 'map' });
+  for (const [id, a] of Object.entries(AREAS)) {
+    const seen = ui.dmEyes || st.discovered[id];
+    const zone = st.zones[a.zone];
+    const fill = seen ? ZONE_COLORS[a.zone] : '#3a3530';
+    const poly = id === 'eastWing' ? [[1426, 725], [1814, 725], [1814, 1110], [1426, 1110]] : a.poly;
+    g.append(svg('polygon', { points: poly.map((p) => p.join(',')).join(' '), fill, stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === id ? ' picked' : ''), onclick: () => { ui.sel.mapArea = id; ui.sel.to = id; ui.sel.area = id; render(); } },
+      svg('title', {}, `${a.name} — ${a.zone} zone${zone.active ? ' (active)' : ''}${zone.cleared ? ' (cleared)' : ''}`)));
+  }
+  // distillery drawn on top of east wing
+  const d = AREAS.distillery;
+  g.append(svg('polygon', { points: d.poly.map((p) => p.join(',')).join(' '), fill: ui.dmEyes || st.discovered.distillery ? ZONE_COLORS.blue : '#3a3530', stroke: '#222', 'stroke-width': 4, class: 'area', onclick: () => { ui.sel.mapArea = 'distillery'; ui.sel.to = 'distillery'; ui.sel.area = 'distillery'; render(); } }, svg('title', {}, 'The Distillery')));
+  // labels
+  for (const [id, a] of Object.entries(AREAS)) {
+    if (!(ui.dmEyes || st.discovered[id])) continue;
+    const [x, y] = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);
+    g.append(svg('text', { x, y: id === 'eastWing' ? y : y - 70 + (a.room === 'meadhall' && id !== 'meadCenter' ? 40 : 0), class: 'area-label', 'text-anchor': 'middle' }, a.name.replace('Mead Hall ', '').replace(/[()]/g, '')));
+  }
+  // props
+  for (const p of Object.values(st.props)) {
+    if (p.destroyed || !(ui.dmEyes || st.discovered[p.area])) continue;
+    const [cx, cy] = propPos(p);
+    const powder = p.powder && (ui.dmEyes || st.flags.powderKnown);
+    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', onclick: () => { ui.sel.prop = p.id; render(); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
+  }
+  // doors
+  for (const c of CONNECTIONS) {
+    if (!c.door) continue;
+    const ds = st.doors[c.id];
+    if (ds.hidden && !ui.dmEyes && !st.flags.hiddenDoorKnown) continue;
+    const [x, y] = c.door.at;
+    const color = ds.hidden ? '#7a5' : ds.locked ? '#c33' : ds.open ? '#eee' : '#777';
+    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: '#111', 'stroke-width': 3, class: 'door', onclick: () => { ui.sel.door = c.id; render(); } },
+      svg('title', {}, `Door ${AREAS[c.a].name} ↔ ${AREAS[c.b].name}: ${ds.hidden ? 'hidden (mortared)' : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed'}${ds.springArmed && (ui.dmEyes || st.flags.springKnown) ? ' · SPRING TRAP' : ''}`)));
+    if (ds.springArmed && (ui.dmEyes || st.flags.springKnown)) g.append(svg('text', { x: x + 16, y: y - 12, class: 'trap-mark' }, '⚠'));
+  }
+  if (st.flags.dartArmed && (ui.dmEyes || st.flags.dartKnown)) g.append(svg('text', { x: 1320, y: 950, class: 'trap-mark' }, '⚠ darts'));
+  // tokens
+  const byArea = {};
+  for (const hero of Object.values(st.heroes)) (byArea[hero.area] ||= []).push(hero);
+  for (const c of Object.values(st.creatures)) if (!c.dead && (ui.dmEyes || st.discovered[c.area])) (byArea[c.area] ||= []).push(c);
+  for (const [area, units] of Object.entries(byArea)) {
+    const [cx, cy] = area === 'eastWing' ? [1490, 900] : centroid(AREAS[area].poly);
+    units.forEach((u, i) => {
+      const cols = Math.min(units.length, 3);
+      const x = cx + ((i % cols) - (cols - 1) / 2) * 52; const y = cy + Math.floor(i / cols) * 52 - 10;
+      const hero = !u.type;
+      const picked = ui.sel.target === u.id;
+      g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; render(); } },
+        svg('circle', { cx: x, cy: y, r: 23, fill: hero ? HEROES[u.id].color : u.asleep ? '#666' : '#222', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : '#000', 'stroke-width': picked ? 6 : 3, opacity: hero && u.downed ? 0.45 : 1 }),
+        svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, hero ? HEROES[u.id].short[0] : CREATURES[u.type].abbr),
+        (u.wounds ? svg('text', { x: x + 18, y: y - 14, class: 'wound-text' }, '✖' + u.wounds) : null),
+        svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`)));
+    });
+  }
+  return h('div', { class: 'map-wrap' }, g, h('div', { class: 'legend' }, 'Click an area to pick a destination, a token to pick a target, a prop or door to target it. Door colours: grey closed, white open, red locked, green hidden.'));
+}
+function propPos(p) {
+  const fixed = { 'p-rec-keg': [622, 563], 'p-rec-table': [525, 692], 'p-qnw-keg1': [750, 627], 'p-qnw-keg2': [686, 692], 'p-mn-keg': [980, 660], 'p-mc-table1': [943, 822], 'p-mc-table2': [943, 950], 'p-mc-powder1': [1007, 840], 'p-mc-powder2': [878, 938], 'p-me-keg': [1170, 835], 'p-qne-bed': [1170, 627], 'p-off-table': [720, 1142], 'p-lib-shelf': [1170, 1142], 'p-tres-chest': [1330, 692], 'p-dist-keg': [1686, 918] };
+  return fixed[p.id] || centroid(AREAS[p.area].poly);
+}
+
+// ------------------------------------------------------------------ controls
+
+function controls(st) {
+  const box = h('div', { class: 'controls' });
+  if (st.result) {
+    box.append(h('div', { class: 'result' }, h('h2', {}, st.result.winner === 'heroes' ? 'The Heroes win!' : 'The Dungeon Master wins'), h('p', {}, st.result.text),
+      h('p', {}, `Heroes ${st.result.score.heroVP} VP (${st.result.score.turns} Sun Tracker cards) · Dungeon Master ${st.result.score.dmVP} VP (${st.result.score.kos} KOs, ${st.result.score.tkos} TKOs)`),
+      h('button', { onclick: () => newGame(st.variants) }, 'Play again')));
+    return box;
+  }
+  if (st.pending) { box.append(attackPanel(st)); return box; }
+  if (st.prompt) {
+    box.append(h('div', { class: 'panel prompt' }, h('h3', {}, 'Choose'), h('p', {}, st.prompt.text),
+      st.prompt.options.map((o, i) => h('button', { onclick: () => dispatch({ type: 'answerPrompt', index: i }) }, o))));
+    return box;
+  }
+  if (st.rebound) {
+    box.append(h('div', { class: 'panel' }, h('h3', {}, 'Rebound!'), h('p', {}, `Cast again with ${st.rebound.dice} dice at a target within three areas.`),
+      select('rebTarget', Object.values(st.creatures).filter((c) => !c.dead).map((c) => [c.id, `${CREATURES[c.type].name} (${AREAS[c.area].name})`])),
+      h('button', { onclick: () => dispatch({ type: 'rebound', target: val('rebTarget') || val('target') }) }, 'Rebound'),
+      h('button', { onclick: () => dispatch({ type: 'skipRebound' }) }, 'Skip')));
+  }
+  if (st.phase === 'hero') box.append(heroControls(st));
+  if (st.phase === 'dm') box.append(dmControls(st));
+  box.append(heroSummary(st));
+  if (ui.dmEyes) box.append(dmSummary(st));
+  return box;
+}
+
+function heroSummary(st) {
+  return h('div', { class: 'panel heroes' }, h('h3', {}, 'Heroes'),
+    HERO_ORDER.map((id) => {
+      const hero = st.heroes[id]; const stt = E.statsOf(st, hero); const sp = E.heroSpecials(st, id);
+      return h('div', { class: 'hero-row' + (st.acted.includes(id) ? ' acted' : '') },
+        h('b', { style: `color:${HEROES[id].color}` }, HEROES[id].name),
+        h('span', {}, ` Str ${stt.str} · ${st.variants.defense === 'health' ? 'Health' : 'Fort'} ${E.woundCap(st, hero)}${stt.speed != null && st.variants.defense === 'block_dodge' ? ` · Spd ${stt.speed}` : ''}${st.variants.special === 'intelligence' ? ` · Int ${stt.int}` : ''} · wounds ${hero.wounds} · kills ${hero.kills}${hero.downed ? ' · DOWNED' : ''}${hero.skipNext ? ' · loses next turn' : ''}${hero.snared ? ' · snared' : ''}`),
+        h('div', { class: 'small' }, `Atk: ${sp.atk.name} (${sp.atk.text}) · Def: ${sp.def.name} (${sp.def.text})`),
+        hero.gear.length || hero.consumables.length || hero.items.length ? h('div', { class: 'small' }, 'Gear: ', [...hero.gear.map((g) => (GEAR[g] || STORY_GEAR[g]).name), ...hero.consumables.map((g) => GEAR[g].name + ' (1 use)'), ...hero.items.map((i) => (i === 'treasuryKey' ? 'Treasury key' : i))].join(', ')) : null,
+        h('div', { class: 'small' }, `Deck ${hero.deck.length} · Discard ${hero.discard.length}`));
+    }));
+}
+
+function dmSummary(st) {
+  const live = Object.values(st.creatures).filter((c) => !c.dead);
+  return h('div', { class: 'panel dm' }, h('h3', {}, 'Dungeon Master'),
+    h('div', { class: 'small' }, `Hand ${st.dm.hand.length} · Deck ${st.dm.deck.length} · KOs ${st.dm.kos} · TKOs ${st.dm.tkos}`),
+    st.dm.powers.length ? h('div', {}, 'Dungeon Powers in play: ', st.dm.powers.map((p) => h('span', { class: 'power', title: DUNGEON_POWERS[p].text }, DUNGEON_POWERS[p].name, DUNGEON_POWERS[p].bridged ? bridgedBadge(DUNGEON_POWERS[p].bridged) : null))) : null,
+    h('details', {}, h('summary', {}, `Creatures (${live.length} standing)`),
+      live.map((c) => { const d = CREATURES[c.type]; const stt = E.statsOf(st, c); return h('div', { class: 'small' }, h('b', {}, `${d.name} `), `${AREAS[c.area].name} · Str ${stt.str} · ${st.variants.defense === 'health' ? 'Health' : 'Fort'} ${E.woundCap(st, c)} · wounds ${c.wounds}${c.asleep ? ' · asleep' : ''}${st.zones[AREAS[c.area].zone].active ? '' : ' · inactive zone'} · ${d.intelligence}`); })));
+}
+
+function heroControls(st) {
+  const box = h('div', { class: 'panel' });
+  if (!st.activeHero) {
+    const el = E.eligibleHeroes(st);
+    box.append(h('h3', {}, 'Whose turn?'), h('p', { class: 'small' }, st.variants.turnOrder === 'free' ? 'Heroes may go in any order. The Dungeon Master activates one creature after each hero.' : ''),
+      ...el.map((id) => h('button', { class: 'big', style: `border-color:${HEROES[id].color}`, onclick: () => dispatch({ type: 'startHeroTurn', hero: id }) }, `Start ${HEROES[id].short}'s turn`)));
+    return box;
+  }
+  const id = st.activeHero; const hero = st.heroes[id];
+  box.append(h('h3', {}, `${HEROES[id].name}`, h('span', { class: 'small' }, ` · in ${AREAS[hero.area].name} · played ${hero.played}/${E.playLimit(st, hero)}${hero.downed ? ' · DOWNED (1 card: move, investigate, disarm or Basic attack)' : ''}${hero.nextAttackBonus ? ` · +${hero.nextAttackBonus} die on next attack` : ''}`)));
+  // shared pickers
+  const others = Object.values(st.heroes).filter((x) => x.id !== id);
+  box.append(h('div', { class: 'pickers' },
+    h('label', {}, 'Target ', select('target', Object.values(st.creatures).filter((c) => !c.dead && (ui.dmEyes || st.discovered[c.area])).map((c) => [c.id, `${CREATURES[c.type].name} (${AREAS[c.area].name})`]))),
+    h('label', {}, 'Area ', select('to', areaOptions(), { onchange: (v) => { ui.sel.area = v; } })),
+    h('label', {}, '2nd area ', select('to2', areaOptions())),
+    h('label', {}, 'Ally ', select('ally', others.map((x) => [x.id, `${HEROES[x.id].short}${x.downed ? ' (downed)' : ''}`]))),
+    h('label', {}, 'Prop ', select('prop', Object.values(st.props).filter((p) => !p.destroyed && p.area === hero.area || (!p.destroyed && E.distance(p.area, hero.area) <= 1)).map((p) => [p.id, `${p.kind}${p.powder && st.flags.powderKnown ? ' (powder)' : ''} in ${AREAS[p.area].name}`]))),
+    h('label', {}, 'Door ', select('door', CONNECTIONS.filter((c) => c.door && (c.a === hero.area || c.b === hero.area)).map((c) => [c.id, `${AREAS[c.a === hero.area ? c.b : c.a].name}${st.doors[c.id].locked ? ' (locked)' : ''}`]))),
+    h('label', {}, 'Extra discard ', select('extra', hero.hand.map((c) => [String(c.uid), HERO_CARDS[c.key].name]))),
+  ));
+  box.append(h('p', { class: 'small hint' }, 'Pick a target, area or ally above (or click the map), then use a card. Moving out of an area with enemies needs an extra discard.'));
+  // hand
+  const hand = h('div', { class: 'hand' });
+  for (const c of hero.hand) {
+    const def = HERO_CARDS[c.key];
+    const params = () => {
+      const p = { to: val('to'), area: val('to'), target: val('target'), ally: val('ally'), extraDiscard: val('extra') ? Number(val('extra')) : undefined, prop: val('prop'), door: val('door') };
+      if (val('to2')) p.path = [val('to'), val('to2')];
+      if (def.impl.kind === 'attack' || def.impl.kind === 'moveAttack') { if (p.prop || p.door) p.target = undefined; }
+      return p;
+    };
+    const actions = [];
+    if (def.impl.kind === 'basic') {
+      actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { ...params(), mode: 'move' } }) }, 'Move'));
+      actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { ...params(), mode: 'attack' } }) }, 'Attack'));
+      actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { mode: 'disarm' } }) }, 'Disarm'));
+    } else if (!['reduce', 'negate', 'takeCover'].includes(def.impl.kind)) {
+      actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { ...params(), direction: val('portalDir') } }) }, 'Play'));
+      if (def.impl.kind === 'portal') actions.push(select('portalDir', [['toMe', 'bring ally to me'], ['toAlly', 'go to ally']], { blank: null }));
+      if ((def.keywords || []).includes('Cheap Shot')) actions.push(h('button', { onclick: () => dispatch({ type: 'playCard', hero: id, uid: c.uid, params: { ...params(), cheapShot: true } }) }, 'Cheap Shot'));
+    } else actions.push(h('span', { class: 'small' }, 'Play when attacked'));
+    if ((def.keywords || []).includes('Trade In Value')) actions.push(h('button', { onclick: () => dispatch({ type: 'tradeIn', hero: id, uid: c.uid }) }, 'Trade in'));
+    const disc = h('div', { class: 'discard-row' }, 'Discard to: ',
+      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'move', params: params() }) }, 'Move'),
+      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'investigate', params: { area: val('to') && val('to') !== hero.area ? val('to') : undefined } }) }, 'Investigate'),
+      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'investigate', params: { creature: val('target') } }) }, 'Size up target'),
+      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'disarm', params: {} }) }, 'Disarm'),
+      hero.area === 'distillery' && !st.flags.beardBy ? h('button', { class: 'gold', onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'snip', params: {} }) }, 'Snip beard') : null);
+    const keep = h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: ui.endDiscards.has(c.uid) ? true : null, onchange: (e) => { e.target.checked ? ui.endDiscards.add(c.uid) : ui.endDiscards.delete(c.uid); } }), ' discard at end of turn');
+    hand.append(cardFace(def, { extra: h('div', { class: 'card-actions' }, actions, disc, keep) }));
+  }
+  box.append(hand);
+  // consumables
+  if (hero.consumables.length) box.append(h('div', {}, 'Use: ', hero.consumables.map((k) => h('button', { title: GEAR[k].text, onclick: () => dispatch({ type: 'useConsumable', hero: id, key: k, params: { target: val('ally'), door: val('door') } }) }, GEAR[k].name))));
+  box.append(h('div', { class: 'row' },
+    h('button', { class: 'big primary', onclick: () => { const d = [...ui.endDiscards].filter((u) => hero.hand.some((c) => c.uid === u)); ui.endDiscards.clear(); dispatch({ type: 'endHeroTurn', hero: id, discard: d }); } }, 'End turn (draw up to 3)'),
+    h('button', { onclick: () => { ui.modal = 'market'; render(); } }, `Market (${hero.kills} kills)`)));
+  return box;
+}
+
+function dmControls(st) {
+  const box = h('div', { class: 'panel dmturn' });
+  box.append(h('h3', {}, "Dungeon Master's turn", h('span', { class: 'small' }, ` · activations left ${st.dm.activationsLeft}`)));
+  if (!ui.dmEyes) { box.append(h('p', {}, 'DM eyes is off. Turn it on to run the Dungeon Master.')); return box; }
+  if (!st.dm.active) {
+    const can = Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active);
+    if (!can.length) box.append(h('p', {}, 'No active creatures. ', st.dm.hand.length >= 3 ? 'With three cards in hand you may summon a Wolf Hound into an empty area of an active zone (discards 3).' : ''),
+      st.dm.hand.length >= 3 ? h('span', {}, select('summonArea', areaOptions((a) => st.zones[AREAS[a].zone].active)), h('button', { onclick: () => dispatch({ type: 'dmSummon', area: val('summonArea') }) }, 'Summon Hound')) : null);
+    else if (st.dm.activationsLeft > 0) box.append(h('div', { class: 'activate' }, can.map((c) => h('button', { disabled: st.dm.last === c.id && can.length > 1 && st.variants.turnOrder !== 'round' ? true : null, onclick: () => dispatch({ type: 'dmActivate', creature: c.id }) }, `${CREATURES[c.type].name} · ${AREAS[c.area].name}`))));
+    box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'dmEndPhase' }) }, 'End DM turn'));
+    box.append(dmHandView(st, false));
+    return box;
+  }
+  const c = st.creatures[st.dm.active]; const d = CREATURES[c.type];
+  box.append(h('div', {}, h('b', {}, d.name), ` in ${AREAS[c.area].name} · plays left ${st.dm.playsLeft}`, d.notes ? h('div', { class: 'small' }, d.notes.join(' ')) : null,
+    h('div', { class: 'small' }, d.skills.map((sk, i) => h('div', {}, h('b', {}, `Slot ${i + 1}: ${sk.name}`), ` ${sk.base != null ? `(${sk.base} + ${sk.dice} dice) ` : ''}${sk.text}`)))));
+  box.append(h('div', { class: 'pickers' },
+    h('label', {}, 'Target ', select('target', [...Object.values(st.heroes).filter((x) => !x.downed).map((x) => [x.id, `${HEROES[x.id].short} (${AREAS[x.area].name})`]), ...Object.values(st.creatures).filter((x) => !x.dead && x.type === 'hound').map((x) => [x.id, `Wolf Hound (${AREAS[x.area].name})`])])),
+    h('label', {}, 'Area ', select('to', areaOptions())),
+    h('label', {}, 'Then move to ', select('moveTo', areaOptions())),
+    h('label', {}, 'Extra discard ', select('extra', st.dm.hand.map((x) => [String(x.uid), DM_CARDS[x.key].name]))),
+    h('label', {}, 'Prop ', select('prop', Object.values(st.props).filter((p) => !p.destroyed && E.distance(p.area, c.area) <= 1).map((p) => [p.id, `${p.kind} in ${AREAS[p.area].name}`])))));
+  box.append(dmHandView(st, true));
+  box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'dmEndActivation' }) }, 'End activation'));
+  return box;
+}
+
+function dmHandView(st, active) {
+  const hand = h('div', { class: 'hand' });
+  for (const c of st.dm.hand) {
+    const def = DM_CARDS[c.key];
+    const p = () => ({ target: val('target'), to: val('to'), area: val('to'), moveTo: val('moveTo'), extraDiscard: val('extra') ? Number(val('extra')) : undefined, prop: val('prop') });
+    const actions = active ? [
+      def.type !== 'Instant' ? h('button', { onclick: () => dispatch({ type: 'dmPlayCard', uid: c.uid, params: p() }) }, 'Play') : def.impl.orNextAttackBonus ? h('button', { onclick: () => dispatch({ type: 'dmPlayCard', uid: c.uid, params: { digIn: true } }) }, 'Dig in (+2 dice next attack)') : h('span', { class: 'small' }, 'Play when attacked'),
+      h('button', { onclick: () => dispatch({ type: 'dmDiscardMove', uid: c.uid, to: val('to'), extra: val('extra') ? Number(val('extra')) : undefined }) }, 'Discard: move'),
+    ] : [];
+    hand.append(cardFace(def, { bridged: c.key.startsWith('slot') ? null : null, extra: h('div', { class: 'card-actions' }, actions) }));
+  }
+  return h('div', {}, h('div', { class: 'small' }, 'DM hand'), hand);
+}
+
+// ------------------------------------------------------------------ attack resolution
+
+function attackPanel(st) {
+  const P = st.pending;
+  const box = h('div', { class: 'panel attack' });
+  const who = P.attacker.kind === 'hero' ? HEROES[P.attacker.id].short : P.attacker.kind === 'creature' ? CREATURES[st.creatures[P.attacker.id].type].name : 'Explosion';
+  box.append(h('h3', {}, `${who}: ${P.opts.cardName}`));
+  box.append(h('div', { class: 'dice' }, P.roll.map((f) => h('span', { class: 'die ' + (f.skull ? 'skull' : f.shield ? 'shield' : 'blank') }, f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : ' ')),
+    P.specialFace != null ? h('span', { class: 'die special', title: 'Special die' }, String(P.specialFace)) : null));
+  box.append(h('div', { class: 'small' }, `Skull total ${P.skulls}${st.variants.defense === 'health' && P.base != null ? ` + base ${P.base}` : ''}${P.atkSpecial ? ` · ${P.atkSpecial.name}: ${P.atkSpecial.text}` : ''}${P.notes.length ? ' · ' + P.notes.join('; ') : ''}`));
+  const choices = ui.defense;
+  const preview = E.previewDamage(st, Object.fromEntries(Object.entries(choices).map(([i, ch]) => [i, { ...ch, instants: (ch.instants || []).map((x) => ({ ...x, card: (x.owner === 'dm' ? st.dm : st.heroes[x.owner]).hand.find((c) => c.uid === x.uid) })) }])));
+  P.targets.forEach((t, i) => {
+    const u = t.kind === 'hero' ? st.heroes[t.id] : st.creatures[t.id];
+    const ch = (choices[i] ||= { instants: [] });
+    const row = h('div', { class: 'target' }, h('b', {}, unitName(u)), ` · ${preview[i].parts.join(', ')} → `, h('b', {}, `${preview[i].wounds} wound(s)`));
+    if (t.defenseRoll) row.append(h('div', { class: 'dice small' }, 'Defense roll: ', t.defenseRoll.map((f) => h('span', { class: 'die ' + (f.skull ? 'skull' : f.shield ? 'shield' : 'blank') }, f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : ' '))));
+    if (t.defSpecial) row.append(h('div', { class: 'small' }, `Defense special: ${t.defSpecial.name} — ${t.defSpecial.text}`));
+    if (t.defSpecial && t.defSpecial.key === 'evade') row.append(h('div', {}, 'Evade to ', h('select', { onchange: (e) => { ch.evadeTo = e.target.value || undefined; render(); } }, h('option', { value: '' }, "don't evade"), adjacentAreas(u.area).map((a) => h('option', { value: a, selected: ch.evadeTo === a ? true : null }, AREAS[a].name)))));
+    if (t.defSpecial && t.defSpecial.key === 'forcefield') row.append(h('div', {}, 'Forcefield: discard ', h('select', { onchange: (e) => { ch.forcefieldDiscard = e.target.value ? Number(e.target.value) : undefined; render(); } }, h('option', { value: '' }, "don't use"), u.hand.map((c) => h('option', { value: c.uid, selected: ch.forcefieldDiscard === c.uid ? true : null }, HERO_CARDS[c.key].name)))));
+    // instants available to the defender
+    const inst = [];
+    if (t.kind === 'hero') {
+      for (const hero of Object.values(st.heroes)) for (const c of hero.hand) {
+        const def = HERO_CARDS[c.key];
+        const usable = (hero.id === u.id && (def.impl.kind === 'reduce' || def.impl.kind === 'negate' || (def.keywords || []).includes('Tuck and Roll'))) || (hero.id === 'troll' && def.impl.kind === 'status' && hero.area === u.area);
+        if (usable) inst.push({ owner: hero.id, c, label: `${HEROES[hero.id].short}: ${def.name}${(def.keywords || []).includes('Tuck and Roll') && def.impl.kind !== 'reduce' ? ' (Tuck and Roll)' : ''}` });
+      }
+    } else if (ui.dmEyes) {
+      for (const c of st.dm.hand) { const def = DM_CARDS[c.key]; if (def.type === 'Instant') inst.push({ owner: 'dm', c, label: `DM: ${def.name}` }); }
+    }
+    if (inst.length) row.append(h('div', { class: 'small' }, 'Respond with: ', inst.map((x) => h('label', {}, h('input', { type: 'checkbox', checked: ch.instants.some((y) => y.uid === x.c.uid) ? true : null, onchange: (e) => {
+      if (e.target.checked) { if (x.owner !== 'dm' && HERO_CARDS[x.c.key].impl.kind === 'status') { dispatchStatus(x.owner, x.c.uid); return; } ch.instants.push({ owner: x.owner, uid: x.c.uid }); } else ch.instants = ch.instants.filter((y) => y.uid !== x.c.uid); render(); } }), x.label, ' '))));
+    box.append(row);
+  });
+  box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'resolveAttack', choices: ui.defense }) }, 'Apply damage'));
+  return box;
+}
+// Meat Shield / Brick Wall: set Terrence's status then re-preview.
+// Instant status cards (Brick Wall, Meat Shield) played in response to an attack: apply now, keep undo.
+function dispatchStatus(heroId, uid) {
+  ui.history.push(JSON.stringify(ui.s));
+  const hero = ui.s.heroes[heroId]; const i = hero.hand.findIndex((c) => c.uid === uid);
+  const c = hero.hand.splice(i, 1)[0]; hero.discard.push(c); hero.statuses[HERO_CARDS[c.key].impl.status] = true;
+  E.log(ui.s, `${HEROES[heroId].short} plays ${HERO_CARDS[c.key].name}.`, 'play'); save(); render();
+}
+
+// ------------------------------------------------------------------ manual tools, log, odds
+
+function manualTools(st) {
+  const all = [...Object.values(st.heroes).map((x) => [x.id, HEROES[x.id].short]), ...Object.values(st.creatures).filter((c) => !c.dead).map((c) => [c.id, `${CREATURES[c.type].name} (${AREAS[c.area].name})`])];
+  return h('div', { class: 'panel manual' }, h('h3', {}, 'Manual tools (referee)'),
+    h('p', { class: 'small' }, 'For cards marked "Manual resolve" and anything the engine does not cover. Every use is logged.'),
+    h('div', {}, select('mUnit', all), ' ',
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'wound', id: val('mUnit'), delta: 1 }) }, '+1 wound'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'wound', id: val('mUnit'), delta: -1 }) }, '−1 wound'),
+      select('mTo', areaOptions()), h('button', { onclick: () => dispatch({ type: 'manual', op: 'move', id: val('mUnit'), to: val('mTo') }) }, 'Place')),
+    h('div', {}, select('mHero', HERO_ORDER.map((x) => [x, HEROES[x].short])),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'kills', id: val('mHero'), delta: 1 }) }, '+1 kill'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'draw', owner: val('mHero') }) }, 'Hero draws'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'draw', owner: 'dm' }) }, 'DM draws')),
+    h('div', {}, select('mDoor', CONNECTIONS.filter((c) => c.door).map((c) => [c.id, `${AREAS[c.a].name} ↔ ${AREAS[c.b].name}`])),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'door', id: val('mDoor'), set: { open: true, locked: false, hidden: false } }) }, 'Open'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'door', id: val('mDoor'), set: { open: false } }) }, 'Close'),
+      h('button', { onclick: () => dispatch({ type: 'manual', op: 'door', id: val('mDoor'), set: { locked: true, open: false } }) }, 'Lock')),
+    h('div', {}, h('button', { onclick: () => dispatch({ type: 'manual', op: 'wake' }) }, 'Wake the Honor Guard'),
+      select('mZone', Object.keys(st.zones).map((z) => [z, z])), h('button', { onclick: () => dispatch({ type: 'manual', op: 'activateZone', zone: val('mZone') }) }, 'Activate zone')),
+    h('div', {}, h('button', { onclick: () => { const r = 1 + Math.floor(Math.random() * 6); E.log(ui.s, `[Manual] d6 roll: ${r}`, 'roll'); render(); } }, 'Roll a d6'),
+      select('mDice', [1,2,3,4,5,6,7,8].map((n) => [String(n), `${n} dice`])), h('button', { onclick: () => { const n = Number(val('mDice')) || 1; const f = COMBAT_DICE[ui.s.variants.dice]; const r = Array.from({ length: n }, () => f[Math.floor(Math.random() * 6)]); E.log(ui.s, `[Manual] ${n} dice: ${r.map((x) => (x.skull ? '☠' + x.skull : x.shield ? '⛨' + x.shield : '·')).join(' ')}`, 'roll'); render(); } }, 'Roll combat dice')));
+}
+
+function logView(st) {
+  const box = h('div', { class: 'log' });
+  for (const l of st.log.slice(-80).reverse()) box.append(h('div', { class: 'log-' + l.kind }, l.text));
+  return h('div', { class: 'panel' }, h('h3', {}, 'Log'), box);
+}
+
+function oddsPanel() {
+  const v = ui.s.variants.dice;
+  const rows = [];
+  for (let n = 1; n <= 6; n++) {
+    const d = skullDistribution(n, v); const at = (k) => [...d].filter(([x]) => x >= k).reduce((a, [, p]) => a + p, 0);
+    rows.push(h('tr', {}, h('td', {}, n), [1, 2, 3, 4, 5].map((k) => h('td', {}, Math.round(at(k) * 100) + '%'))));
+  }
+  return h('details', { class: 'panel' }, h('summary', {}, `Dice odds (current dice: ${VARIANTS.dice.options[v].label})`),
+    h('table', { class: 'odds' }, h('tr', {}, h('th', {}, 'Dice'), [1, 2, 3, 4, 5].map((k) => h('th', {}, `≥${k} skulls`))), rows));
+}
+
+// ------------------------------------------------------------------ modals
+
+function modal() {
+  const close = () => { ui.modal = null; render(); };
+  let body;
+  if (ui.modal === 'rules') {
+    const draft = (ui.draftVariants ||= { ...ui.s.variants });
+    body = h('div', {}, h('h2', {}, 'Rule variants'),
+      h('p', {}, 'Each switch is a rule the design files leave open. Defaults follow the newest (October 2014) files. Changing rules starts a new game.'),
+      Object.entries(VARIANTS).map(([k, def]) => h('div', { class: 'variant' }, h('b', {}, def.label),
+        Object.entries(def.options).map(([ok, o]) => h('label', { class: 'opt' }, h('input', { type: 'radio', name: k, checked: draft[k] === ok ? true : null, onchange: () => { draft[k] = ok; } }), ` ${o.label} `, h('span', { class: 'src' }, o.source))))),
+      h('div', { class: 'row' },
+        h('button', { class: 'primary', onclick: () => { const v = ui.draftVariants; ui.draftVariants = null; ui.modal = null; newGame(v); } }, 'Start new game with these rules'),
+        h('button', { onclick: () => { ui.draftVariants = defaultVariants(); render(); } }, 'Reset to defaults'),
+        h('label', {}, ' Seed ', h('input', { id: 'seed', size: 10, placeholder: 'random' })),
+        h('button', { onclick: () => { const seed = Number($('#seed').value) || undefined; const v = ui.draftVariants; ui.draftVariants = null; ui.modal = null; newGame(v, seed); } }, 'Start with seed')));
+  } else if (ui.modal === 'bridged') {
+    body = h('div', {}, h('h2', {}, 'Bridged content'), h('p', {}, 'Everything here is invented to fill a gap in the design files. Each one carries a yellow "Bridged" badge wherever it shows up in play.'),
+      h('ol', {}, BRIDGED.map((b) => h('li', {}, h('b', {}, b.what), ': ', b.why))));
+  } else if (ui.modal === 'market') {
+    const id = ui.s.activeHero; const hero = ui.s.heroes[id];
+    const cards = Object.entries(HERO_CARDS).filter(([, d]) => d.hero === id).sort((a, b) => a[1].level - b[1].level || a[1].cost - b[1].cost);
+    body = h('div', {}, h('h2', {}, `${HEROES[id].name}: market (${hero.kills} kills)`), h('p', {}, 'Spend kills to buy a card into your discard pile. Train a card out of your deck for 3 kills.'),
+      h('div', { class: 'hand' }, cards.map(([k, d]) => cardFace(d, { extra: h('button', { disabled: hero.kills < d.cost ? true : null, onclick: () => { ui.modal = null; dispatch({ type: 'buyCard', hero: id, key: k }); } }, `Buy (${d.cost})`) }))),
+      h('h3', {}, 'Train out (3 kills)'), h('div', {}, [...hero.hand, ...hero.discard].map((c) => h('button', { disabled: hero.kills < 3 ? true : null, onclick: () => { ui.modal = null; dispatch({ type: 'trainOut', hero: id, uid: c.uid }); } }, HERO_CARDS[c.key].name))));
+  } else if (ui.modal === 'help') {
+    body = h('div', { class: 'help' }, h('h2', {}, 'How to play this prototype'),
+      h('p', {}, 'You run both sides. Pick a hero, play cards, end the turn; then the Dungeon Master activates one creature. Repeat. The goal: bring a lock of the sleeping Honor Guard\'s beard out of the Distillery, or wake him and beat him, before the 42-card Sun Tracker runs out.'),
+      h('ul', {},
+        h('li', {}, 'Any card can be discarded to move one area, investigate (your area or one you can see through an open door), disarm a known trap, or size up an enemy.'),
+        h('li', {}, 'Leaving an area that holds an enemy costs an extra discard. Choose it in "Extra discard".'),
+        h('li', {}, 'Attacks roll, then wait so the defender can answer with instants, Evade, or Forcefield. Press "Apply damage".'),
+        h('li', {}, 'Every card played in, into or out of the Distillery rolls to wake the Honor Guard.'),
+        h('li', {}, 'Cards marked "Manual resolve" are shown but not automated. Use Manual tools to apply them.'),
+        h('li', {}, '"DM eyes" off hides what the heroes should not know. Undo steps back one action.'),
+        h('li', {}, 'Rule variants switch the open design questions. Bridged content lists everything invented.')));
+  }
+  return h('div', { class: 'modal-bg', onclick: (e) => { if (e.target.classList.contains('modal-bg')) close(); } }, h('div', { class: 'modal' }, h('button', { class: 'close', onclick: close }, '×'), body));
+}
+
+// ------------------------------------------------------------------ boot
+function boot(data) {
+  if (data && data.s && data.s.heroes) { ui.s = data.s; render(); return; }
+  if (!load() || !ui.s.heroes) newGame(defaultVariants());
+  else render();
+}
+function start() {
+  window.claude?.hot?.snapshot?.(() => ({ s: ui.s }));
+  window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', start); else start();
+
+})();
+</script></body></html>

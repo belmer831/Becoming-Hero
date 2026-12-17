@@ -1,0 +1,77 @@
+@import url('https://fonts.googleapis.com/css2?family=Uncial+Antiqua&family=Alegreya+Sans:wght@400;700&display=swap');
+:root{color-scheme:dark;--bg:#1d1814;--panel:#2a231d;--edge:#4a3d31;--ink:#f1e7d6;--dim:#c2b29c;--gold:#e7b545;--red:#d9573f;--blue:#6fb3df}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Alegreya Sans',system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;font-size:15px}
+button{background:#3b3027;color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:6px 10px;min-height:36px;cursor:pointer;margin:2px}
+button:hover:not([disabled]){border-color:var(--gold)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+button[disabled]{opacity:.45;cursor:default}
+button.primary{background:var(--gold);color:#1d1814;border-color:var(--gold);font-weight:700}
+button.big{min-height:44px;padding:8px 14px}
+button.gold{border-color:var(--gold);color:var(--gold)}
+select,input{background:#1f1a16;color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:5px 6px;min-height:34px;max-width:100%}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 16px;background:#120f0c;border-bottom:2px solid var(--edge);position:sticky;top:0;z-index:5}
+.top h1{font:400 24px/1.05 'Uncial Antiqua',serif;margin:0 10px 0 0;color:var(--gold)}
+.pill{background:var(--panel);border:1px solid var(--edge);border-radius:20px;padding:3px 10px;font-size:14px}
+.pill.sun{color:var(--gold)}
+.grow{flex:1}
+.toggle{display:flex;align-items:center;gap:4px;font-size:14px}
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;padding:12px 16px}
+@media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.panel h3{margin:0 0 6px;font:400 19px 'Uncial Antiqua',serif;color:var(--gold)}
+.map-wrap{background:#0e0c0a;border-radius:10px;border:1px solid var(--edge);padding:6px;margin-bottom:10px}
+.map{width:100%;height:auto;display:block}
+.area{cursor:pointer;transition:opacity .15s}
+.area:hover{opacity:.85}
+.area.picked{stroke:#fff;stroke-width:8}
+.area-label{font:600 26px 'Alegreya Sans',sans-serif;fill:#2b2118;pointer-events:none}
+.token{cursor:pointer}
+.token-text{font:700 22px 'Alegreya Sans',sans-serif;fill:#fff;pointer-events:none}
+.wound-text{font:700 20px sans-serif;fill:#ff6b57}
+.door,.prop{cursor:pointer}
+.trap-mark{font:700 26px sans-serif;fill:#ff3b2f}
+.legend{font-size:13px;color:var(--dim);padding:4px 6px}
+.small{font-size:13.5px;color:var(--dim)}
+.hint{margin:4px 0}
+.pickers{display:flex;flex-wrap:wrap;gap:6px 10px;margin:6px 0}
+.pickers label{font-size:14px;display:flex;align-items:center;gap:4px}
+.hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:6px 0}
+.card{background:#f4ead6;color:#211a14;border-radius:10px;padding:8px 9px;border:3px solid #8a2a1e;position:relative;font-size:14px}
+.card.move{border-color:#3c6e47}.card.spell{border-color:#2e5f8a}.card.skill{border-color:#5b4a8a}.card.instant{border-color:#a07a16}.card.revive{border-color:#777}.card.basic{border-color:#6b5a48}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.card-head b{font-size:16px}
+.cost{background:#211a14;color:#f4ead6;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.card-type{font-size:12.5px;color:#6b5a48;margin-bottom:3px}
+.card-text{margin-bottom:4px}
+.card-kw span{display:inline-block;background:#e2d3b5;border-radius:4px;padding:0 5px;margin:1px;font-size:12.5px}
+.card-actions{border-top:1px solid #d8c9a9;padding-top:4px;margin-top:4px}
+.card-actions button{background:#e8dcc2;color:#211a14;border-color:#bca880;min-height:32px;padding:3px 8px;font-size:14px}
+.card-actions .discard-row{font-size:13px;color:#6b5a48}
+.manual-tag{display:inline-block;font-size:12px;background:#ccc;border-radius:4px;padding:0 5px}
+.bridged{display:inline-block;background:#ffd84a;color:#211a14;font-size:12px;font-weight:700;border-radius:4px;padding:0 6px;margin-left:4px;cursor:help}
+.error{background:#5a1f17;border:1px solid var(--red);color:#ffd9d2;border-radius:8px;padding:8px 10px;margin-bottom:10px}
+.hero-row{border-top:1px solid var(--edge);padding:5px 0}.hero-row.acted{opacity:.7}
+.power{display:inline-block;border:1px solid var(--red);border-radius:4px;padding:0 6px;margin:2px;font-size:13.5px}
+.attack .target{border-top:1px solid var(--edge);padding:6px 0}
+.dice{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0}
+.die{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:7px;background:#e9dfcc;color:#211a14;font-weight:700;font-size:16px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.die.skull{background:#2f7fb8;color:#fff}.die.shield{background:#cfe3f0}.die.special{background:#f2a64a;width:auto;padding:0 8px}
+.dice.small .die{width:28px;height:28px;font-size:13px}
+.log{max-height:320px;overflow-y:auto;font-size:14px}
+.log div{padding:3px 0;border-bottom:1px solid #362d25}
+.log-story{color:#f3dfb4;font-style:italic}.log-roll{color:var(--blue)}.log-damage{color:#ffb3a5}.log-kill{color:var(--red);font-weight:700}.log-turn{color:var(--gold);font-weight:700}.log-sun{color:#e7c86a}.log-dm{color:#d6a1ff}.log-trap{color:#ff8a6b}.log-manual{color:#999}.log-loot{color:#9fe39a}.log-score{color:var(--gold);font-weight:700}
+.result h2{font:400 28px 'Uncial Antiqua',serif;color:var(--gold);margin:0}
+.odds{border-collapse:collapse;font-size:14px;margin-top:6px}.odds td,.odds th{border:1px solid var(--edge);padding:3px 8px;text-align:right}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:10;padding:16px}
+.modal{background:var(--panel);border:1px solid var(--edge);border-radius:12px;max-width:900px;width:100%;max-height:90vh;overflow-y:auto;padding:16px 20px;position:relative}
+.modal h2{font:400 26px 'Uncial Antiqua',serif;color:var(--gold);margin:0 0 8px}
+.modal .close{position:absolute;right:10px;top:8px;font-size:22px}
+.variant{border-top:1px solid var(--edge);padding:8px 0}
+.opt{display:block;margin:3px 0 3px 8px}
+.src{font-size:12.5px;color:var(--dim)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.activate{display:flex;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}

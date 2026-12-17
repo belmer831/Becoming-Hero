@@ -323,6 +323,7 @@ function newRound(s) {
 
 export function dmSummon(s, area) {
   if (s.phase !== 'dm') fail('Only on the Dungeon Master\'s turn.');
+  if (!area || !AREAS[area]) fail("Pick an area to summon into first.");
   if (activatable(s).length) fail('Summoning is only allowed when the Dungeon Master has no active creatures.');
   if (s.dm.hand.length < 3) fail('The Dungeon Master needs three cards in hand to summon.');
   if (!s.zones[zoneOf(area)].active) fail('Summon into an active zone.');
@@ -338,6 +339,7 @@ export function dmSummon(s, area) {
 // ------------------------------------------------------------------ movement
 
 function stepCheck(s, unit, from, to) {
+  if (!to || !AREAS[to]) fail("Pick an area to move to first (Area picker or click the map).");
   const c = connectionBetween(from, to);
   if (!c) fail(`${AREAS[from].name} is not adjacent to ${AREAS[to].name}.`);
   if (!canPass(s, c)) fail(`The way from ${AREAS[from].name} to ${AREAS[to].name} is blocked.`);
@@ -883,6 +885,7 @@ export function resolveAttack(s, choices = {}) {
   // turn instant uids into cards for preview
   const norm = {};
   for (const [i, ch] of Object.entries(choices)) {
+    if (!P.targets[i]) fail('Defence choice for an unknown target.');
     norm[i] = { ...ch, instants: (ch.instants || []).map((x) => {
       const owner = x.owner === 'dm' ? s.dm : s.heroes[x.owner];
       const c = owner.hand.find((y) => y.uid === x.uid); if (!c) fail('Instant not in hand.');
