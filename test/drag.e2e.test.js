@@ -119,4 +119,50 @@ test('a sideways swipe in the hand does not start a drag', { skip }, async () =>
   await g.ctx.close();
 });
 
+test('tapping a room only selects it: no action buttons appear', { skip }, async () => {
+  const g = await openGame();
+  await g.p.locator('[data-tap="area:entrance"]').first().tap({ position: { x: 20, y: 20 }, force: true });
+  await g.p.waitForTimeout(250);
+  assert.equal(await g.p.locator('.verbs, .radial, .confirm-bar').count(), 0);
+  await g.p.locator('.ghost-door').first().tap({ force: true }); await g.p.waitForTimeout(250);
+  assert.equal(await g.p.locator('.verbs, .radial, .confirm-bar').count(), 0);
+  assert.equal(await g.area(), 'The Entrance', 'tapping a doorway does not move you');
+  await g.ctx.close();
+});
+
+test('tapping an enemy shows its info card but no action buttons', { skip }, async () => {
+  const g = await openGame();
+  await g.drag(g.basic(), g.p.locator('.ghost-door').first());
+  await g.p.locator('g.token', { hasText: 'BW' }).first().dispatchEvent('click'); await g.p.waitForTimeout(250);
+  assert.equal(await g.p.locator('.creature-info').count(), 1);
+  assert.equal(await g.p.locator('.verbs, .radial, .confirm-bar').count(), 0);
+  await g.ctx.close();
+});
+
+test('dragging onto your own room anchors the actions at the room centre, not on your hero', { skip }, async () => {
+  const g = await openGame();
+  const room = await g.p.locator('[data-tap="area:entrance"]').first().boundingBox();
+  const me = await g.p.locator('g.token').first().boundingBox();  // Terrence, the active hero
+  // drop right on the hero token
+  await g.drag(g.basic(), me, { release: false });
+  const ret = await g.p.locator('.reticle').boundingBox();
+  const rc = [ret.x + ret.width / 2, ret.y + ret.height / 2];
+  const centre = [room.x + room.width / 2, room.y + room.height / 2];
+  const heroC = [me.x + me.width / 2, me.y + me.height / 2];
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  assert.ok(dist(rc, centre) < 6, `reticle at room centre (off by ${dist(rc, centre).toFixed(1)}px)`);
+  assert.ok(dist(rc, heroC) > 10, 'reticle is not on the hero token');
+  assert.ok((await g.p.locator('.radial.preview .rpill').allInnerTexts()).some((t) => /Investigate/.test(t)));
+  const preview = await g.p.locator('.radial.preview .rpill').allInnerTexts();
+  await g.touch('touchEnd'); await g.p.waitForTimeout(300);
+  if (preview.length === 1) {
+    // Investigate is Basic's only action here, so it runs at once and the findings open
+    assert.equal(await g.p.locator('.find-card').count(), 1);
+  } else {
+    const rad = await g.p.locator('.radial.solid .rx').boundingBox();
+    assert.ok(dist([rad.x + rad.width / 2, rad.y + rad.height / 2], centre) < 30, 'menu sits on the room centre');
+  }
+  await g.ctx.close();
+});
+
 test.after(async () => { if (browser) await browser.close(); });

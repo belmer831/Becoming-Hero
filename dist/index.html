@@ -3447,15 +3447,14 @@ function mapTap(tap) {
   if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) { render(); return; }
   if (tap.kind === 'hero' && tap.id === st.activeHero) tap = { kind: 'self' };
   if (ui.sheet && ui.sheet.kind === 'card') ui.armed = ui.sheet.uid;
-  const { options } = contextOptions(st, tap);
-  const plays = options.filter((o) => o.group === 'play');
-  if (ui.armed && plays.length === 1 && !plays[0].extra) { const a = plays[0].act; ui.armed = null; ui.sheet = null; dispatch(a); return; }
-  if (ui.armed) { ui.sheet = { kind: 'context', tap }; render(); return; }
-  ui.sheet = null;
-  const verbs = verbGroups(options);
-  if (!verbs.length) { ui.pending = null; ui.error = ui.inspect ? '' : contextOptions(st, tap).why || 'Nothing your cards can do there right now.'; render(); return; }
-  ui.error = '';
-  ui.pending = { tap, at: tapPoint(st, tap), verb: verbs.length === 1 ? 0 : null, pick: null };
+  if (ui.armed) {
+    // a card picked up from the hand, then a tap on its target
+    const plays = contextOptions(st, tap).options.filter((o) => o.group === 'play');
+    if (plays.length === 1 && !plays[0].extra) { const a = plays[0].act; ui.armed = null; ui.sheet = null; dispatch(a); return; }
+    ui.sheet = { kind: 'context', tap }; render(); return;
+  }
+  // Actions come from dragging a card onto the map; a plain tap only selects (rooms) or inspects (enemies).
+  ui.sheet = null; ui.pending = null; ui.error = '';
   render();
 }
 
@@ -3668,7 +3667,8 @@ function dragTargets(st, uid) {
     let opts = contextOptions(st, t, uid).options;
     if (tap.onlyDoor) opts = opts.filter((o) => /door/i.test(o.label));
     if (!opts.length) continue;
-    if (tap.kind === 'self') { map.set('hero:' + hero.id, { tap: t, opts }); map.set('area:' + hero.area, { tap: t, opts }); }
+    // your own room is one target, anchored at its centre (not on your hero's token)
+    if (tap.kind === 'self') map.set('area:' + hero.area, { tap: t, opts });
     else map.set(tapKey(tap), { tap: t, opts });
   }
   return map;
