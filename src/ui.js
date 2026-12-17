@@ -3,7 +3,7 @@
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -34,7 +34,7 @@ const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridg
 
 function newGame(variants, seed) {
   ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants });
-  ui.history = []; ui.error = ''; ui.sel = {}; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0; ui.findSeen = 0; ui.findOpen = null;
+  ui.history = []; ui.error = ''; ui.sel = {}; ui.tokenPos = {}; ui.tokenGlide = {}; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0; ui.findSeen = 0; ui.findOpen = null;
   save(); render();
 }
 function dispatch(action) {
@@ -259,6 +259,7 @@ function mapView(st) {
   }
   if (st.flags.dartArmed && (ui.dmEyes || st.flags.dartKnown) && vis('overflow')) g.append(svg('text', { x: 1320, y: 950, class: 'trap-mark' }, '⚠ darts'));
   // tokens
+  const seenTokens = new Set();
   const byArea = {};
   for (const hero of Object.values(st.heroes)) (byArea[hero.area] ||= []).push(hero);
   for (const c of Object.values(st.creatures)) if (!c.dead && vis(c.area)) (byArea[c.area] ||= []).push(c);
@@ -269,15 +270,18 @@ function mapView(st) {
       const x = cx + ((i % cols) - (cols - 1) / 2) * 52; const y = cy + Math.floor(i / cols) * 52 + (AREAS[area].room === 'meadhall' && area !== 'meadCenter' ? 10 : 18);
       const hero = !u.type;
       const picked = ui.sel.target === u.id;
-      g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), 'data-tap': (hero ? 'hero:' : 'creature:') + u.id, onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; mapTap({ kind: hero ? 'hero' : 'creature', id: u.id, area: u.area }); } },
+      const tokEl = svg('g', { class: 'token' + (picked ? ' picked' : ''), 'data-tap': (hero ? 'hero:' : 'creature:') + u.id, 'data-id': u.id, onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; mapTap({ kind: hero ? 'hero' : 'creature', id: u.id, area: u.area }); } },
         ui.cardTargets && ui.cardTargets.has((hero ? 'hero:' : 'creature:') + u.id) ? svg('circle', { cx: x, cy: y, r: 31, class: 'target-ring' }) : null,
         hero ? heroToken(u.id, x, y, u.downed) : svg('circle', { cx: x, cy: y, r: 23, fill: u.asleep ? '#666' : '#222' }),
         svg('circle', { cx: x, cy: y, r: 23, fill: 'none', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : hero ? HEROES[u.id].color : '#000', 'stroke-width': picked ? 6 : hero ? 4 : 3 }),
         hero ? null : svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, CREATURES[u.type].abbr),
         (u.wounds ? svg('text', { x: x + 18, y: y - 14, class: 'wound-text' }, '✖' + u.wounds) : null),
-        svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`)));
+        svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`));
+      g.append(tokEl);
+      glide(tokEl, u.id, x, y, seenTokens);
     });
   }
+  for (const id of Object.keys(ui.tokenPos)) if (!seenTokens.has(id)) delete ui.tokenPos[id];
   enablePan(g);
   const zoomBy = (f) => { ui.view.scale = Math.min(4, Math.max(0.5, ui.view.scale * f)); render(); };
   g.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
@@ -297,6 +301,24 @@ function mapView(st) {
   return wrap;
 }
 
+// Tokens glide from where they were last drawn to where they are now (heroes and enemies alike).
+function glide(el, id, x, y, seen) {
+  seen.add(id);
+  if (!el.animate || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { ui.tokenPos[id] = [x, y]; return; }
+  const prev = ui.tokenPos[id]; ui.tokenPos[id] = [x, y];
+  const now = performance.now();
+  let g = ui.tokenGlide[id];
+  if (prev && (prev[0] !== x || prev[1] !== y)) {
+    const dx = prev[0] - x, dy = prev[1] - y;
+    g = ui.tokenGlide[id] = { dx, dy, t0: now, dur: Math.round(Math.min(750, 280 + Math.hypot(dx, dy) * 0.9)) };
+  }
+  if (!g) return;
+  const elapsed = now - g.t0;
+  if (elapsed >= g.dur) { delete ui.tokenGlide[id]; return; }
+  // a re-render mid-glide picks the glide up where it was
+  const anim = el.animate([{ transform: `translate(${g.dx}px,${g.dy}px)` }, { transform: 'translate(0px,0px)' }], { duration: g.dur, easing: 'cubic-bezier(.35,.05,.25,1)' });
+  anim.currentTime = elapsed;
+}
 function heroToken(id, x, y, downed) {
   const el = svg('svg', { x: x - 23, y: y - 23, width: 46, height: 46, viewBox: '0 0 100 100', opacity: downed ? 0.45 : 1 });
   el.innerHTML = portraitInner(id);

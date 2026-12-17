@@ -165,4 +165,23 @@ test('dragging onto your own room anchors the actions at the room centre, not on
   await g.ctx.close();
 });
 
+test('tokens glide to their new room instead of jumping', { skip }, async () => {
+  const g = await openGame();
+  await g.drag(g.basic(), g.p.locator('.ghost-door').first(), { release: false });
+  await g.touch('touchEnd');
+  await g.p.waitForTimeout(80);
+  const mid = await g.p.evaluate(() => {
+    const t = document.querySelector('#app g.token[data-id="troll"]');
+    return { running: t.getAnimations().length, transform: getComputedStyle(t).transform };
+  });
+  assert.ok(mid.running >= 1, 'a glide animation is running on the moved hero');
+  assert.notEqual(mid.transform, 'none', 'mid-glide the token is offset from its new spot');
+  await g.p.waitForTimeout(900);
+  const end = await g.p.evaluate(() => { const t = document.querySelector('#app g.token[data-id="troll"]'); return { running: t.getAnimations().length, transform: getComputedStyle(t).transform }; });
+  assert.equal(end.running, 0, 'the glide finishes');
+  assert.ok(end.transform === 'none' || /matrix\(1, 0, 0, 1, 0, 0\)/.test(end.transform), 'and the token rests on its spot');
+  assert.equal(await g.area(), 'Hallway');
+  await g.ctx.close();
+});
+
 test.after(async () => { if (browser) await browser.close(); });
