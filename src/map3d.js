@@ -51,6 +51,13 @@ function healthTexture(left, cap, asleep) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return { tex: t, aspect: w / hgt };
 }
+function stripeTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  x.strokeStyle = 'rgba(190,210,235,.55)'; x.lineWidth = 7;
+  for (let i = -64; i <= 128; i += 22) { x.beginPath(); x.moveTo(i, 64); x.lineTo(i + 64, 0); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 const portraitTex = {};
 function portraitTexture(id) {
   if (portraitTex[id]) return portraitTex[id];
@@ -260,13 +267,17 @@ function createMap3d() {
       if (id === 'distillery') { if (!seen && !vis('eastWing')) continue; } else if (!seen) continue;
       const poly = id === 'eastWing' ? areaPoly(id) : a.poly;
       const holes = id === 'eastWing' ? [AREAS.distillery.poly] : [];
-      const m = new THREE.Mesh(floorGeometry(poly, holes), new THREE.MeshStandardMaterial({ color: seen ? new THREE.Color(ZONE_COLORS[a.zone]).lerp(new THREE.Color('#7a6a58'), 0.45).lerp(new THREE.Color('#6f6b67'), asleep ? 0.6 : 0).lerp(new THREE.Color('#0c0a08'), unexplored ? 0.72 : 0) : '#0b0a09', roughness: 0.95, emissive: '#000000' }));
+      const m = new THREE.Mesh(floorGeometry(poly, holes), new THREE.MeshStandardMaterial({ color: seen ? new THREE.Color(ZONE_COLORS[a.zone]).lerp(new THREE.Color('#7a6a58'), 0.45).lerp(new THREE.Color('#4c5560'), asleep ? 0.72 : 0).lerp(new THREE.Color('#0c0a08'), unexplored ? 0.72 : 0) : '#0b0a09', roughness: 0.95, emissive: '#000000' }));
       m.receiveShadow = true;
       m.userData = { tap: seen ? { kind: 'area', area: id } : null, key: 'area:' + id, area: id, floor: true };
       board.add(m); if (seen) boardPicks.push(m);
+      if (asleep) { // a sleeping zone: cold, hatched floor
+        const ov = new THREE.Mesh(floorGeometry(poly, holes), new THREE.MeshBasicMaterial({ map: stripeTexture(), transparent: true, opacity: 0.55, depthWrite: false }));
+        ov.position.y = 0.004; ov.renderOrder = 1; board.add(ov);
+      }
       const line = new THREE.Line(outlineGeometry(poly), new THREE.LineBasicMaterial({ color: '#ffd54a', transparent: true, opacity: 0, depthWrite: false }));
       board.add(line);
-      floors[id] = { mesh: m, line, poly, walls: [], seen, unexplored };
+      floors[id] = { mesh: m, line, poly, walls: [], seen, unexplored, asleep };
       if (seen) {
         const name = a.name.replace('Mead Hall ', '').replace(/[()]/g, '');
         const { tex, aspect } = textTexture(name, { color: unexplored ? 'rgba(205,190,165,.75)' : 'rgba(43,33,24,.85)' });
@@ -720,6 +731,7 @@ function createMap3d() {
     ghosts: () => board.children.filter((o) => o.userData.ghost).map((o) => o.userData.key),
     floors: () => Object.keys(floors).filter((id) => floors[id].seen),
     unexplored: () => Object.keys(floors).filter((id) => floors[id].unexplored),
+    sleeping: () => Object.keys(floors).filter((id) => floors[id].asleep),
     dormant: () => Object.keys(pawns).filter((id) => pawns[id].userData.dormant),
     revealing: () => Object.keys(floors).filter((id) => revealing(id)),
     floorOpacity: (id) => (floors[id] ? (floors[id].mesh.material.transparent ? floors[id].mesh.material.opacity : 1) : null),

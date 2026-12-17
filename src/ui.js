@@ -373,6 +373,7 @@ function mapChrome(st, mapEl, extraClass = '') {
   const wrap = h('div', { class: 'map-wrap' + extraClass }, mapEl, fab, toastView(st), discoveredBanner(), moveOnBar(st));
   const rad = radialMenu(st, null, wrap); if (rad) wrap.append(rad);
   const ci = creatureInfo(st); if (ci) wrap.append(ci);
+  else { const ri = roomInfo(st); if (ri) wrap.append(ri); }
   return wrap;
 }
 
@@ -619,16 +620,13 @@ function attackPanel(st) {
   const box = h('div', { class: 'panel attack' });
   const who = P.attacker.kind === 'hero' ? HEROES[P.attacker.id].short : P.attacker.kind === 'creature' ? CREATURES[st.creatures[P.attacker.id].type].name : 'Explosion';
   box.append(h('h3', {}, `${who}: ${P.opts.cardName}`));
-  box.append(h('div', { class: 'dice' }, P.roll.map((f) => h('span', { class: 'die ' + (f.skull ? 'skull' : f.shield ? 'shield' : 'blank') }, f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : ' ')),
-    P.specialFace != null ? h('span', { class: 'die special', title: 'Special die' }, String(P.specialFace)) : null));
-  box.append(h('div', { class: 'small' }, `Skull total ${P.skulls}${st.variants.defense === 'health' && P.base != null ? ` + base ${P.base}` : ''}${P.atkSpecial ? ` · ${P.atkSpecial.name}: ${P.atkSpecial.text}` : ''}${P.notes.length ? ' · ' + P.notes.join('; ') : ''}`));
   const choices = ui.defense;
   const preview = E.previewDamage(st, Object.fromEntries(Object.entries(choices).map(([i, ch]) => [i, { ...ch, instants: (ch.instants || []).map((x) => ({ ...x, card: (x.owner === 'dm' ? st.dm : st.heroes[x.owner]).hand.find((c) => c.uid === x.uid) })) }])));
+  box.append(combatStage(st, P, preview));
   P.targets.forEach((t, i) => {
     const u = t.kind === 'hero' ? st.heroes[t.id] : st.creatures[t.id];
     const ch = (choices[i] ||= { instants: [] });
-    const row = h('div', { class: 'target' }, h('b', {}, unitName(u)), ` · ${preview[i].parts.join(', ')} → `, h('b', {}, `${preview[i].wounds} wound(s)`));
-    if (t.defenseRoll) row.append(h('div', { class: 'dice small' }, 'Defense roll: ', t.defenseRoll.map((f) => h('span', { class: 'die ' + (f.skull ? 'skull' : f.shield ? 'shield' : 'blank') }, f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : ' '))));
+    const row = h('div', { class: 'target' });
     if (t.defSpecial) row.append(h('div', { class: 'small' }, `Defense special: ${t.defSpecial.name} — ${t.defSpecial.text}`));
     if (t.defSpecial && t.defSpecial.key === 'evade') row.append(h('div', {}, 'Evade to ', h('select', { onchange: (e) => { ch.evadeTo = e.target.value || undefined; render(); } }, h('option', { value: '' }, "don't evade"), adjacentAreas(u.area).map((a) => h('option', { value: a, selected: ch.evadeTo === a ? true : null }, AREAS[a].name)))));
     if (t.defSpecial && t.defSpecial.key === 'forcefield') row.append(h('div', {}, 'Forcefield: discard ', h('select', { onchange: (e) => { ch.forcefieldDiscard = e.target.value ? Number(e.target.value) : undefined; render(); } }, h('option', { value: '' }, "don't use"), u.hand.map((c) => h('option', { value: c.uid, selected: ch.forcefieldDiscard === c.uid ? true : null }, HERO_CARDS[c.key].name)))));
@@ -645,9 +643,50 @@ function attackPanel(st) {
     }
     if (inst.length) row.append(h('div', { class: 'small' }, 'Respond with: ', inst.map((x) => h('label', {}, h('input', { type: 'checkbox', checked: ch.instants.some((y) => y.uid === x.c.uid) ? true : null, onchange: (e) => {
       if (e.target.checked) { if (x.owner !== 'dm' && HERO_CARDS[x.c.key].impl.kind === 'status') { dispatchStatus(x.owner, x.c.uid); return; } ch.instants.push({ owner: x.owner, uid: x.c.uid }); } else ch.instants = ch.instants.filter((y) => y.uid !== x.c.uid); render(); } }), x.label, ' '))));
-    box.append(row);
+    if (row.childNodes.length) { row.prepend(h('b', {}, unitName(u) + ': ')); box.append(row); }
   });
   box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'resolveAttack', choices: ui.defense }) }, 'Apply damage'));
+  return box;
+}
+// ---- the dice, step by step: roll, keep the skulls, add the base, take off the defence, wounds
+const dieFace = (f) => (f.skull ? h('span', { class: 'df' }, '☠', f.skull > 1 ? h('sub', {}, String(f.skull)) : null) : f.shield ? h('span', { class: 'df' }, '⛨', f.shield > 1 ? h('sub', {}, String(f.shield)) : null) : h('span', { class: 'df' }, ''));
+const dieCls = (f) => 'die3 ' + (f.skull ? 'skull' : f.shield ? 'shield' : 'blank');
+const RUNE = { triangle: '▲', square: '■', star: '★', crescent: '☾', sun: '☀', blank: '·' };
+function combatStage(st, P, preview) {
+  const key = JSON.stringify([P.attacker, P.roll, P.opts && P.opts.cardName, P.targets.map((t) => t.id)]);
+  const settled = ui.rollSeen === key; ui.rollSeen = key;
+  const v = st.variants; const healthModel = v.defense === 'health';
+  const att = P.attacker.kind === 'hero' ? st.heroes[P.attacker.id] : P.attacker.kind === 'creature' ? st.creatures[P.attacker.id] : null;
+  const attName = att ? unitName(att) : 'The blast';
+  const D = (i) => ({ style: `--d:${i}` });
+  const box = h('div', { class: 'cstage' + (settled ? ' settled' : '') });
+  // 1. the attacker's dice
+  const skullN = P.roll.filter((f) => f.skull).length;
+  box.append(h('div', { class: 'cs-line cs-say' }, `${attName} rolls ${P.roll.length} ${P.roll.length === 1 ? 'die' : 'dice'}`, h('small', {}, healthModel ? ' · each ☠ adds 1' : ' · ☠ hits, ⛨ blocks')));
+  box.append(h('div', { class: 'cs-dice' }, P.roll.map((f, i) => h('span', { class: dieCls(f), ...D(i) }, dieFace(f))),
+    P.specialFace != null ? h('span', { class: 'die3 rune', ...D(P.roll.length), title: 'Special die' }, h('span', { class: 'df' }, RUNE[P.specialFace] ?? String(P.specialFace))) : null));
+  if (P.atkSpecial || P.notes.length) box.append(h('div', { class: 'cs-note' }, P.atkSpecial ? `${P.atkSpecial.name}: ${P.atkSpecial.text}` : '', P.notes.length ? ` ${P.notes.join('; ')}` : ''));
+  else if (P.specialFace != null && !P.targets.some((t) => t.defSpecial)) box.append(h('div', { class: 'cs-note dim' }, `Special die ${RUNE[P.specialFace] ?? P.specialFace}: no one's rune, no special this time`));
+  // 2. damage = base + skulls
+  const base = healthModel && P.base != null ? P.base : 0;
+  box.append(h('div', { class: 'cs-line cs-eq' },
+    base ? h('span', { class: 'chip base' }, h('small', {}, 'card'), String(base)) : null, base ? h('span', { class: 'op' }, '+') : null,
+    h('span', { class: 'chip skulls' }, h('small', {}, `${skullN} ☠`), String(P.skulls)), h('span', { class: 'op' }, '='),
+    h('span', { class: 'chip dmg' }, h('small', {}, 'damage'), String(base + P.skulls))));
+  // 3. each target: its own dice (if it rolls), what it takes off, the wounds
+  P.targets.forEach((t, i) => {
+    const u = t.kind === 'hero' ? st.heroes[t.id] : st.creatures[t.id]; const r = preview[i];
+    const row = h('div', { class: 'cs-target' }, h('div', { class: 'cs-say' }, unitName(u), u.type ? h('small', {}, ` · ${u.wounds}/${E.woundCap(st, u)} wounds so far`) : null));
+    if (t.defenseRoll && t.defenseRoll.length) row.append(h('div', { class: 'cs-dice def' }, t.defenseRoll.map((f, j) => h('span', { class: dieCls(f), style: `--d:${j}` }, dieFace(f)))));
+    const minus = r.parts.slice(1).map((p) => {
+      const m = /^([+-])\s*(\d+)\s*(.*)$/.exec(p);
+      return m ? h('span', { class: 'chip ' + (m[1] === '-' ? 'soak' : 'plus') }, h('small', {}, m[3] || ''), (m[1] === '-' ? '−' : '+') + m[2]) : h('span', { class: 'chip soak' }, h('small', {}, ''), p);
+    });
+    const res = r.wounds > 0 ? h('span', { class: 'chip wound' }, h('small', {}, r.wounds === 1 ? 'wound' : 'wounds'), String(r.wounds)) : h('span', { class: 'chip blocked' }, h('small', {}, '0 wounds'), 'Blocked');
+    row.append(h('div', { class: 'cs-line cs-eq' }, h('span', { class: 'chip dmg' }, h('small', {}, 'damage'), r.parts[0].replace(/\D+/g, '') || '0'), ...minus.flatMap((m) => [m]), h('span', { class: 'op' }, '='), res));
+    if (t.defSpecial) row.append(h('div', { class: 'cs-note' }, `${t.defSpecial.name}: ${t.defSpecial.text}`));
+    box.append(row);
+  });
   return box;
 }
 // Meat Shield / Brick Wall: set Terrence's status then re-preview.
@@ -1014,6 +1053,7 @@ function mapTap(tap) {
   if (ui.radial) { ui.radial = null; render(); return; }
   if (tap.kind !== 'creature' || tap.id !== ui.inspect) ui.inspectMore = false;
   ui.inspect = tap.kind === 'creature' ? tap.id : null;
+  ui.roomInfo = tap.kind === 'area' && !(ui.radial) ? tap.area : null;
   // Dungeon Master: tap a glowing creature to activate it
   if (st.phase === 'dm' && !st.dm.active && tap.kind === 'creature' && !blockingPanel(st)) {
     const t = dmActivateTargets(st);
@@ -1577,6 +1617,55 @@ function findingDialog(st) {
 }
 
 // ---- tap an enemy: its card, at the bottom of the map
+// Tap a room: what there is to know about it. The DM's view adds what the heroes have not found.
+const ZONE_NAMES = { purple: 'Purple', green: 'Green', yellow: 'Yellow', orange: 'Orange', red: 'Red', teal: 'Teal', taupe: 'Taupe', blue: 'Blue' };
+function roomInfo(st) {
+  const id = ui.roomInfo; const a = id && AREAS[id];
+  if (!a || !visibleFn(st)(id)) { ui.roomInfo = null; return null; }
+  const dm = !!ui.dmSees; const found = !!revealedAreas(st)[id]; const zone = st.zones[a.zone];
+  const close = () => { ui.roomInfo = null; render(); };
+  const facts = [];
+  const fact = (icon, text, cls = '') => facts.push(h('li', { class: cls }, h('span', { class: 'ri-ic' }, icon), text));
+  const here = Object.values(st.creatures).filter((c) => !c.dead && c.area === id);
+  for (const c of here) fact(CREATURES[c.type].abbr, `${CREATURES[c.type].name} · ${E.woundCap(st, c) - c.wounds}/${E.woundCap(st, c)} health${c.asleep ? ' · asleep' : ''}`, 'ri-foe');
+  for (const x of Object.values(st.heroes).filter((x) => x.area === id)) fact('★', `${HEROES[x.id].short}${x.downed ? ' (downed)' : ''}`);
+  for (const p of Object.values(st.props).filter((p) => p.area === id && !p.destroyed)) {
+    const powder = p.powder && (dm || st.flags.powderKnown);
+    fact(powder ? '💥' : '▪', `${p.kind === 'greatKeg' ? 'Great keg' : p.kind[0].toUpperCase() + p.kind.slice(1)}${powder ? ': powder keg, explodes when smashed' : ''}${p.locked ? ' (locked)' : ''}`, powder ? 'ri-warn' : '');
+  }
+  for (const c of CONNECTIONS.filter((c) => c.door && (c.a === id || c.b === id))) {
+    const ds = st.doors[c.id]; const other = AREAS[c.a === id ? c.b : c.a].name;
+    if (ds.hidden && !(dm || st.flags.hiddenDoorKnown)) continue;
+    const state = ds.hidden ? `hidden behind wet mortar (${ds.damage}/${ds.health})` : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed';
+    fact('🚪', `Door to ${other}: ${state}`);
+    if (ds.springArmed && (dm || st.flags.springKnown)) fact('⚠', `Spring trap on the door to ${other}: slams and locks behind the first hero through`, 'ri-warn');
+  }
+  if (id === 'overflow' && st.flags.dartArmed && (dm || st.flags.dartKnown)) fact('⚠', 'Dart trap: the first hero in takes a wound and loses the next turn', 'ri-warn');
+  if (!facts.length) fact('·', 'Nothing here.');
+  const room = ROOMS[a.room]; const step = st.investigated[a.room] || 0;
+  const dmNotes = [];
+  if (dm) {
+    if (room.onEntry) dmNotes.push(h('p', {}, h('b', {}, 'On entry: '), room.onEntry));
+    if (room.investigate && room.investigate.length) dmNotes.push(h('p', {}, h('b', {}, step >= room.investigate.length ? 'Investigate: nothing left' : `Next investigate (${step + 1} of ${room.investigate.length}): `), step < room.investigate.length ? room.investigate[step].text : ''));
+  } else {
+    const seen = findingsFor(st, id).filter((f) => f.kind === 'room').length;
+    if (seen) dmNotes.push(h('p', {}, `You investigated here ${seen === 1 ? 'once' : seen + ' times'}: tap the eye to read it again.`));
+  }
+  const box = h('div', { class: 'creature-info room-info', role: 'dialog', 'aria-label': a.name },
+    h('div', { class: 'ci-head' },
+      h('span', { class: 'ri-swatch', style: `background:${ZONE_COLORS[a.zone]}` }),
+      h('div', { class: 'ci-title' }, h('b', {}, a.name), h('small', {}, `${ZONE_NAMES[a.zone] || a.zone} zone · ${zone.active ? 'active' : 'asleep'}${dm && !found ? ' · heroes have not found it' : ''}`)),
+      h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
+    h('ul', { class: 'ri-facts' }, facts),
+    dmNotes.length ? h('div', { class: 'ri-notes' }, dmNotes) : null);
+  requestAnimationFrame(() => {
+    const wrap = box.parentElement; if (!wrap || !ui.board || !ui.board.live()) return;
+    const [x, y] = id === 'eastWing' ? [1490, 900] : centroid(a.poly); const t = ui.board.screen(x, y); const w = wrap.getBoundingClientRect();
+    if (t.y > w.top + w.height * 0.45) box.classList.add('ci-top');
+  });
+  return box;
+}
+
 function creatureInfo(st) {
   const c = ui.inspect && st.creatures[ui.inspect];
   if (!c || c.dead || !visibleFn(st)(c.area)) { ui.inspect = null; return null; }

@@ -440,4 +440,38 @@ test('3D: smashing furniture breaks it apart before it is gone', { skip }, async
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
 
+test('the attack sheet rolls the dice, then lines up base + skulls against the defence', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  await g.drag(g.basic(), await at(g, 'creature:bw-hall')); await g.p.waitForTimeout(300);
+  await g.p.locator('.radial.solid .rpill', { hasText: 'Attack' }).tap(); await g.p.waitForTimeout(200);
+  assert.equal(await g.p.locator('.cstage .cs-dice:not(.def) .die3:not(.rune)').count(), 4, 'Terrence (Str 4) rolls 4 dice');
+  assert.match(await g.p.locator('.cstage').innerText(), /CARD[\s\S]*2[\s\S]*DAMAGE/i, 'base + skulls = damage');
+  assert.match(await g.p.locator('.cs-target').innerText(), /Brew-zur[\s\S]*HEALTH[\s\S]*−4/i, 'the Brew-zur takes off its Health');
+  assert.equal(await g.p.locator('.cs-target .chip.wound, .cs-target .chip.blocked').count(), 1, 'and the result shows');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('DM turn: sleeping zones are hatched; tapping a room shows what the DM needs to know', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await toDmTurn(g);
+  const sl = await g.p.evaluate(() => bhMap.sleeping());
+  assert.ok(sl.includes('meadWest') && !sl.includes('hallway'), 'rooms of sleeping zones are marked');
+  const c = await g.p.evaluate(() => bhMap.areaCentre('meadWest')); await g.p.touchscreen.tap(c.x, c.y); await g.p.waitForTimeout(300);
+  const txt = await g.p.locator('.room-info').innerText();
+  assert.match(txt, /Mead Hall \(west bay\)[\s\S]*asleep[\s\S]*not found/);
+  assert.match(txt, /Next investigate/);
+  await g.ctx.close();
+});
+
+test('a hero tapping a room sees its card too, without the DM\'s notes', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  const c = await g.p.evaluate(() => bhMap.areaCentre('entrance')); await g.p.touchscreen.tap(c.x + 30, c.y + 30); await g.p.waitForTimeout(300);
+  const txt = await g.p.locator('.room-info').innerText();
+  assert.match(txt, /The Entrance/); assert.match(txt, /Terrence/);
+  assert.doesNotMatch(txt, /Next investigate/);
+  assert.equal(await g.p.locator('.verbs, .radial').count(), 0, 'still no action buttons');
+  await g.ctx.close();
+});
+
 test.after(async () => { if (browser) await browser.close(); });

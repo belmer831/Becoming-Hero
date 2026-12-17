@@ -4,6 +4,6 @@ export {
   MeshStandardMaterial, MeshBasicMaterial, MeshLambertMaterial, LineBasicMaterial, SpriteMaterial, Sprite,
   Shape, Path, ShapeGeometry, ExtrudeGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, CircleGeometry,
   RingGeometry, TorusGeometry, LatheGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute, Line, LineLoop,
-  AmbientLight, HemisphereLight, DirectionalLight, PointLight, CanvasTexture, SRGBColorSpace, DoubleSide,
+  AmbientLight, HemisphereLight, DirectionalLight, PointLight, CanvasTexture, SRGBColorSpace, DoubleSide, RepeatWrapping,
   PCFShadowMap, MathUtils,
 } from 'three';
