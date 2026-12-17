@@ -6363,7 +6363,9 @@ function heroAttack(s, h, def, spec, p) {
   if (spec.spell && s.dm.powers.includes('dampening')) dice--;
   // targets
   let targets = [];
-  if (p.prop || p.door) {
+  // an area attack dropped on a prop still hits the whole area (Thrash: all enemies + every prop)
+  const areaWide = /allIn/.test(spec.targets || '');
+  if (p.door || (p.prop && !areaWide)) {
     return attackObject(s, h, def, spec, p, dice);
   }
   if (spec.targets === 'allInArea') targets = creaturesIn(s, h.area);
@@ -6761,7 +6763,7 @@ function creatureAttack(s, c, spec, name, p) {
   if (c.weakness === 1) dice--;
   if (spec.requires === 'snared') { const h = s.heroes[p.target]; if (!h || !h.snared) fail('Only against a snared hero.'); }
   let targets;
-  if (p.prop || p.door) return attackObject(s, c, { name }, spec, p, dice);
+  if (p.door || (p.prop && !/allIn/.test(spec.targets || ''))) return attackObject(s, c, { name }, spec, p, dice);
   if (spec.targets === 'allInArea') targets = heroesIn(s, c.area).filter((h) => !h.downed);
   else if (spec.targets === 'allInTargetArea') {
     if (!p.area || distance(c.area, p.area) !== 1 || !hasLOS(s, c.area, p.area)) fail('Pick an adjacent area in line of sight.');
@@ -6892,7 +6894,8 @@ function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) => AREAS[
     if (tap.kind === 'creature') {
       const cr = st.creatures[tap.id]; const nm = CREATURES[cr.type].name;
       if (k === 'basic') add(c, 'play', `Attack the ${nm}`, P(c.uid, { mode: 'attack', target: tap.id, area: cr.area }));
-      if (k === 'attack' || k === 'moveAttack') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id, area: cr.area }));
+      if ((k === 'attack' && !/allIn/.test(def.impl.targets || '')) || k === 'moveAttack') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id, area: cr.area }));
+      if (k === 'attack' && /allIn/.test(def.impl.targets || '') && (/Target/.test(def.impl.targets) || cr.area === hero.area)) add(c, 'play', cr.area === hero.area ? `${def.name} the room` : `${def.name}: ${AREAS[cr.area].name}`, P(c.uid, { target: tap.id, area: cr.area }));
       if ((def.keywords || []).includes('Cheap Shot')) add(c, 'play', `Cheap Shot the ${nm}`, P(c.uid, { target: tap.id, cheapShot: true }));
       if (k === 'pullAdjacent' || k === 'spotWeakness') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id }));
       add(c, 'discard', `Discard to size up the ${nm}`, D(c.uid, 'investigate', { creature: tap.id }));
@@ -6901,7 +6904,10 @@ function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) => AREAS[
     if (tap.kind === 'prop') {
       const pr = st.props[tap.id];
       if (k === 'basic') add(c, 'play', `Smash the ${pr.kind}`, P(c.uid, { mode: 'attack', prop: tap.id, area: pr.area }));
-      if (k === 'attack') add(c, 'play', `${def.name}: the ${pr.kind}`, P(c.uid, { prop: tap.id, area: pr.area }));
+      const tg = def.impl.targets || '';
+      if (k === 'attack' && !/allIn/.test(tg)) add(c, 'play', `${def.name}: the ${pr.kind}`, P(c.uid, { prop: tap.id, area: pr.area }));
+      // area attacks (Thrash) hit the whole room, not just the prop they were dropped on
+      if (k === 'attack' && /allIn/.test(tg) && (/Target/.test(tg) || pr.area === hero.area)) add(c, 'play', pr.area === hero.area ? `${def.name} the room` : `${def.name}: ${AREAS[pr.area].name}`, P(c.uid, { area: pr.area }));
     }
     if (tap.kind === 'hero' && tap.id !== id) {
       const nm = HEROES[tap.id].short;
@@ -6996,7 +7002,8 @@ function dmOptionsAt(s, tap, { uid = null } = {}) {
       if (atk && sk && sk.targets === 'allInArea') add(c, 'play', atkName, `${atkName}: everyone here`, P(c.uid, {}));
       if (im.kind === 'reduce' && im.orNextAttackBonus) add(c, 'play', 'Dig in', 'Dig in (+2 dice on the next attack)', P(c.uid, { digIn: true }));
     }
-    if (tap.kind === 'prop' && atk) add(c, 'play', 'Smash', `${atkName}: the ${s.props[tap.id].kind}`, P(c.uid, { prop: tap.id }));
+    if (tap.kind === 'prop' && atk && !(sk && /allIn/.test(sk.targets || ''))) add(c, 'play', 'Smash', `${atkName}: the ${s.props[tap.id].kind}`, P(c.uid, { prop: tap.id }));
+    if (tap.kind === 'prop' && atk && sk && sk.targets === 'allInArea' && s.props[tap.id].area === cr.area) add(c, 'play', atkName, `${atkName}: everyone here`, P(c.uid, {}));
   }
   const legal = []; let why = ''; const seen = new Set();
   for (const o of out) {

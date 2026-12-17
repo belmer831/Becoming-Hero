@@ -790,7 +790,9 @@ function heroAttack(s, h, def, spec, p) {
   if (spec.spell && s.dm.powers.includes('dampening')) dice--;
   // targets
   let targets = [];
-  if (p.prop || p.door) {
+  // an area attack dropped on a prop still hits the whole area (Thrash: all enemies + every prop)
+  const areaWide = /allIn/.test(spec.targets || '');
+  if (p.door || (p.prop && !areaWide)) {
     return attackObject(s, h, def, spec, p, dice);
   }
   if (spec.targets === 'allInArea') targets = creaturesIn(s, h.area);
@@ -1188,7 +1190,7 @@ function creatureAttack(s, c, spec, name, p) {
   if (c.weakness === 1) dice--;
   if (spec.requires === 'snared') { const h = s.heroes[p.target]; if (!h || !h.snared) fail('Only against a snared hero.'); }
   let targets;
-  if (p.prop || p.door) return attackObject(s, c, { name }, spec, p, dice);
+  if (p.door || (p.prop && !/allIn/.test(spec.targets || ''))) return attackObject(s, c, { name }, spec, p, dice);
   if (spec.targets === 'allInArea') targets = heroesIn(s, c.area).filter((h) => !h.downed);
   else if (spec.targets === 'allInTargetArea') {
     if (!p.area || distance(c.area, p.area) !== 1 || !hasLOS(s, c.area, p.area)) fail('Pick an adjacent area in line of sight.');

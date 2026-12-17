@@ -141,3 +141,28 @@ test('DM: slot cards show and use the activated creature\'s own skill', () => {
   const aim = giveDm(s, 'slot2');
   assert.deepEqual(dmOptionsAt(s, { kind: 'self' }, { uid: aim }).options.map(optionVerb), ['Take Aim']);
 });
+
+test('Thrash dropped on a table hits the whole room: every enemy there and every prop', () => {
+  const s = game(); only(s, ['bw-hall']);
+  place(s, 'troll', 'receiving'); place(s, 'bw-hall', 'receiving');
+  const h = startTurn(s, 'troll'); h.hand = [];
+  const uid = give(s, 'troll', 'thrash');
+  const { options } = optionsAt(s, { kind: 'prop', id: 'p-rec-table', area: 'receiving' }, { uid });
+  const plays = options;
+  assert.ok(plays.some((o) => o.label === 'Thrash the room'), 'offered as a room attack');
+  assert.ok(!options.some((o) => /Thrash: the table/.test(o.label)), 'no single-prop Thrash');
+  E.act(s, plays.find((o) => o.label === 'Thrash the room').act);
+  assert.ok(s.props['p-rec-table'].destroyed && s.props['p-rec-keg'].destroyed, 'both props in the room are smashed');
+  assert.ok(s.pending, 'an attack roll is open');
+  assert.ok(JSON.stringify(s.pending).includes('bw-hall'), 'the Brew-zur in the room is attacked');
+});
+
+test('Thrash with a prop param in the engine still attacks the area (old drops, DM Whirling Strike path)', () => {
+  const s = game(); only(s, ['bw-hall']);
+  place(s, 'troll', 'receiving'); place(s, 'bw-hall', 'receiving');
+  const h = startTurn(s, 'troll'); h.hand = [];
+  const uid = give(s, 'troll', 'thrash');
+  E.act(s, { type: 'playCard', hero: 'troll', uid, params: { prop: 'p-rec-table', area: 'receiving' } });
+  assert.ok(s.props['p-rec-keg'].destroyed, 'the other prop is smashed too');
+  assert.ok(JSON.stringify(s.pending).includes('bw-hall'));
+});

@@ -57,7 +57,8 @@ export function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) =>
     if (tap.kind === 'creature') {
       const cr = st.creatures[tap.id]; const nm = CREATURES[cr.type].name;
       if (k === 'basic') add(c, 'play', `Attack the ${nm}`, P(c.uid, { mode: 'attack', target: tap.id, area: cr.area }));
-      if (k === 'attack' || k === 'moveAttack') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id, area: cr.area }));
+      if ((k === 'attack' && !/allIn/.test(def.impl.targets || '')) || k === 'moveAttack') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id, area: cr.area }));
+      if (k === 'attack' && /allIn/.test(def.impl.targets || '') && (/Target/.test(def.impl.targets) || cr.area === hero.area)) add(c, 'play', cr.area === hero.area ? `${def.name} the room` : `${def.name}: ${AREAS[cr.area].name}`, P(c.uid, { target: tap.id, area: cr.area }));
       if ((def.keywords || []).includes('Cheap Shot')) add(c, 'play', `Cheap Shot the ${nm}`, P(c.uid, { target: tap.id, cheapShot: true }));
       if (k === 'pullAdjacent' || k === 'spotWeakness') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id }));
       add(c, 'discard', `Discard to size up the ${nm}`, D(c.uid, 'investigate', { creature: tap.id }));
@@ -66,7 +67,10 @@ export function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) =>
     if (tap.kind === 'prop') {
       const pr = st.props[tap.id];
       if (k === 'basic') add(c, 'play', `Smash the ${pr.kind}`, P(c.uid, { mode: 'attack', prop: tap.id, area: pr.area }));
-      if (k === 'attack') add(c, 'play', `${def.name}: the ${pr.kind}`, P(c.uid, { prop: tap.id, area: pr.area }));
+      const tg = def.impl.targets || '';
+      if (k === 'attack' && !/allIn/.test(tg)) add(c, 'play', `${def.name}: the ${pr.kind}`, P(c.uid, { prop: tap.id, area: pr.area }));
+      // area attacks (Thrash) hit the whole room, not just the prop they were dropped on
+      if (k === 'attack' && /allIn/.test(tg) && (/Target/.test(tg) || pr.area === hero.area)) add(c, 'play', pr.area === hero.area ? `${def.name} the room` : `${def.name}: ${AREAS[pr.area].name}`, P(c.uid, { area: pr.area }));
     }
     if (tap.kind === 'hero' && tap.id !== id) {
       const nm = HEROES[tap.id].short;
@@ -161,7 +165,8 @@ export function dmOptionsAt(s, tap, { uid = null } = {}) {
       if (atk && sk && sk.targets === 'allInArea') add(c, 'play', atkName, `${atkName}: everyone here`, P(c.uid, {}));
       if (im.kind === 'reduce' && im.orNextAttackBonus) add(c, 'play', 'Dig in', 'Dig in (+2 dice on the next attack)', P(c.uid, { digIn: true }));
     }
-    if (tap.kind === 'prop' && atk) add(c, 'play', 'Smash', `${atkName}: the ${s.props[tap.id].kind}`, P(c.uid, { prop: tap.id }));
+    if (tap.kind === 'prop' && atk && !(sk && /allIn/.test(sk.targets || ''))) add(c, 'play', 'Smash', `${atkName}: the ${s.props[tap.id].kind}`, P(c.uid, { prop: tap.id }));
+    if (tap.kind === 'prop' && atk && sk && sk.targets === 'allInArea' && s.props[tap.id].area === cr.area) add(c, 'play', atkName, `${atkName}: everyone here`, P(c.uid, {}));
   }
   const legal = []; let why = ''; const seen = new Set();
   for (const o of out) {
