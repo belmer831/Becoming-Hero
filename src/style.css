@@ -387,3 +387,9 @@ select,input{font-size:16px}
 @keyframes discovered{0%{opacity:0;transform:translate(-50%,8px)}15%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-6px)}}
 .play .map-wrap:has(.discovered) .toasts{opacity:.25}
 @media (prefers-reduced-motion:reduce){.map polygon.area.revealing,.map text.area-label.revealing,.discovered{animation-duration:.01s}}
+
+/* tabletop view: the map leans back like a board on a table */
+.play .map-wrap.tilt{perspective:1000px;perspective-origin:50% 0%}
+.play .map-wrap.tilt svg.map{transform:translateY(-6%) rotateX(34deg) scale(1.12);transform-origin:50% 62%}
+.play .map-wrap.tilt{background:radial-gradient(ellipse at 50% 80%,#2a2118,#0e0c0a 70%)}
+.pawn-shadow{fill:rgba(0,0,0,.45);filter:blur(2px)}

@@ -391,6 +391,12 @@ select,input{font-size:16px}
 @keyframes discovered{0%{opacity:0;transform:translate(-50%,8px)}15%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-6px)}}
 .play .map-wrap:has(.discovered) .toasts{opacity:.25}
 @media (prefers-reduced-motion:reduce){.map polygon.area.revealing,.map text.area-label.revealing,.discovered{animation-duration:.01s}}
+
+/* tabletop view: the map leans back like a board on a table */
+.play .map-wrap.tilt{perspective:1000px;perspective-origin:50% 0%}
+.play .map-wrap.tilt svg.map{transform:translateY(-6%) rotateX(34deg) scale(1.12);transform-origin:50% 62%}
+.play .map-wrap.tilt{background:radial-gradient(ellipse at 50% 80%,#2a2118,#0e0c0a 70%)}
+.pawn-shadow{fill:rgba(0,0,0,.45);filter:blur(2px)}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -2616,7 +2622,7 @@ const E = { RuleError, createGame, log, statsOf, woundCap, heroSpecials, connect
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  knownAreas: null, revealAt: {}, discovered: null, tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  tilt: true, knownAreas: null, revealAt: {}, discovered: null, tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -2812,6 +2818,13 @@ function viewBoxFor(st) {
 }
 function pickArea(id, doorId) { ui.sel.mapArea = id; ui.sel.to = id; ui.sel.area = id; if (doorId) ui.sel.door = doorId; mapTap({ kind: 'area', area: id, door: doorId }); }
 
+// Map point (SVG user units) -> screen point. Works when the map is tilted in 3D, where
+// getScreenCTM() ignores the perspective: a throwaway marker is measured instead.
+function toScreen(g, x, y) {
+  const m = svg('circle', { cx: x, cy: y, r: 0.5, fill: 'none' }); g.append(m);
+  const r = m.getBoundingClientRect(); m.remove();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
 const REVEAL_MS = 1500;
 const perimeter = (pts) => pts.reduce((n, p, i) => n + Math.hypot(p[0] - pts[(i + 1) % pts.length][0], p[1] - pts[(i + 1) % pts.length][1]), 0);
 // Rooms seen for the first time get a reveal: outline traces in, then the floor fades up.
@@ -2869,7 +2882,7 @@ function mapView(st) {
     const [cx, cy] = propPos(p);
     const powder = p.powder && (ui.dmEyes || st.flags.powderKnown);
     if (ui.cardTargets && ui.cardTargets.has('prop:' + p.id)) g.append(svg('circle', { cx, cy, r: 28, class: 'target-ring' }));
-    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: ui.sel.prop === p.id ? '#ff0' : powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', 'data-tap': 'prop:' + p.id, onclick: () => { ui.sel.prop = p.id; mapTap({ kind: 'prop', id: p.id, area: p.area }); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
+    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: ui.sel.prop === p.id ? '#ff0' : powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', 'data-tap': 'prop:' + p.id, 'data-x': cx, 'data-y': cy, onclick: () => { ui.sel.prop = p.id; mapTap({ kind: 'prop', id: p.id, area: p.area }); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
   }
   // doors between seen areas
   const here = st.activeHero ? st.heroes[st.activeHero].area : null;
@@ -2879,7 +2892,7 @@ function mapView(st) {
     const [x, y] = c.door.at;
     const color = ds.hidden ? '#7a5' : ds.locked ? '#c33' : ds.open ? '#eee' : '#777';
     const other = here === c.a ? c.b : here === c.b ? c.a : null;
-    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: ui.sel.door === c.id ? '#ff0' : '#111', 'stroke-width': ui.sel.door === c.id ? 5 : 3, class: 'door', 'data-tap': 'door:' + c.id, onclick: () => { ui.sel.door = c.id; if (other) pickArea(other, c.id); else mapTap({ kind: 'door', door: c.id }); } },
+    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: ui.sel.door === c.id ? '#ff0' : '#111', 'stroke-width': ui.sel.door === c.id ? 5 : 3, class: 'door', 'data-tap': 'door:' + c.id, 'data-x': x, 'data-y': y, onclick: () => { ui.sel.door = c.id; if (other) pickArea(other, c.id); else mapTap({ kind: 'door', door: c.id }); } },
       svg('title', {}, `Door ${AREAS[c.a].name} ↔ ${AREAS[c.b].name}: ${ds.hidden ? 'hidden (mortared)' : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed'}${ds.springArmed && (ui.dmEyes || st.flags.springKnown) ? ' · SPRING TRAP' : ''}`)));
   }
   // ghosted doorways into unexplored areas (player view)
@@ -2887,7 +2900,7 @@ function mapView(st) {
     const ds = st.doors[gd.c.id];
     const [x, y] = gd.c.door.at;
     const picked = ui.sel.to === gd.to;
-    g.append(svg('g', { class: 'ghost-door' + (picked ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + gd.to) ? ' targetable' : ''), 'data-tap': 'area:' + gd.to, onclick: (e) => { e.stopPropagation(); pickArea(gd.to, gd.c.id); } },
+    g.append(svg('g', { class: 'ghost-door' + (picked ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + gd.to) ? ' targetable' : ''), 'data-tap': 'area:' + gd.to, 'data-x': x, 'data-y': y, onclick: (e) => { e.stopPropagation(); pickArea(gd.to, gd.c.id); } },
       svg('circle', { cx: x, cy: y, r: 30, class: 'ghost-ring' }),
       svg('circle', { cx: x, cy: y, r: 13, fill: ds.locked ? '#c33' : ds.hidden ? '#7a5' : '#777', stroke: '#111', 'stroke-width': 3 }),
       svg('text', { x, y: y + 6, 'text-anchor': 'middle', class: 'ghost-q' }, '?'),
@@ -2912,13 +2925,15 @@ function mapView(st) {
       const x = cx + ((i % cols) - (cols - 1) / 2) * 52; const y = cy + Math.floor(i / cols) * 52 + (AREAS[area].room === 'meadhall' && area !== 'meadCenter' ? 10 : 18);
       const hero = !u.type;
       const picked = ui.sel.target === u.id;
-      const tokEl = svg('g', { class: 'token' + (picked ? ' picked' : ''), 'data-tap': (hero ? 'hero:' : 'creature:') + u.id, 'data-id': u.id, onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; mapTap({ kind: hero ? 'hero' : 'creature', id: u.id, area: u.area }); } },
+      const tokEl = svg('g', { class: 'token' + (picked ? ' picked' : ''), 'data-tap': (hero ? 'hero:' : 'creature:') + u.id, 'data-id': u.id, 'data-x': x, 'data-y': y, onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; mapTap({ kind: hero ? 'hero' : 'creature', id: u.id, area: u.area }); } },
         ui.cardTargets && ui.cardTargets.has((hero ? 'hero:' : 'creature:') + u.id) ? svg('circle', { cx: x, cy: y, r: 31, class: 'target-ring' }) : null,
+        ui.tilt ? pawnBody(x, y, hero ? HEROES[u.id].color : (u.asleep ? '#555' : '#2a2a2a'), hero && u.downed) : null,
         hero ? heroToken(u.id, x, y, u.downed) : svg('circle', { cx: x, cy: y, r: 23, fill: u.asleep ? '#666' : '#222' }),
         svg('circle', { cx: x, cy: y, r: 23, fill: 'none', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : hero ? HEROES[u.id].color : '#000', 'stroke-width': picked ? 6 : hero ? 4 : 3 }),
         hero ? null : svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, CREATURES[u.type].abbr),
         (u.wounds ? svg('text', { x: x + 18, y: y - 14, class: 'wound-text' }, '✖' + u.wounds) : null),
         svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`));
+      if (ui.tilt) tokEl.querySelectorAll(':scope > svg, :scope > circle:not(.target-ring):not(.pawn-shadow), :scope > text').forEach((el) => el.setAttribute('transform', `translate(0 ${-PAWN_RISE})`));
       g.append(tokEl);
       glide(tokEl, u.id, x, y, seenTokens);
     });
@@ -2935,7 +2950,7 @@ function mapView(st) {
   const ps = pendingState(st);
   if (ui.radial) g.append(svg('circle', { cx: ui.radial.at[0], cy: ui.radial.at[1], r: 34, class: 'tap-mark' }));
   if (ps && ui.pending) { const [mx, my] = ui.pending.at; g.append(svg('circle', { cx: mx, cy: my, r: 34, class: 'tap-mark' })); }
-  const wrap = h('div', { class: 'map-wrap' }, g, fab, toastView(st), discoveredBanner());
+  const wrap = h('div', { class: 'map-wrap' + (ui.tilt ? ' tilt' : '') }, g, fab, toastView(st), discoveredBanner());
   const ov = ps ? verbOverlay(st, g, wrap) : null; if (ov) wrap.append(ov);
   const cb = ps ? confirmBar(st) : null; if (cb) wrap.append(cb);
   const rad = radialMenu(st, g, wrap); if (rad) wrap.append(rad);
@@ -2970,6 +2985,16 @@ function glide(el, id, x, y, seen) {
   // a re-render mid-move picks it up where it was
 }
 const glideMs = (far) => Math.round(Math.min(1500, 700 + far * 1.3));
+// Tabletop view: each token stands on a simple pawn (base, body, head = the portrait disc).
+const PAWN_RISE = 30;
+function pawnBody(x, y, color, downed) {
+  const b = y + 4, top = y - PAWN_RISE;
+  return svg('g', { class: 'pawn', opacity: downed ? 0.5 : 1 },
+    svg('ellipse', { cx: x + 3, cy: b + 6, rx: 26, ry: 10, class: 'pawn-shadow' }),
+    svg('ellipse', { cx: x, cy: b, rx: 22, ry: 9, fill: color, stroke: '#111', 'stroke-width': 3 }),
+    svg('path', { d: `M${x - 15} ${b - 2} Q${x - 9} ${top + 18} ${x} ${top + 12} Q${x + 9} ${top + 18} ${x + 15} ${b - 2} Z`, fill: color, stroke: '#111', 'stroke-width': 3 }),
+    svg('path', { d: `M${x - 7} ${b - 4} Q${x - 4} ${top + 22} ${x} ${top + 18}`, stroke: 'rgba(255,255,255,.35)', 'stroke-width': 3, fill: 'none' }));
+}
 function heroToken(id, x, y, downed) {
   const el = svg('svg', { x: x - 23, y: y - 23, width: 46, height: 46, viewBox: '0 0 100 100', opacity: downed ? 0.45 : 1 });
   el.innerHTML = portraitInner(id);
@@ -3285,7 +3310,8 @@ function modal() {
 
 // ------------------------------------------------------------------ boot
 function boot(data) {
-  try { ui.sunQuick = localStorage.getItem('bh-sun-quick') === '1'; } catch (_) {}
+  try { ui.sunQuick = localStorage.getItem('bh-sun-quick') === '1'; ui.tilt = localStorage.getItem('bh-tilt') !== '0'; } catch (_) {}
+  if (/flat/.test(location.hash || '')) ui.tilt = false;
   if (data && data.s && data.s.heroes) { ui.s = data.s; ui.sunSeen = ui.s.sunSeq || 0; ui.findSeen = ui.s.findingSeq || 0; render(); return; }
   // #seed=N starts a fresh, repeatable game (used by the browser tests)
   const seeded = /seed=(\d+)/.exec(location.hash || '');
@@ -3660,6 +3686,7 @@ function sheetFor(st, sh) {
         h('button', { onclick: () => { ui.sheet = { kind: 'manual' }; render(); } }, 'Manual tools'),
         h('button', { onclick: () => { ui.sheet = { kind: 'odds' }; render(); } }, 'Dice odds'),
         h('button', { onclick: go(() => { ui.modal = 'sun'; }) }, 'Sun Tracker'),
+        h('label', { class: 'menu-toggle' }, h('input', { type: 'checkbox', checked: ui.tilt ? true : null, onchange: (ev) => { ui.tilt = ev.target.checked; try { localStorage.setItem('bh-tilt', ui.tilt ? '1' : '0'); } catch (_) {} render(); } }), ' Tabletop view (tilted map, standing pawns)'),
         h('button', { class: 'danger' + (ui.restartArmed ? ' armed' : ''), onclick: () => {
           if (!ui.restartArmed) { ui.restartArmed = true; render(); setTimeout(() => { if (ui.restartArmed) { ui.restartArmed = false; render(); } }, 4000); return; }
           ui.restartArmed = false; ui.sheet = null; ui.modal = null; ui.pending = null; ui.radial = null; ui.inspect = null; ui.view = { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }; newGame(s().variants);
@@ -3808,9 +3835,8 @@ function radialMenu(st, g, wrap) {
   const box = radialPills(options, { solid: true, onPick: (o) => { ui.radial = null; runOption(o); }, onCancel: () => { ui.radial = null; render(); } });
   box.style.visibility = 'hidden';
   requestAnimationFrame(() => {
-    const m = g.getScreenCTM(); if (!m) return;
-    const pt = g.createSVGPoint(); [pt.x, pt.y] = R.at;
-    const sp = pt.matrixTransform(m); const r = wrap.getBoundingClientRect();
+    if (!g.isConnected) return;
+    const sp = toScreen(g, R.at[0], R.at[1]); const r = wrap.getBoundingClientRect();
     box.style.left = (sp.x - r.left) + 'px'; box.style.top = (sp.y - r.top) + 'px';
     clampRadial(box, r);
     box.style.visibility = 'visible';
@@ -3862,12 +3888,13 @@ function enableCardDrag(card, uid) {
         if (el.tagName === 'polygon') {
           if (!under.has(el)) continue;
           const t = d.targets.get(key); const [ax, ay] = tapPoint(st, t.tap.kind === 'self' ? { kind: 'self' } : t.tap);
-          const pt = d.g.createSVGPoint(); pt.x = ax; pt.y = ay; const sp = pt.matrixTransform(d.g.getScreenCTM());
-          if (!best || 60 < best.score) best = { key, el, score: 60, x: sp.x, y: sp.y };
+          const sp = toScreen(d.g, ax, ay);
+          if (!best || 60 < best.score) best = { key, el, score: 60, x: sp.x, y: sp.y, sx: ax, sy: ay };
         } else {
-          const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-          const dist = Math.hypot(cx - x, cy - y);
-          if (dist < 64 && (!best || dist < best.score)) best = { key, el, score: dist, x: cx, y: cy };
+          const ax = Number(el.getAttribute('data-x')), ay = Number(el.getAttribute('data-y'));
+          const sp = toScreen(d.g, ax, ay);
+          const dist = Math.hypot(sp.x - x, sp.y - y);
+          if (dist < 64 && (!best || dist < best.score)) best = { key, el, score: dist, x: sp.x, y: sp.y, sx: ax, sy: ay };
         }
       }
       return best;
@@ -3906,8 +3933,7 @@ function enableCardDrag(card, uid) {
       d.holder.remove(); d.els.forEach((el) => el.classList.remove('drag-target', 'drag-snap')); card.classList.remove('dragging');
       if (d.snap) {
         const t = d.targets.get(d.snap.key);
-        const pt = d.g.createSVGPoint(); pt.x = d.snap.x; pt.y = d.snap.y;
-        const sp = pt.matrixTransform(d.g.getScreenCTM().inverse());
+        const sp = { x: d.snap.sx, y: d.snap.sy };
         ui.error = '';
         const plan = releasePlan(contextOptions(s(), t.tap, uid).options);
         if (plan.kind === 'auto') { ui.radial = null; ui.sheet = null; runOption(plan.option); return; }
