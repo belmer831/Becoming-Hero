@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "build": "node build.mjs",
-    "fuzz": "node tools/fuzz.mjs 300 600"
+    "fuzz": "node tools/fuzz.mjs 300 600",
+    "e2e": "node --test test/drag.e2e.test.js"
   }
 }

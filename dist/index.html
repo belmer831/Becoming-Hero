@@ -372,6 +372,9 @@ select,input{font-size:16px}
 
 .menu-grid button.danger{border-color:#8a3a2c;color:#f0b8a8}
 .menu-grid button.danger.armed{background:#8a2c1e;color:#fff;border-color:#e98f7f}
+
+/* the fanned hand scrolls sideways only: a vertical scroll here would swallow card drags */
+.hand-fan{overflow-y:hidden;padding-bottom:16px}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -3206,6 +3209,9 @@ function modal() {
 function boot(data) {
   try { ui.sunQuick = localStorage.getItem('bh-sun-quick') === '1'; } catch (_) {}
   if (data && data.s && data.s.heroes) { ui.s = data.s; ui.sunSeen = ui.s.sunSeq || 0; ui.findSeen = ui.s.findingSeq || 0; render(); return; }
+  // #seed=N starts a fresh, repeatable game (used by the browser tests)
+  const seeded = /seed=(\d+)/.exec(location.hash || '');
+  if (seeded) { newGame(defaultVariants(), Number(seeded[1])); return; }
   if (!load() || !ui.s.heroes) newGame(defaultVariants());
   else { ui.sunSeen = ui.s.sunSeq || 0; ui.findSeen = ui.s.findingSeq || 0; render(); }
 }
@@ -3731,6 +3737,18 @@ function radialMenu(st, g, wrap) {
   return box;
 }
 function enableCardDrag(card, uid) {
+  // iOS Safari can ignore touch-action and start a native scroll, which cancels the pointer
+  // stream mid-drag. Claim upward pulls at the touch level so the drag keeps its events;
+  // sideways swipes still scroll the hand.
+  let t0 = null, claimed = false;
+  card.addEventListener('touchstart', (e) => { const t = e.touches[0]; t0 = t ? [t.clientX, t.clientY] : null; claimed = false; }, { passive: true });
+  card.addEventListener('touchmove', (e) => {
+    if (!t0 || e.touches.length !== 1) return;
+    const t = e.touches[0]; const dx = t.clientX - t0[0], dy = t.clientY - t0[1];
+    if (!claimed && dy < 0 && Math.abs(dy) > Math.abs(dx)) claimed = true;
+    if (claimed && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  card.addEventListener('touchend', () => { t0 = null; claimed = false; }, { passive: true });
   card.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const st = s(); if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) return;

@@ -1,0 +1,122 @@
+// Browser tests for dragging a card from the hand onto the map, at iPhone size with touch input.
+// Needs Playwright and a Chromium; skipped when they are not installed.
+// Run on their own with `npm run e2e`; `npm test` runs them too.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import * as E from '../src/engine.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+async function loadPlaywright() {
+  for (const spec of ['playwright', '/opt/node22/lib/node_modules/playwright/index.mjs']) {
+    try { return await import(spec); } catch (_) { /* try the next */ }
+  }
+  return null;
+}
+async function launch(chromium) {
+  const tries = [{}, { executablePath: process.env.BH_CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] }, { executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }];
+  for (const o of tries) { try { return await chromium.launch(o); } catch (_) { /* next */ } }
+  return null;
+}
+// A seed where Terrence starts with two Basics in hand, so the tests know what they are dragging.
+function seedWithBasic() {
+  for (let seed = 1; seed < 500; seed++) {
+    const s = E.createGame({ seed }); E.startHeroTurn(s, 'troll');
+    if (s.heroes.troll.hand.filter((c) => c.key === 'basic').length >= 2) return seed;
+  }
+  throw new Error('no seed found');
+}
+
+const pw = await loadPlaywright();
+const browser = pw ? await launch(pw.chromium) : null;
+const skip = browser ? false : 'Playwright/Chromium not available';
+const SEED = seedWithBasic();
+if (browser) execFileSync('node', ['build.mjs'], { cwd: root });
+const url = 'file://' + path.join(root, 'dist/index.html') + '#seed=' + SEED;
+
+async function openGame({ touchAction } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p = await ctx.newPage();
+  const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(url); await p.waitForSelector('.hero-pick');
+  // Terrence's turn; tap through the Sun deck
+  await p.locator('.hero-pick').first().tap();
+  await p.waitForSelector('.stage-bg'); await p.locator('.stage-bg').tap(); await p.waitForSelector('.stage-bg', { state: 'detached' });
+  // iOS Safari may not honour touch-action on the cards: emulate that when asked
+  if (touchAction) await p.addStyleTag({ content: `.hcard{touch-action:${touchAction}!important}` });
+  const cdp = await ctx.newCDPSession(p);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  async function drag(card, target, { steps = 14, release = true } = {}) {
+    const a = await card.boundingBox(); const b = typeof target === 'object' && 'x' in target ? target : await target.boundingBox();
+    const sx = a.x + a.width / 2, sy = a.y + 40, tx = b.x + (b.width || 0) / 2, ty = b.y + (b.height || 0) / 2;
+    await touch('touchStart', sx, sy);
+    for (let i = 1; i <= steps; i++) { await touch('touchMove', sx + ((tx - sx) * i) / steps, sy + ((ty - sy) * i) / steps); await p.waitForTimeout(12); }
+    if (release) { await touch('touchEnd'); await p.waitForTimeout(250); }
+  }
+  const area = async () => (await p.locator('.chip-text small').innerText()).split(' · ')[0];
+  return { ctx, p, errors, drag, touch, area, basic: () => p.locator('.hcard', { hasText: 'Basic' }).first() };
+}
+
+test('drag: Basic onto the doorway with a single action moves at once', { skip }, async () => {
+  const g = await openGame();
+  assert.equal(await g.area(), 'The Entrance');
+  await g.drag(g.basic(), g.p.locator('.ghost-door').first());
+  assert.equal(await g.area(), 'Hallway');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('drag: still works when the browser ignores touch-action (iOS Safari)', { skip }, async () => {
+  const g = await openGame({ touchAction: 'auto' });
+  await g.drag(g.basic(), g.p.locator('.ghost-door').first());
+  assert.equal(await g.area(), 'Hallway');
+  await g.ctx.close();
+});
+
+test('the hand scrolls sideways only, so it cannot swallow an upward drag', { skip }, async () => {
+  const g = await openGame();
+  const [sh, ch] = await g.p.evaluate(() => { const f = document.querySelector('.hand-fan'); return [f.scrollHeight, f.clientHeight]; });
+  assert.ok(sh <= ch, `hand is vertically scrollable (${sh} > ${ch})`);
+  assert.equal(await g.p.evaluate(() => getComputedStyle(document.querySelector('.hand-fan')).overflowY), 'hidden');
+  await g.ctx.close();
+});
+
+test('drag: while dragging, legal spots glow and the actions preview; several actions open a menu on release', { skip }, async () => {
+  const g = await openGame();
+  await g.drag(g.basic(), g.p.locator('.ghost-door').first());               // into the Hallway
+  const bw = g.p.locator('g.token', { hasText: 'BW' }).first();
+  await g.drag(g.basic(), bw, { release: false });
+  assert.ok(await g.p.locator('.map .drag-target').count() > 0, 'targets glow');
+  assert.deepEqual(await g.p.locator('.radial.preview .rpill').allInnerTexts(), ['Attack', 'Size up\ndiscard']);
+  await g.touch('touchEnd'); await g.p.waitForTimeout(250);
+  assert.deepEqual(await g.p.locator('.radial.solid .rpill').allInnerTexts(), ['Attack', 'Size up\ndiscard', '×']);
+  await g.p.locator('.radial.solid .rpill', { hasText: 'Attack' }).tap();
+  await g.p.waitForTimeout(300);
+  assert.equal(await g.p.locator('.radial').count(), 0, 'menu closes after choosing');
+  assert.ok(/attack|Attack|rolls|Roll/.test(await g.p.locator('#app').innerText()), 'the attack started');
+  await g.ctx.close();
+});
+
+test('drag: letting go over empty map puts the card back and changes nothing', { skip }, async () => {
+  const g = await openGame();
+  const before = await g.p.locator('.hcard').count();
+  await g.drag(g.basic(), { x: 30, y: 300 });
+  assert.equal(await g.p.locator('.hcard').count(), before);
+  assert.equal(await g.area(), 'The Entrance');
+  assert.equal(await g.p.locator('.drag-wrap').count(), 0, 'drag layer cleaned up');
+  await g.ctx.close();
+});
+
+test('a sideways swipe in the hand does not start a drag', { skip }, async () => {
+  const g = await openGame();
+  const a = await g.p.locator('.hcard').first().boundingBox();
+  await g.touch('touchStart', a.x + 80, a.y + 60);
+  for (let i = 1; i <= 8; i++) await g.touch('touchMove', a.x + 80 - i * 8, a.y + 61);
+  assert.equal(await g.p.locator('.drag-wrap').count(), 0);
+  await g.touch('touchEnd');
+  assert.equal(await g.area(), 'The Entrance');
+  await g.ctx.close();
+});
+
+test.after(async () => { if (browser) await browser.close(); });
