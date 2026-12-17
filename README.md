@@ -1,1 +1,26 @@
-# Becoming-Hero
+# Becoming Hero
+
+Digital rules sandbox for **Becoming Hero**, a cooperative-versus-DM dungeon crawl board game. One person plays the Dungeon Master and all three heroes (Terrence the Troll, Leah the Thief, Warren the Wizard) through the first level, **The Cellars**. It is a rapid-iteration tool for testing rules, not a digital edition of the game.
+
+## Run it
+
+Open `dist/index.html` in a browser. No server or install needed.
+
+## Develop
+
+Plain JavaScript ES modules, Node 22, no dependencies.
+
+```
+npm test        # faithfulness tests for The Cellars, rules and dice odds, plus a random-play crash test
+npm run build   # bundles src/ into dist/index.html
+npm run fuzz    # longer random-play run (300 games)
+```
+
+## Layout
+
+- `src/data/` – level, units and cards, transcribed from the 2014 design files (October "No Grid" files are canonical).
+- `src/variants.js` – one switch per open design decision, each option citing its source file.
+- `src/engine.js` – rules engine (`act(state, action)`); illegal moves throw `RuleError`.
+- `src/bridged.js` – every piece of content or rule invented to fill a gap, shown with a "Bridged" badge in the UI.
+- `src/ui.js`, `src/style.css` – the browser interface.
+- `test/` – unit tests. `tools/fuzz.mjs` – random-play fuzzer.
