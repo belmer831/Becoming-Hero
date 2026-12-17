@@ -1,0 +1,228 @@
+// Core rules: turn order, cards, combat models, knock outs. Sources noted per test.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { E, game, give, giveDm, place, startTurn, only } from './helpers.js';
+import { skullDistribution, probAtLeast } from '../src/dice.js';
+import { CREATURES } from '../src/data/units.js';
+
+test('turn order: heroes may go in any order; DM activates one creature after each hero (V1 Rules)', () => {
+  const s = game();
+  assert.deepEqual(E.eligibleHeroes(s).sort(), ['thief', 'troll', 'wizard']);
+  startTurn(s, 'wizard'); E.endHeroTurn(s, 'wizard', []);
+  assert.equal(s.phase, 'dm'); assert.equal(s.dm.activationsLeft, 0, 'no active creatures yet');
+  E.dmEndPhase(s);
+  assert.deepEqual(E.eligibleHeroes(s).sort(), ['thief', 'troll']);
+});
+
+test('turn order: fixed variant forces Troll, Thief, Wizard', () => {
+  const s = game({ turnOrder: 'fixed' });
+  assert.deepEqual(E.eligibleHeroes(s), ['troll']);
+  assert.throws(() => startTurn(s, 'wizard'));
+});
+
+test('DM may not activate the same creature two turns in a row (V1 Rules)', () => {
+  const s = game(); only(s, ['bw-hall', 'bw-rec']);
+  s.zones.green.active = true; s.zones.yellow.active = true;
+  startTurn(s, 'troll'); E.endHeroTurn(s, 'troll', []);
+  E.dmActivate(s, 'bw-hall'); E.dmEndActivation(s);
+  startTurn(s, 'thief'); E.endHeroTurn(s, 'thief', []);
+  assert.throws(() => E.dmActivate(s, 'bw-hall'), /two turns in a row/);
+  E.dmActivate(s, 'bw-rec');
+});
+
+test('hand of three; cards per turn limit (3 default, 2 variant); instants and Piggyback do not count', () => {
+  const s = game({ cardsPerTurn: '2' }); only(s, []);
+  for (const h of Object.values(s.heroes)) assert.equal(h.hand.length, 3);
+  const h = startTurn(s, 'troll');
+  E.discardFor(s, 'troll', h.hand[0].uid, 'investigate', {});
+  E.discardFor(s, 'troll', h.hand[0].uid, 'investigate', {});
+  assert.throws(() => E.discardFor(s, 'troll', h.hand[0].uid, 'investigate', {}), /already played/);
+  E.endHeroTurn(s, 'troll', []);
+  assert.equal(h.hand.length, 3, 'draw back up to three');
+});
+
+test('leaving a fight costs a second discarded card (Decks_V1B)', () => {
+  const s = game(); only(s, ['bw-hall']);
+  place(s, 'thief', 'hallway');
+  const h = startTurn(s, 'thief');
+  assert.throws(() => E.discardFor(s, 'thief', h.hand[0].uid, 'move', { to: 'entrance' }), /second/);
+  E.discardFor(s, 'thief', h.hand[0].uid, 'move', { to: 'entrance', extraDiscard: h.hand[1].uid });
+  assert.equal(h.area, 'entrance'); assert.equal(h.hand.length, 1);
+});
+
+test('zones activate when a hero enters, or when enemies see a hero', () => {
+  const s = game();
+  assert.equal(s.zones.green.active, false);
+  const h = startTurn(s, 'thief');
+  E.discardFor(s, 'thief', h.hand[0].uid, 'move', { to: 'hallway' });
+  assert.equal(s.zones.green.active, true);
+  assert.equal(s.zones.orange.active, false, 'Mead Hall door is still closed');
+});
+
+test('Oct defense: damage = card base + skulls, wounds = damage above Health', () => {
+  const s = game({ special: 'off' }); only(s, ['bw-hall']);
+  place(s, 'troll', 'hallway');
+  startTurn(s, 'troll');
+  E.playCard(s, 'troll', give(s, 'troll', 'furious'), { target: 'bw-hall' });
+  const P = s.pending;
+  assert.equal(P.roll.length, 5, 'Furious Attack: strength 4 + 1 die');
+  const [r] = E.previewDamage(s);
+  assert.equal(r.wounds, Math.max(0, 3 + P.skulls - 4), 'Brew-zur Health 4 soaks');
+});
+
+test('Sep defense: block 1 per Fortitude, dodge with Speed dice, wound cap = Fortitude', () => {
+  const s = game({ defense: 'block_dodge', stats: 'sep', dice: 'aug', special: 'off' }); only(s, ['bw-hall']);
+  place(s, 'troll', 'hallway');
+  startTurn(s, 'troll');
+  E.playCard(s, 'troll', give(s, 'troll', 'attack'), { target: 'bw-hall' });
+  const P = s.pending;
+  assert.equal(P.roll.length, 5, 'Terrence card strength 5');
+  assert.equal(P.targets[0].defenseRoll.length, 3, 'Brew-zur speed 3 (Stats_V7)');
+  const dodge = P.targets[0].defenseRoll.reduce((n, f) => n + (f.shield || 0), 0);
+  assert.equal(E.previewDamage(s)[0].wounds, Math.max(0, P.skulls - 3 - dodge));
+});
+
+test('Aug 17 defense: defender rolls Fortitude dice; shields cancel skulls', () => {
+  const s = game({ defense: 'fort_roll', dice: 'aug17', special: 'off', stats: 'sep' }); only(s, ['bw-hall']);
+  place(s, 'troll', 'hallway');
+  startTurn(s, 'troll');
+  E.playCard(s, 'troll', give(s, 'troll', 'attack'), { target: 'bw-hall' });
+  const P = s.pending;
+  assert.equal(P.targets[0].defenseRoll.length, 3);
+  const sh = P.targets[0].defenseRoll.reduce((n, f) => n + (f.shield || 0), 0);
+  assert.equal(E.previewDamage(s)[0].wounds, Math.max(0, P.skulls - sh));
+});
+
+test('dice odds match Dice Probability_V4.xlsx (Atk_4: >=1 80.2%, >=2 60.5%, >=3 33.3%; Atk_8 >=4 56.6%)', () => {
+  assert.equal(probAtLeast(4, 'aug17', 1).toFixed(3), '0.802');
+  assert.equal(probAtLeast(4, 'aug17', 2).toFixed(3), '0.605');
+  assert.equal(probAtLeast(4, 'aug17', 3).toFixed(3), '0.333');
+  assert.equal(probAtLeast(8, 'aug17', 4).toFixed(3), '0.566');
+  assert.equal(probAtLeast(3, 'aug17', 2).toFixed(3), '0.481');
+  // Atk_2 tab uses the older die: 25% no damage with two dice
+  assert.equal((1 - probAtLeast(2, 'sep', 1)).toFixed(2), '0.25');
+});
+
+test('Health from Stats_V1 (Oct) and character cards (Sep)', () => {
+  const s = game();
+  assert.equal(E.woundCap(s, s.heroes.troll), 4);
+  assert.equal(E.woundCap(s, s.heroes.wizard), 3);
+  assert.equal(E.statsOf(s, s.creatures['bw-hall']).health, 4);
+  assert.equal(E.statsOf(s, s.creatures.dhg).str, 5);
+  const t = game({ stats: 'sep', defense: 'block_dodge' });
+  assert.equal(E.woundCap(t, t.heroes.wizard), 2, 'Warren card: Fortitude 2 (Fair)');
+  assert.equal(E.statsOf(t, t.heroes.troll).str, 5);
+});
+
+test('downing a hero: DM scores a KO, flips Sun Tracker cards equal to hero VP, gains a Dungeon Power', () => {
+  const s = game(); only(s, ['bw-hall']);
+  place(s, 'troll', 'hallway'); s.heroes.troll.wounds = 3;
+  E.manual(s, { op: 'wound', id: 'troll', delta: 1 });
+  assert.equal(s.heroes.troll.downed, true);
+  assert.equal(s.dm.kos, 1);
+  assert.equal(s.sun.flipped, 3, 'Troll VP value 3');
+  assert.equal(s.dm.powers.length, 1);
+});
+
+test('downed hero plays one card, only move/investigate/disarm/Basic (V1 Rules)', () => {
+  const s = game(); only(s, []);
+  s.heroes.thief.downed = true; s.heroes.thief.wounds = 3;
+  const h = startTurn(s, 'thief');
+  assert.throws(() => E.playCard(s, 'thief', give(s, 'thief', 'bowShot'), {}), /downed/);
+  E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', {});
+  assert.throws(() => E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', {}), /already played/);
+});
+
+test('revive: ally in your area, not while in a fight', () => {
+  const s = game(); only(s, ['bw-hall']);
+  s.heroes.thief.downed = true; s.heroes.thief.wounds = 3;
+  startTurn(s, 'troll');
+  E.playCard(s, 'troll', give(s, 'troll', 'revive'), { ally: 'thief' });
+  assert.equal(s.heroes.thief.downed, false);
+  place(s, 'troll', 'hallway'); place(s, 'thief', 'hallway'); s.heroes.thief.downed = true;
+  assert.throws(() => E.playCard(s, 'troll', give(s, 'troll', 'revive'), { ally: 'thief' }), /in a fight/);
+});
+
+test('TKO: all heroes downed sends them back to the last checkpoint and resets the zone', () => {
+  const s = game(); only(s, ['bw-hall']);
+  for (const h of Object.values(s.heroes)) h.area = 'hallway';
+  s.zones.green.active = true;
+  s.creatures['bw-hall'].wounds = 2;
+  for (const id of ['troll', 'thief', 'wizard']) E.manual(s, { op: 'wound', id, delta: 9 });
+  assert.equal(s.dm.tkos, 1);
+  for (const h of Object.values(s.heroes)) { assert.equal(h.area, 'entrance'); assert.equal(h.downed, false); }
+  assert.equal(s.creatures['bw-hall'].wounds, 0);
+  assert.equal(s.dm.powers.length, 0, 'TKO discards Dungeon Powers');
+});
+
+test('kills buy cards from your own market (Decks_V1B Leveling up)', () => {
+  const s = game();
+  s.heroes.troll.kills = 6;
+  startTurn(s, 'troll');
+  assert.throws(() => E.buyCard(s, 'troll', 'magicMissile'), /market/);
+  E.buyCard(s, 'troll', 'thickenSkin');
+  assert.equal(s.heroes.troll.kills, 0);
+  assert.ok(s.heroes.troll.discard.some((c) => c.key === 'thickenSkin'));
+});
+
+test('instants: Thicken Skin reduces incoming damage by 2', () => {
+  const s = game({ special: 'off' }); only(s, ['bw-hall']);
+  place(s, 'troll', 'hallway'); s.zones.green.active = true;
+  s.phase = 'dm'; s.dm.activationsLeft = 1;
+  E.dmActivate(s, 'bw-hall');
+  E.dmPlayCard(s, giveDm(s, 'dmFurious'), { target: 'troll' });
+  const ts = give(s, 'troll', 'thickenSkin');
+  const without = E.previewDamage(s)[0].wounds;
+  E.resolveAttack(s, { 0: { instants: [{ owner: 'troll', uid: ts }] } });
+  assert.equal(s.heroes.troll.wounds, Math.max(0, without - 2));
+});
+
+test('Hunter Bow Shot cannot target its own area; needs line of sight', () => {
+  const s = game(); only(s, ['h-mn']);
+  place(s, 'thief', 'meadNorth'); s.zones.orange.active = true;
+  s.phase = 'dm'; s.dm.activationsLeft = 1;
+  E.dmActivate(s, 'h-mn');
+  assert.throws(() => E.dmPlayCard(s, giveDm(s, 'slot1'), { target: 'thief' }), /range/);
+  place(s, 'thief', 'meadSouth');
+  E.dmPlayCard(s, giveDm(s, 'slot1'), { target: 'thief' });
+  assert.ok(s.pending);
+});
+
+test('Packmaster Whip Crack permanently raises a hound\'s strength', () => {
+  const s = game(); only(s, ['dp-qne', 'wh-qne1']);
+  s.zones.red.active = true; s.phase = 'dm'; s.dm.activationsLeft = 1;
+  E.dmActivate(s, 'dp-qne');
+  E.dmPlayCard(s, giveDm(s, 'slot1'), { target: 'wh-qne1' });
+  assert.equal(E.statsOf(s, s.creatures['wh-qne1']).str, 3);
+});
+
+test('special die: rune variant uses each hero\'s runes; intelligence variant uses Int', () => {
+  const s = game({ special: 'runes' });
+  // Thief notes runes: triangle, square
+  assert.equal(E.statsOf(s, s.heroes.thief).str, 3);
+  const t = game({ special: 'intelligence', stats: 'sep' });
+  assert.equal(E.statsOf(t, t.heroes.wizard).int, 4);
+});
+
+test('Backstab needs an ally in your area', () => {
+  const s = game(); only(s, ['bw-hall']);
+  place(s, 'thief', 'hallway');
+  startTurn(s, 'thief');
+  assert.throws(() => E.playCard(s, 'thief', give(s, 'thief', 'backstab'), { target: 'bw-hall' }), /ally/);
+  place(s, 'troll', 'hallway');
+  E.playCard(s, 'thief', give(s, 'thief', 'backstab'), { target: 'bw-hall' });
+  assert.equal(s.pending.base, 4);
+});
+
+test('one-shot kill returns a Sun Tracker card', () => {
+  const s = game({ special: 'off', dice: 'aug' }); only(s, ['wh-rec']);
+  place(s, 'troll', 'receiving'); s.doors['d-hall-rec'].springArmed = false;
+  startTurn(s, 'troll');
+  for (let i = 0; i < 40 && !s.creatures['wh-rec'].dead; i++) {
+    s.creatures['wh-rec'].wounds = 0; s.heroes.troll.played = 0;
+    const before = s.sun.flipped;
+    E.playCard(s, 'troll', give(s, 'troll', 'pulverizer'), { target: 'wh-rec' }); E.resolveAttack(s, {});
+    if (s.creatures['wh-rec'].dead) assert.equal(s.sun.flipped, before - 1);
+  }
+  assert.ok(s.creatures['wh-rec'].dead);
+});

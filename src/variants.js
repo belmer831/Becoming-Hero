@@ -1,0 +1,111 @@
+// Every rule the design files leave open is a variant. `source` says which file each option comes from.
+export const VARIANTS = {
+  dice: {
+    label: 'Combat dice faces',
+    default: 'oct',
+    options: {
+      oct:   { label: 'Oct: three +1 skulls, three blanks', source: 'No Grid Notes.docx, 10/10/2014 playtest plan' },
+      sep:   { label: 'Early Sep: skull 1, two skull 2s, three shields', source: 'Dice Probability_V4.xlsx (Atk_2 tab only)' },
+      aug:   { label: 'Aug sticker sheet: skull 1, 2, 3 and three shields', source: 'DiceV2.ai sticker sheet' },
+      aug17: { label: 'Sep 19: skull 1, skull 2, four shields', source: 'Notes.docx 8/17 "Solution 1"; Dice Probability_V4.xlsx Atk_3-8 and Def tabs' },
+    },
+  },
+  defense: {
+    label: 'Defense model',
+    default: 'health',
+    options: {
+      health:      { label: 'Oct: card base damage + skulls; wounds = damage above Health', source: 'No Grid Notes.docx, 10/10 plan' },
+      block_dodge: { label: 'Sep: block 1 per Fortitude, then dodge with Speed dice', source: 'Notes.docx RULES section; character cards' },
+      fort_roll:   { label: 'Aug 17: defender rolls dice equal to Fortitude, shields cancel skulls', source: 'Notes.docx, 8/17 "Solution 1"' },
+    },
+  },
+  stats: {
+    label: 'Hero and enemy stats',
+    default: 'oct',
+    options: {
+      oct: { label: 'Oct: Stats_V1 (Strength and Health)', source: 'No Grid/Stats_V1.xlsx' },
+      sep: { label: 'Sep: character cards (Str/Fort/Speed/Int)', source: 'Character Cards_V2.ai, Character Cards.ai, Stats_V7.xlsx' },
+    },
+  },
+  special: {
+    label: 'Special die',
+    default: 'runes',
+    options: {
+      runes:        { label: 'Rune die: each hero succeeds on their own runes', source: 'No Grid Notes.docx "Specials"' },
+      intelligence: { label: 'Intelligence die: succeed if Int >= face (1-4, two blanks)', source: 'DiceV2.ai orange die; Notes.docx 6/3' },
+      off:          { label: 'No specials', source: 'Baseline for comparison' },
+    },
+  },
+  thiefRunes: {
+    label: "Leah's runes",
+    default: 'notes',
+    options: {
+      notes: { label: 'Triangle, Square (notes)', source: 'No Grid Notes.docx' },
+      card:  { label: 'Triangle, Star (character card)', source: 'Character Cards.ai' },
+    },
+  },
+  cardsPerTurn: {
+    label: 'Cards a hero may play per turn',
+    default: '3',
+    options: {
+      '3': { label: '3 (whole hand)', source: 'Decks_V1B.xlsx Proposed Rules' },
+      '2': { label: '2', source: 'No Grid Notes.docx, 10/10 "I should..."' },
+    },
+  },
+  basics: {
+    label: 'Basic cards',
+    default: 'on',
+    options: {
+      on:  { label: 'Printed starting decks with Basic (Move/Attack/Disarm) cards', source: 'Troll Cards.ai, Thief Cards.ai' },
+      off: { label: 'No Basics: Attack cards, discard any card to move', source: 'No Grid Notes.docx, 10/10 plan; Decks_V1B starting decks' },
+    },
+  },
+  turnOrder: {
+    label: 'Turn order',
+    default: 'free',
+    options: {
+      free:  { label: 'Heroes in any order; DM activates one creature after each hero', source: 'V1 Rules.docx' },
+      fixed: { label: 'Fixed Troll, Thief, Wizard; DM activates one creature after each', source: 'Notes.docx 8/17 "Recommended turn order"' },
+      round: { label: 'All heroes, then a full DM turn activating every active creature', source: 'Decks_V1B.xlsx Proposed Rules' },
+    },
+  },
+  dmDraw: {
+    label: 'DM card draw',
+    default: 'v1',
+    options: {
+      v1:        { label: 'Refill hand to 3 per activation (+1 for a boss); creature plays up to 2', source: 'V1 Rules.docx' },
+      oct:       { label: 'Draw 3 per activation, play 2, discard the rest', source: 'No Grid Notes.docx, 10/10 plan' },
+      perCreature: { label: 'Draw 2 per active creature +1 at the start of the DM turn; keep cards', source: 'Decks_V1B.xlsx Proposed Rules' },
+    },
+  },
+  sunTracker: {
+    label: 'Sun Tracker timing',
+    default: 'heroTurn',
+    options: {
+      heroTurn: { label: 'Flip at the start of each hero turn', source: 'V1 Rules.docx' },
+      round:    { label: 'Flip once per round', source: 'No Grid Notes.docx, 10/10 plan' },
+    },
+  },
+  wakeRoll: {
+    label: 'Waking the Honor Guard',
+    default: 'sheet',
+    options: {
+      sheet: { label: 'Safe on 1-4, wakes on 5-6', source: 'The Cellars.xlsx' },
+      v1:    { label: 'Safe below 4, wakes on 4-6', source: 'V1 Rules.docx' },
+    },
+  },
+  zoneClearHeals: {
+    label: 'Clearing a zone heals heroes',
+    default: 'off',
+    options: {
+      off: { label: 'Off', source: 'Not in the card-era rules' },
+      on:  { label: 'On', source: 'Notes.docx "Recovery" (grid era)' },
+    },
+  },
+};
+
+export function defaultVariants() {
+  const v = {};
+  for (const [k, def] of Object.entries(VARIANTS)) v[k] = def.default;
+  return v;
+}

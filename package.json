@@ -1,0 +1,1 @@
+{"type":"module","name":"becoming-hero-prototype","private":true,"scripts":{"test":"node --test test/*.test.js","build":"node build.mjs"}}
