@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { E, game, give, place, startTurn, only } from './helpers.js';
-import { optionsAt, optionVerb, collapseOptions, releasePlan, sunHoldMs, SUN_HOLD } from '../src/actions.js';
+import { optionsAt, optionVerb, collapseOptions, releasePlan, sunHoldMs, SUN_HOLD, SUN_FADE } from '../src/actions.js';
 
 const verbs = (opts) => opts.map((o) => `${optionVerb(o)}/${o.group}`).sort();
 function solo(hero = 'troll') {
@@ -82,9 +82,12 @@ test('release plans: nothing legal, one action, several actions', () => {
   assert.equal(releasePlan(both).kind, 'auto');
 });
 
-test('Sun deck hold: about 2 s after an ordinary flip (total on screen ~3.4 s), longer after a knockout', () => {
+test('Sun deck timing: an ordinary one-card flip is on screen about 2.75 s including a fade-out; knockouts stay longer', () => {
   assert.equal(sunHoldMs([{ kind: 'turn' }]), SUN_HOLD.normal);
-  assert.ok(SUN_HOLD.normal >= 1800 && SUN_HOLD.normal <= 2200);
+  // one flying card lands at 250 + 450 + 700 ms, then the hold, then the fade
+  const total = 1400 + SUN_HOLD.normal + SUN_FADE;
+  assert.ok(total >= 2600 && total <= 2900, `ordinary flip on screen ${total} ms`);
+  assert.ok(SUN_FADE >= 200 && SUN_FADE <= 500);
   assert.equal(sunHoldMs([{ kind: 'turn' }, { kind: 'downed' }]), SUN_HOLD.knockout);
   assert.equal(sunHoldMs([{ kind: 'tko' }]), SUN_HOLD.knockout);
   assert.ok(SUN_HOLD.knockout > SUN_HOLD.normal);

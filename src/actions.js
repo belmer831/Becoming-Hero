@@ -117,7 +117,9 @@ export function releasePlan(opts) {
 }
 
 // How long the Sun deck stays up after its cards land before moving on by itself (ms).
-export const SUN_HOLD = { normal: 2000, knockout: 3200 };
+export const SUN_HOLD = { normal: 1050, knockout: 1700 };
+// then the stage fades out over this long (ms)
+export const SUN_FADE = 300;
 export function sunHoldMs(events) {
   const last = events[events.length - 1];
   return last && (last.kind === 'downed' || last.kind === 'tko') ? SUN_HOLD.knockout : SUN_HOLD.normal;

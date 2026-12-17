@@ -371,3 +371,5 @@ select,input{font-size:16px}
 
 /* the fanned hand scrolls sideways only: a vertical scroll here would swallow card drags */
 .hand-fan{overflow-y:hidden;padding-bottom:16px}
+.stage-bg.leaving{animation:stageOut .3s ease-in forwards;pointer-events:none}
+@keyframes stageOut{to{opacity:0;transform:translateY(14px)}}

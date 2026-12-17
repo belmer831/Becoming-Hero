@@ -375,6 +375,8 @@ select,input{font-size:16px}
 
 /* the fanned hand scrolls sideways only: a vertical scroll here would swallow card drags */
 .hand-fan{overflow-y:hidden;padding-bottom:16px}
+.stage-bg.leaving{animation:stageOut .3s ease-in forwards;pointer-events:none}
+@keyframes stageOut{to{opacity:0;transform:translateY(14px)}}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -2586,7 +2588,9 @@ function releasePlan(opts) {
 }
 
 // How long the Sun deck stays up after its cards land before moving on by itself (ms).
-const SUN_HOLD = { normal: 2000, knockout: 3200 };
+const SUN_HOLD = { normal: 1050, knockout: 1700 };
+// then the stage fades out over this long (ms)
+const SUN_FADE = 300;
 function sunHoldMs(events) {
   const last = events[events.length - 1];
   return last && (last.kind === 'downed' || last.kind === 'tko') ? SUN_HOLD.knockout : SUN_HOLD.normal;
@@ -3290,7 +3294,10 @@ function sunPile(n, kind) {
 }
 function sunStage(st, events) {
   clearTimeout(ui.sunTimer);
-  const done = () => { clearTimeout(ui.sunTimer); ui.sunSeen = st.sunSeq || 0; if (ui.modal === 'sun') ui.modal = null; render(); };
+  let leaving = false;
+  const finish = () => { clearTimeout(ui.sunTimer); ui.sunSeen = st.sunSeq || 0; if (ui.modal === 'sun') ui.modal = null; render(); };
+  // fade out, then hand back to the game
+  const done = () => { if (leaving) return; leaving = true; clearTimeout(ui.sunTimer); if (!bg.isConnected) return finish(); bg.classList.add('leaving'); setTimeout(finish, SUN_FADE); };
   const latest = events[events.length - 1];
   const flips = []; let delay = 250;
   const total = events.filter((e) => e.dir === 'flip').reduce((n, e) => n + e.n, 0) - events.filter((e) => e.dir === 'return').length;

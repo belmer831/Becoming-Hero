@@ -695,7 +695,10 @@ function sunPile(n, kind) {
 }
 function sunStage(st, events) {
   clearTimeout(ui.sunTimer);
-  const done = () => { clearTimeout(ui.sunTimer); ui.sunSeen = st.sunSeq || 0; if (ui.modal === 'sun') ui.modal = null; render(); };
+  let leaving = false;
+  const finish = () => { clearTimeout(ui.sunTimer); ui.sunSeen = st.sunSeq || 0; if (ui.modal === 'sun') ui.modal = null; render(); };
+  // fade out, then hand back to the game
+  const done = () => { if (leaving) return; leaving = true; clearTimeout(ui.sunTimer); if (!bg.isConnected) return finish(); bg.classList.add('leaving'); setTimeout(finish, SUN_FADE); };
   const latest = events[events.length - 1];
   const flips = []; let delay = 250;
   const total = events.filter((e) => e.dir === 'flip').reduce((n, e) => n + e.n, 0) - events.filter((e) => e.dir === 'return').length;
