@@ -245,3 +245,14 @@ test('Losing: the heroes lose when the Sun Tracker runs out', () => {
   startTurn(s, 'troll');
   assert.equal(s.result.winner, 'dm');
 });
+
+test('player view: only the start room is revealed; walking in reveals a room, and the Mead Hall bays come as one room', () => {
+  const s = game(); only(s, []);
+  assert.deepEqual(Object.keys(s.revealed), ['entrance']);
+  startTurn(s, 'troll');
+  const uid = give(s, 'troll', 'basic');
+  E.playCard(s, 'troll', uid, { mode: 'move', to: 'hallway' });
+  assert.ok(s.revealed.hallway && !s.revealed.receiving && !s.revealed.meadWest);
+  const tmp = { revealed: {} }; E.revealArea(tmp, 'meadWest');
+  assert.deepEqual(Object.keys(tmp.revealed).sort(), ['meadCenter', 'meadEast', 'meadNorth', 'meadSouth', 'meadWest']);
+});

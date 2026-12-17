@@ -23,7 +23,18 @@ select,input{background:#1f1a16;color:var(--ink);border:1px solid var(--edge);bo
 .panel{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;margin-bottom:10px}
 .panel h3{margin:0 0 6px;font:400 19px 'Uncial Antiqua',serif;color:var(--gold)}
 .map-wrap{background:#0e0c0a;border-radius:10px;border:1px solid var(--edge);padding:6px;margin-bottom:10px}
-.map{width:100%;height:auto;display:block}
+.map{width:100%;height:min(58vh,560px);display:block;touch-action:none;cursor:grab;background:#0e0c0a}
+.map.close{height:min(72vh,720px)}
+.map-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 6px}
+.map-bar button{min-width:44px;min-height:40px}
+.seg{display:inline-flex}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
+.seg button.on{background:var(--accent,#e0b040);color:#1a1410;font-weight:700}
+.ghost-door{cursor:pointer}
+.ghost-ring{fill:rgba(255,230,160,.12);stroke:#f3d27a;stroke-width:3;stroke-dasharray:7 6;animation:ghost 2.4s ease-in-out infinite}
+.ghost-door.picked .ghost-ring{fill:rgba(255,230,120,.35);stroke:#ffe066;stroke-dasharray:none;stroke-width:5}
+.ghost-q{fill:#fff;font:700 20px sans-serif;pointer-events:none}
+@keyframes ghost{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.ghost-ring{animation:none}}
 .area{cursor:pointer;transition:opacity .15s}
 .area:hover{opacity:.85}
 .area.picked{stroke:#fff;stroke-width:8}
@@ -75,3 +86,4 @@ select,input{background:#1f1a16;color:var(--ink);border:1px solid var(--edge);bo
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .activate{display:flex;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:700px){.map,.map.close{height:auto;aspect-ratio:1/1}}

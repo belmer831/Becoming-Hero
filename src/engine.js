@@ -18,7 +18,7 @@ export function createGame({ seed = 1, variants = {} } = {}) {
   const s = {
     seed, rng: 0, variants: v, uid: 0,
     round: 1, phase: 'hero', activeHero: null, acted: [], lastHero: null,
-    heroes: {}, creatures: {}, doors: {}, props: {}, zones: {}, discovered: {}, journal: {},
+    heroes: {}, creatures: {}, doors: {}, props: {}, zones: {}, discovered: {}, revealed: {}, journal: {},
     investigated: {}, onceUsed: {},
     flags: { powderKnown: false, dartArmed: true, dartKnown: false, springKnown: false, beardBy: null, dhgAwake: false, keyHolder: null, chestOpen: false },
     dm: { hand: [], deck: [], discard: [], active: null, last: null, playsLeft: 0, activationsLeft: 0, kos: 0, tkos: 0, powers: [], powerDeck: [], drewThisPhase: false },
@@ -41,6 +41,7 @@ export function createGame({ seed = 1, variants = {} } = {}) {
   s.dm.deck = rng.shuffle(DM_DECK.map((key) => ({ uid: ++s.uid, key })));
   s.dm.powerDeck = rng.shuffle(Object.keys(DUNGEON_POWERS));
   s.gearDeck = rng.shuffle(Object.keys(GEAR));
+  revealArea(s, LEVEL.heroStart);
   s.rng = rng.state();
   log(s, LEVEL.intro, 'story');
   enterArea(s, null, LEVEL.heroStart);
@@ -382,7 +383,20 @@ function moveCreature(s, c, to) {
 }
 
 // Called when a hero enters an area (or at setup). Returns true if the hero's turn must stop.
+// Player-view map: an area is revealed once a hero stands in it. Areas joined by an open boundary
+// (the Mead Hall bays) belong to the same room and are revealed together.
+export function revealArea(s, area) {
+  if (!s.revealed) s.revealed = {};
+  const stack = [area];
+  while (stack.length) {
+    const a = stack.pop(); if (s.revealed[a]) continue;
+    s.revealed[a] = true;
+    for (const c of CONNECTIONS) if (!c.door && (c.a === a || c.b === a)) stack.push(c.a === a ? c.b : c.a);
+  }
+}
+
 function enterArea(s, h, area) {
+  if (h) revealArea(s, area);
   if (h) log(s, `${HEROES[h.id].short} moves to ${AREAS[area].name}.`);
   const z = zoneOf(area);
   if (!s.zones[z].active) { s.zones[z].active = true; if (creaturesInZone(s, z).length) log(s, `The ${z} zone is now active.`, 'dm'); }

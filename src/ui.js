@@ -3,7 +3,7 @@
    AREAS, CONNECTIONS, ROOMS, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  s: null, history: [], dmEyes: true, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -101,7 +101,7 @@ function topBar(st) {
     h('span', { class: 'pill' }, st.phase === 'dm' ? "Dungeon Master's turn" : st.phase === 'over' ? 'Game over' : st.activeHero ? `${HEROES[st.activeHero].short}'s turn` : 'Pick a hero'),
     h('span', { class: 'pill', title: 'Par score so far' }, `Heroes ${sc.heroVP} VP · DM ${sc.dmVP} VP (${sc.kos} KO)`),
     h('span', { class: 'grow' }),
-    h('label', { class: 'toggle', title: 'Off hides the DM hand, enemy stats, unexplored rooms and unknown traps' }, h('input', { type: 'checkbox', checked: ui.dmEyes ? true : null, onchange: (e) => { ui.dmEyes = e.target.checked; render(); } }), 'DM eyes'),
+    h('label', { class: 'toggle', title: 'Off is the players\' view: only rooms the heroes have entered, no DM hand or hidden traps' }, h('input', { type: 'checkbox', checked: ui.dmEyes ? true : null, onchange: (e) => { ui.dmEyes = e.target.checked; render(); } }), 'DM eyes'),
     h('button', { onclick: undo, disabled: ui.history.length ? null : true }, 'Undo'),
     h('button', { onclick: () => { ui.showManual = !ui.showManual; render(); } }, ui.showManual ? 'Hide manual tools' : 'Manual tools'),
     h('button', { onclick: () => { ui.modal = 'rules'; render(); } }, 'Rule variants'),
@@ -114,53 +114,134 @@ function topBar(st) {
 
 function centroid(poly) { const xs = poly.map((p) => p[0]); const ys = poly.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }
 
+// What the players can see: areas a hero has stood in (plus the rest of that room). DM eyes shows all.
+function revealedAreas(st) {
+  const tmp = { revealed: { ...(st.revealed || {}) } };
+  for (const hero of Object.values(st.heroes)) E.revealArea(tmp, hero.area);
+  return tmp.revealed;
+}
+function visibleFn(st) { const rev = revealedAreas(st); return (id) => ui.dmEyes || !!rev[id]; }
+function doorKnown(st, c) { const ds = st.doors[c.id]; return !ds.hidden || ui.dmEyes || st.flags.hiddenDoorKnown; }
+// Doorways leading from a seen area into an unseen one (player view only).
+function ghostDoors(st) {
+  if (ui.dmEyes) return [];
+  const vis = visibleFn(st);
+  return CONNECTIONS.filter((c) => c.door && doorKnown(st, c) && vis(c.a) !== vis(c.b)).map((c) => ({ c, from: vis(c.a) ? c.a : c.b, to: vis(c.a) ? c.b : c.a }));
+}
+// Area choices for hero pickers: seen areas, plus "through the door" entries for unexplored ones.
+function heroAreaOptions(st) {
+  const vis = visibleFn(st);
+  const opts = areaOptions(vis);
+  for (const g of ghostDoors(st)) opts.push([g.to, `Unexplored, through the door from ${AREAS[g.from].name}`]);
+  return opts;
+}
+function areaPoly(id) { return id === 'eastWing' ? [[1426, 725], [1814, 725], [1814, 1110], [1426, 1110]] : AREAS[id].poly; }
+function bbox(points, pad) {
+  const xs = points.map((p) => p[0]); const ys = points.map((p) => p[1]);
+  return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad];
+}
+const FULL_BOX = [380, 500, 1830, 1260];
+function focusArea(st) {
+  const hero = st.heroes[st.activeHero] || st.heroes[ui.sel.ally] || (st.heroes[ui.sel.target]) || Object.values(st.heroes)[0];
+  return hero.area;
+}
+function baseBox(st) {
+  const vis = visibleFn(st);
+  if (ui.view.mode === 'level') {
+    if (ui.dmEyes) return FULL_BOX;
+    const pts = [];
+    for (const id of Object.keys(AREAS)) if (vis(id)) pts.push(...areaPoly(id));
+    for (const g of ghostDoors(st)) pts.push(g.c.door.at);
+    return bbox(pts, 90);
+  }
+  // close-up: the focus area's room and its doorways
+  const tmp = { revealed: {} }; E.revealArea(tmp, focusArea(st));
+  const room = Object.keys(tmp.revealed);
+  const pts = room.flatMap((id) => areaPoly(id));
+  for (const c of CONNECTIONS) if (c.door && (room.includes(c.a) || room.includes(c.b)) && doorKnown(st, c)) pts.push(c.door.at);
+  let [x0, y0, x1, y1] = bbox(pts, 110);
+  const minW = 640, minH = 460;
+  if (x1 - x0 < minW) { const m = (x0 + x1) / 2; x0 = m - minW / 2; x1 = m + minW / 2; }
+  if (y1 - y0 < minH) { const m = (y0 + y1) / 2; y0 = m - minH / 2; y1 = m + minH / 2; }
+  return [x0, y0, x1, y1];
+}
+function viewBoxFor(st) {
+  const key = `${ui.view.mode}|${ui.view.mode === 'close' ? focusArea(st) : ''}|${ui.dmEyes}`;
+  if (key !== ui.view.key) { ui.view.key = key; ui.view.scale = 1; ui.view.dx = 0; ui.view.dy = 0; }
+  const [x0, y0, x1, y1] = baseBox(st);
+  const w = (x1 - x0) / ui.view.scale, hgt = (y1 - y0) / ui.view.scale;
+  const cx = (x0 + x1) / 2 + ui.view.dx, cy = (y0 + y1) / 2 + ui.view.dy;
+  return [cx - w / 2, cy - hgt / 2, w, hgt];
+}
+function pickArea(id, doorId) { ui.sel.mapArea = id; ui.sel.to = id; ui.sel.area = id; if (doorId) ui.sel.door = doorId; render(); }
+
 function mapView(st) {
-  const g = svg('svg', { viewBox: '380 500 1450 760', class: 'map' });
+  const vis = visibleFn(st);
+  const vb = viewBoxFor(st);
+  const g = svg('svg', { viewBox: vb.join(' '), class: 'map' + (ui.view.mode === 'close' ? ' close' : ''), preserveAspectRatio: 'xMidYMid meet' });
   for (const [id, a] of Object.entries(AREAS)) {
-    const seen = ui.dmEyes || st.discovered[id];
+    if (id === 'distillery' || !vis(id)) continue;
     const zone = st.zones[a.zone];
-    const fill = seen ? ZONE_COLORS[a.zone] : '#3a3530';
-    const poly = id === 'eastWing' ? [[1426, 725], [1814, 725], [1814, 1110], [1426, 1110]] : a.poly;
-    g.append(svg('polygon', { points: poly.map((p) => p.join(',')).join(' '), fill, stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === id ? ' picked' : ''), onclick: () => { ui.sel.mapArea = id; ui.sel.to = id; ui.sel.area = id; render(); } },
+    g.append(svg('polygon', { points: areaPoly(id).map((p) => p.join(',')).join(' '), fill: ZONE_COLORS[a.zone], stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === id ? ' picked' : ''), onclick: () => pickArea(id) },
       svg('title', {}, `${a.name} — ${a.zone} zone${zone.active ? ' (active)' : ''}${zone.cleared ? ' (cleared)' : ''}`)));
   }
-  // distillery drawn on top of east wing
+  // distillery sits inside the east wing: unseen, it is a dark hole
   const d = AREAS.distillery;
-  g.append(svg('polygon', { points: d.poly.map((p) => p.join(',')).join(' '), fill: ui.dmEyes || st.discovered.distillery ? ZONE_COLORS.blue : '#3a3530', stroke: '#222', 'stroke-width': 4, class: 'area', onclick: () => { ui.sel.mapArea = 'distillery'; ui.sel.to = 'distillery'; ui.sel.area = 'distillery'; render(); } }, svg('title', {}, 'The Distillery')));
+  if (vis('distillery') || vis('eastWing')) {
+    const seen = vis('distillery');
+    g.append(svg('polygon', { points: d.poly.map((p) => p.join(',')).join(' '), fill: seen ? ZONE_COLORS.blue : '#0e0c0a', stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === 'distillery' ? ' picked' : ''), onclick: () => (seen ? pickArea('distillery') : null) }, svg('title', {}, seen ? 'The Distillery' : 'Unexplored')));
+  }
   // labels
   for (const [id, a] of Object.entries(AREAS)) {
-    if (!(ui.dmEyes || st.discovered[id])) continue;
+    if (!vis(id)) continue;
     const [x, y] = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);
-    g.append(svg('text', { x, y: id === 'eastWing' ? y : y - 70 + (a.room === 'meadhall' && id !== 'meadCenter' ? 40 : 0), class: 'area-label', 'text-anchor': 'middle' }, a.name.replace('Mead Hall ', '').replace(/[()]/g, '')));
+    g.append(svg('text', { x, y: id === 'eastWing' ? y : y - (a.room === 'meadhall' && id !== 'meadCenter' ? 28 : 48), class: 'area-label', 'text-anchor': 'middle' }, a.name.replace('Mead Hall ', '').replace(/[()]/g, '')));
   }
   // props
   for (const p of Object.values(st.props)) {
-    if (p.destroyed || !(ui.dmEyes || st.discovered[p.area])) continue;
+    if (p.destroyed || !vis(p.area)) continue;
     const [cx, cy] = propPos(p);
     const powder = p.powder && (ui.dmEyes || st.flags.powderKnown);
-    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', onclick: () => { ui.sel.prop = p.id; render(); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
+    g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: ui.sel.prop === p.id ? '#ff0' : powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', onclick: () => { ui.sel.prop = p.id; render(); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
   }
-  // doors
+  // doors between seen areas
+  const here = st.activeHero ? st.heroes[st.activeHero].area : null;
+  for (const c of CONNECTIONS) {
+    if (!c.door || !doorKnown(st, c) || !(vis(c.a) && vis(c.b))) continue;
+    const ds = st.doors[c.id];
+    const [x, y] = c.door.at;
+    const color = ds.hidden ? '#7a5' : ds.locked ? '#c33' : ds.open ? '#eee' : '#777';
+    const other = here === c.a ? c.b : here === c.b ? c.a : null;
+    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: ui.sel.door === c.id ? '#ff0' : '#111', 'stroke-width': ui.sel.door === c.id ? 5 : 3, class: 'door', onclick: () => { ui.sel.door = c.id; if (other) pickArea(other, c.id); else render(); } },
+      svg('title', {}, `Door ${AREAS[c.a].name} ↔ ${AREAS[c.b].name}: ${ds.hidden ? 'hidden (mortared)' : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed'}${ds.springArmed && (ui.dmEyes || st.flags.springKnown) ? ' · SPRING TRAP' : ''}`)));
+  }
+  // ghosted doorways into unexplored areas (player view)
+  for (const gd of ghostDoors(st)) {
+    const ds = st.doors[gd.c.id];
+    const [x, y] = gd.c.door.at;
+    const picked = ui.sel.to === gd.to;
+    g.append(svg('g', { class: 'ghost-door' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); pickArea(gd.to, gd.c.id); } },
+      svg('circle', { cx: x, cy: y, r: 30, class: 'ghost-ring' }),
+      svg('circle', { cx: x, cy: y, r: 13, fill: ds.locked ? '#c33' : ds.hidden ? '#7a5' : '#777', stroke: '#111', 'stroke-width': 3 }),
+      svg('text', { x, y: y + 6, 'text-anchor': 'middle', class: 'ghost-q' }, '?'),
+      svg('title', {}, `Unexplored doorway from ${AREAS[gd.from].name}${ds.locked ? ' (locked)' : ''}. Tap to choose it as your destination.`)));
+  }
   for (const c of CONNECTIONS) {
     if (!c.door) continue;
     const ds = st.doors[c.id];
-    if (ds.hidden && !ui.dmEyes && !st.flags.hiddenDoorKnown) continue;
     const [x, y] = c.door.at;
-    const color = ds.hidden ? '#7a5' : ds.locked ? '#c33' : ds.open ? '#eee' : '#777';
-    g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: '#111', 'stroke-width': 3, class: 'door', onclick: () => { ui.sel.door = c.id; render(); } },
-      svg('title', {}, `Door ${AREAS[c.a].name} ↔ ${AREAS[c.b].name}: ${ds.hidden ? 'hidden (mortared)' : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed'}${ds.springArmed && (ui.dmEyes || st.flags.springKnown) ? ' · SPRING TRAP' : ''}`)));
-    if (ds.springArmed && (ui.dmEyes || st.flags.springKnown)) g.append(svg('text', { x: x + 16, y: y - 12, class: 'trap-mark' }, '⚠'));
+    if (ds.springArmed && (ui.dmEyes || st.flags.springKnown) && (vis(c.a) || vis(c.b))) g.append(svg('text', { x: x + 16, y: y - 12, class: 'trap-mark' }, '⚠'));
   }
-  if (st.flags.dartArmed && (ui.dmEyes || st.flags.dartKnown)) g.append(svg('text', { x: 1320, y: 950, class: 'trap-mark' }, '⚠ darts'));
+  if (st.flags.dartArmed && (ui.dmEyes || st.flags.dartKnown) && vis('overflow')) g.append(svg('text', { x: 1320, y: 950, class: 'trap-mark' }, '⚠ darts'));
   // tokens
   const byArea = {};
   for (const hero of Object.values(st.heroes)) (byArea[hero.area] ||= []).push(hero);
-  for (const c of Object.values(st.creatures)) if (!c.dead && (ui.dmEyes || st.discovered[c.area])) (byArea[c.area] ||= []).push(c);
+  for (const c of Object.values(st.creatures)) if (!c.dead && vis(c.area)) (byArea[c.area] ||= []).push(c);
   for (const [area, units] of Object.entries(byArea)) {
     const [cx, cy] = area === 'eastWing' ? [1490, 900] : centroid(AREAS[area].poly);
     units.forEach((u, i) => {
       const cols = Math.min(units.length, 3);
-      const x = cx + ((i % cols) - (cols - 1) / 2) * 52; const y = cy + Math.floor(i / cols) * 52 - 10;
+      const x = cx + ((i % cols) - (cols - 1) / 2) * 52; const y = cy + Math.floor(i / cols) * 52 + (AREAS[area].room === 'meadhall' && area !== 'meadCenter' ? 10 : 18);
       const hero = !u.type;
       const picked = ui.sel.target === u.id;
       g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; render(); } },
@@ -170,7 +251,42 @@ function mapView(st) {
         svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`)));
     });
   }
-  return h('div', { class: 'map-wrap' }, g, h('div', { class: 'legend' }, 'Click an area to pick a destination, a token to pick a target, a prop or door to target it. Door colours: grey closed, white open, red locked, green hidden.'));
+  enablePan(g);
+  const zoomBy = (f) => { ui.view.scale = Math.min(4, Math.max(0.5, ui.view.scale * f)); render(); };
+  g.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+  const bar = h('div', { class: 'map-bar' },
+    h('div', { class: 'seg' },
+      h('button', { class: ui.view.mode === 'close' ? 'on' : '', onclick: () => { ui.view.mode = 'close'; render(); } }, 'Close-up'),
+      h('button', { class: ui.view.mode === 'level' ? 'on' : '', onclick: () => { ui.view.mode = 'level'; render(); } }, 'Whole level')),
+    h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'),
+    h('button', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
+    h('button', { onclick: () => { ui.view.key = ''; render(); } }, 'Re-centre'),
+    h('span', { class: 'small' }, ui.dmEyes ? 'DM eyes: whole map shown' : 'Player view'));
+  return h('div', { class: 'map-wrap' }, bar, g, h('div', { class: 'legend' }, ui.dmEyes
+    ? 'Drag to pan. Tap an area to pick a destination, a token to pick a target, a prop or door to target it. Doors: grey closed, white open, red locked, green hidden.'
+    : 'Drag to pan. You see only rooms a hero has entered. Tap a ? doorway to choose it as your destination; the room is revealed when a hero walks in. Doors: grey closed, white open, red locked.'));
+}
+
+// Drag the map to pan. A drag of more than a few pixels swallows the click that follows.
+function enablePan(g) {
+  g.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const ctm = g.getScreenCTM(); if (!ctm) return;
+    const sx = e.clientX, sy = e.clientY, dx0 = ui.view.dx, dy0 = ui.view.dy, k = 1 / ctm.a;
+    let moved = false;
+    const move = (ev) => {
+      const mx = ev.clientX - sx, my = ev.clientY - sy;
+      if (!moved && Math.hypot(mx, my) < 6) return;
+      moved = true;
+      ui.view.dx = dx0 - mx * k; ui.view.dy = dy0 - my * k;
+      const vb = g.viewBox.baseVal; const [x0, y0, x1, y1] = baseBox(s());
+      const w = vb.width, hh = vb.height;
+      g.setAttribute('viewBox', `${(x0 + x1) / 2 + ui.view.dx - w / 2} ${(y0 + y1) / 2 + ui.view.dy - hh / 2} ${w} ${hh}`);
+    };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); if (moved) ui.dragged = true; };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  });
+  g.addEventListener('click', (e) => { if (ui.dragged) { ui.dragged = false; e.stopPropagation(); e.preventDefault(); } }, true);
 }
 function propPos(p) {
   const fixed = { 'p-rec-keg': [622, 563], 'p-rec-table': [525, 692], 'p-qnw-keg1': [750, 627], 'p-qnw-keg2': [686, 692], 'p-mn-keg': [980, 660], 'p-mc-table1': [943, 822], 'p-mc-table2': [943, 950], 'p-mc-powder1': [1007, 840], 'p-mc-powder2': [878, 938], 'p-me-keg': [1170, 835], 'p-qne-bed': [1170, 627], 'p-off-table': [720, 1142], 'p-lib-shelf': [1170, 1142], 'p-tres-chest': [1330, 692], 'p-dist-keg': [1686, 918] };
@@ -241,9 +357,9 @@ function heroControls(st) {
   // shared pickers
   const others = Object.values(st.heroes).filter((x) => x.id !== id);
   box.append(h('div', { class: 'pickers' },
-    h('label', {}, 'Target ', select('target', Object.values(st.creatures).filter((c) => !c.dead && (ui.dmEyes || st.discovered[c.area])).map((c) => [c.id, `${CREATURES[c.type].name} (${AREAS[c.area].name})`]))),
-    h('label', {}, 'Area ', select('to', areaOptions(), { onchange: (v) => { ui.sel.area = v; } })),
-    h('label', {}, '2nd area ', select('to2', areaOptions())),
+    h('label', {}, 'Target ', select('target', Object.values(st.creatures).filter((c) => !c.dead && visibleFn(st)(c.area)).map((c) => [c.id, `${CREATURES[c.type].name} (${AREAS[c.area].name})`]))),
+    h('label', {}, 'Area ', select('to', heroAreaOptions(st), { onchange: (v) => { ui.sel.area = v; } })),
+    h('label', {}, '2nd area ', select('to2', heroAreaOptions(st))),
     h('label', {}, 'Ally ', select('ally', others.map((x) => [x.id, `${HEROES[x.id].short}${x.downed ? ' (downed)' : ''}`]))),
     h('label', {}, 'Prop ', select('prop', Object.values(st.props).filter((p) => !p.destroyed && p.area === hero.area || (!p.destroyed && E.distance(p.area, hero.area) <= 1)).map((p) => [p.id, `${p.kind}${p.powder && st.flags.powderKnown ? ' (powder)' : ''} in ${AREAS[p.area].name}`]))),
     h('label', {}, 'Door ', select('door', CONNECTIONS.filter((c) => c.door && (c.a === hero.area || c.b === hero.area)).map((c) => [c.id, `${AREAS[c.a === hero.area ? c.b : c.a].name}${st.doors[c.id].locked ? ' (locked)' : ''}`]))),
@@ -292,7 +408,7 @@ function heroControls(st) {
 function dmControls(st) {
   const box = h('div', { class: 'panel dmturn' });
   box.append(h('h3', {}, "Dungeon Master's turn", h('span', { class: 'small' }, ` · activations left ${st.dm.activationsLeft}`)));
-  if (!ui.dmEyes) { box.append(h('p', {}, 'DM eyes is off. Turn it on to run the Dungeon Master.')); return box; }
+  if (!ui.dmEyes) box.append(h('p', { class: 'small' }, 'The map is in player view. Turn on DM eyes to see where every creature is.'));
   if (!st.dm.active) {
     const can = Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active);
     if (!can.length) box.append(h('p', {}, 'No active creatures. ', st.dm.hand.length >= 3 ? 'With three cards in hand you may summon a Wolf Hound into an empty area of an active zone (discards 3).' : ''),
