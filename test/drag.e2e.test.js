@@ -320,4 +320,47 @@ test('Charge can stop after one room', { skip }, async () => {
   await g.ctx.close();
 });
 
+// ---------------------------------------------------------------- the Dungeon Master's turn
+async function toDmTurn(g) {
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  await g.p.locator('.end-turn').tap(); await g.p.waitForTimeout(400);
+  if (await g.p.locator('.stage-bg').count()) { await g.p.locator('.stage-bg').tap(); await g.p.waitForSelector('.stage-bg', { state: 'detached' }); }
+  await g.p.waitForSelector('.dm-chip'); await settle(g);
+}
+
+test('DM turn: the whole level shows, with unfound rooms and sleeping creatures marked', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await toDmTurn(g);
+  const v = await g.p.evaluate(() => ({ cam: bhMap.camera(), floors: bhMap.floors().length, unexplored: bhMap.unexplored(), dormant: bhMap.dormant(), tags: bhMap.tags() }));
+  assert.equal(v.cam, 'ortho', 'top-down whole-level view');
+  assert.equal(v.floors, 16, 'every room is on the board');
+  assert.ok(!v.unexplored.includes('hallway') && !v.unexplored.includes('entrance') && v.unexplored.includes('treasury'), 'rooms the heroes have not found are marked');
+  assert.ok(v.dormant.includes('h-mn') && !v.dormant.includes('bw-hall'), 'creatures in sleeping zones are greyed');
+  assert.ok(v.tags.find((t) => t.text === 'Treasury'));
+  assert.match(await g.p.locator('.dm-tip').first().innerText(), /Tap a glowing creature/);
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('DM turn: tap a creature to activate it, then drag a DM card onto a hero to attack', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await toDmTurn(g);
+  // a sleeping-zone creature does not activate; it only shows its info
+  const hn = await at(g, 'creature:h-mn'); await g.p.touchscreen.tap(hn.x, hn.y); await g.p.waitForTimeout(300);
+  assert.match(await g.p.locator('.dm-chip').innerText(), /Dungeon Master/);
+  const bw = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw.x, bw.y); await settle(g);
+  assert.match(await g.p.locator('.dm-chip').innerText(), /Brew-zur[\s\S]*Hallway/);
+  assert.equal(await g.p.evaluate(() => bhMap.camera()), 'persp', 'close-up on the activated creature');
+  const names = await g.p.locator('.hcard.dmcard .hc-name').allInnerTexts();
+  assert.ok(!names.some((n) => /^Slot \d$/.test(n)), `slot cards show the creature's skill names (${names})`);
+  const card = g.p.locator('.hcard.dmcard').first();
+  const before = await g.p.locator('.hcard.dmcard').count();
+  await g.drag(card, await at(g, 'hero:troll'), { release: false });
+  assert.ok((await g.p.evaluate(() => bhMap.marked().snap)).includes('hero:troll'), 'snapped to Terrence');
+  await g.touch('touchEnd'); await g.p.waitForTimeout(400);
+  if (await g.p.locator('.radial.solid .rpill:not(.rx)').count()) await g.p.locator('.radial.solid .rpill:not(.rx)').first().tap();
+  await g.p.waitForTimeout(400);
+  assert.ok(await g.p.locator('.hcard.dmcard').count() < before, 'the card was played');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
 test.after(async () => { if (browser) await browser.close(); });

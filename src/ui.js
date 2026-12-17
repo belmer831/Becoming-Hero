@@ -86,8 +86,11 @@ function cardFace(def, { bridged, extra } = {}) {
 function render() {
   const root = $('#app'); root.innerHTML = ''; root.className = 'play';
   const st = s();
+  ui.dmSees = ui.dmEyes || st.phase === 'dm'; // the Dungeon Master's turn shows the whole level
   root.append(hud(st));
-  ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets : moveOnTargets(st);
+  dmCamera(st);
+  ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets
+    : st.phase === 'dm' ? dmActivateTargets(st) : moveOnTargets(st);
   const mv = ui.map3d && typeof THREE !== 'undefined' && map3dSupported() ? map3dView(st) : mapView(st);
   root.append(mv);
   root.append(dock(st));
@@ -144,11 +147,11 @@ function revealedAreas(st) {
   revealCache = { key, val: tmp.revealed };
   return tmp.revealed;
 }
-function visibleFn(st) { const rev = revealedAreas(st); return (id) => ui.dmEyes || !!rev[id]; }
-function doorKnown(st, c) { const ds = st.doors[c.id]; return !ds.hidden || ui.dmEyes || st.flags.hiddenDoorKnown; }
+function visibleFn(st) { const rev = revealedAreas(st); return (id) => ui.dmSees || !!rev[id]; }
+function doorKnown(st, c) { const ds = st.doors[c.id]; return !ds.hidden || ui.dmSees || st.flags.hiddenDoorKnown; }
 // Doorways leading from a seen area into an unseen one (player view only).
 function ghostDoors(st) {
-  if (ui.dmEyes) return [];
+  if (ui.dmSees) return [];
   const vis = visibleFn(st);
   return CONNECTIONS.filter((c) => c.door && doorKnown(st, c) && vis(c.a) !== vis(c.b)).map((c) => ({ c, from: vis(c.a) ? c.a : c.b, to: vis(c.a) ? c.b : c.a }));
 }
@@ -166,13 +169,14 @@ function bbox(points, pad) {
 }
 const FULL_BOX = [380, 500, 1830, 1260];
 function focusArea(st) {
+  if (st.phase === 'dm' && st.dm.active && st.creatures[st.dm.active]) return st.creatures[st.dm.active].area;
   const hero = st.heroes[st.activeHero] || st.heroes[ui.sel.ally] || (st.heroes[ui.sel.target]) || Object.values(st.heroes)[0];
   return hero.area;
 }
 function baseBox(st) {
   const vis = visibleFn(st);
   if (ui.view.mode === 'level') {
-    if (ui.dmEyes) return FULL_BOX;
+    if (ui.dmSees) return FULL_BOX;
     const pts = [];
     for (const id of Object.keys(AREAS)) if (vis(id)) pts.push(...areaPoly(id));
     for (const g of ghostDoors(st)) pts.push(g.c.door.at);
@@ -190,7 +194,7 @@ function baseBox(st) {
   return [x0, y0, x1, y1];
 }
 function viewBoxFor(st) {
-  const key = `${ui.view.mode}|${ui.view.mode === 'close' ? focusArea(st) : ''}|${ui.dmEyes}`;
+  const key = `${ui.view.mode}|${ui.view.mode === 'close' ? focusArea(st) : ''}|${ui.dmSees}`;
   if (key !== ui.view.key) { ui.view.key = key; ui.view.scale = 1; ui.view.dx = 0; ui.view.dy = 0; }
   const [x0, y0, x1, y1] = baseBox(st);
   const w = (x1 - x0) / ui.view.scale, hgt = (y1 - y0) / ui.view.scale;
@@ -226,7 +230,8 @@ const perimeter = (pts) => pts.reduce((n, p, i) => n + Math.hypot(p[0] - pts[(i 
 // Rooms seen for the first time get a reveal: outline traces in, then the floor fades up.
 function trackReveals(st, vis) {
   const now = performance.now();
-  const ids = Object.keys(AREAS).filter((id) => vis(id));
+  // only rooms the heroes have found: the DM turn's full view is not a discovery
+  const rev = revealedAreas(st); const ids = Object.keys(AREAS).filter((id) => ui.dmEyes ? vis(id) : rev[id]);
   if (!ui.knownAreas || ui.dmEyes) { ui.knownAreas = new Set(ids); return; }
   const fresh = ids.filter((id) => !ui.knownAreas.has(id));
   for (const id of fresh) { ui.knownAreas.add(id); ui.revealAt[id] = now; }
@@ -276,7 +281,7 @@ function mapView(st) {
   for (const p of Object.values(st.props)) {
     if (p.destroyed || !vis(p.area)) continue;
     const [cx, cy] = propPos(p);
-    const powder = p.powder && (ui.dmEyes || st.flags.powderKnown);
+    const powder = p.powder && (ui.dmSees || st.flags.powderKnown);
     if (ui.cardTargets && ui.cardTargets.has('prop:' + p.id)) g.append(svg('circle', { cx, cy, r: 28, class: 'target-ring' }));
     g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: ui.sel.prop === p.id ? '#ff0' : powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', 'data-tap': 'prop:' + p.id, 'data-x': cx, 'data-y': cy, onclick: () => { ui.sel.prop = p.id; mapTap({ kind: 'prop', id: p.id, area: p.area }); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
   }
@@ -289,7 +294,7 @@ function mapView(st) {
     const color = ds.hidden ? '#7a5' : ds.locked ? '#c33' : ds.open ? '#eee' : '#777';
     const other = here === c.a ? c.b : here === c.b ? c.a : null;
     g.append(svg('circle', { cx: x, cy: y, r: 13, fill: color, stroke: ui.sel.door === c.id ? '#ff0' : '#111', 'stroke-width': ui.sel.door === c.id ? 5 : 3, class: 'door', 'data-tap': 'door:' + c.id, 'data-x': x, 'data-y': y, onclick: () => { ui.sel.door = c.id; if (other) pickArea(other, c.id); else mapTap({ kind: 'door', door: c.id }); } },
-      svg('title', {}, `Door ${AREAS[c.a].name} ↔ ${AREAS[c.b].name}: ${ds.hidden ? 'hidden (mortared)' : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed'}${ds.springArmed && (ui.dmEyes || st.flags.springKnown) ? ' · SPRING TRAP' : ''}`)));
+      svg('title', {}, `Door ${AREAS[c.a].name} ↔ ${AREAS[c.b].name}: ${ds.hidden ? 'hidden (mortared)' : ds.locked ? `locked (${ds.damage}/${ds.health})` : ds.open ? 'open' : 'closed'}${ds.springArmed && (ui.dmSees || st.flags.springKnown) ? ' · SPRING TRAP' : ''}`)));
   }
   // ghosted doorways into unexplored areas (player view)
   for (const gd of ghostDoors(st)) {
@@ -306,9 +311,9 @@ function mapView(st) {
     if (!c.door) continue;
     const ds = st.doors[c.id];
     const [x, y] = c.door.at;
-    if (ds.springArmed && (ui.dmEyes || st.flags.springKnown) && (vis(c.a) || vis(c.b))) g.append(svg('text', { x: x + 16, y: y - 12, class: 'trap-mark' }, '⚠'));
+    if (ds.springArmed && (ui.dmSees || st.flags.springKnown) && (vis(c.a) || vis(c.b))) g.append(svg('text', { x: x + 16, y: y - 12, class: 'trap-mark' }, '⚠'));
   }
-  if (st.flags.dartArmed && (ui.dmEyes || st.flags.dartKnown) && vis('overflow')) g.append(svg('text', { x: 1320, y: 950, class: 'trap-mark' }, '⚠ darts'));
+  if (st.flags.dartArmed && (ui.dmSees || st.flags.dartKnown) && vis('overflow')) g.append(svg('text', { x: 1320, y: 950, class: 'trap-mark' }, '⚠ darts'));
   // tokens
   const seenTokens = new Set();
   for (const { u, x, y } of tokenLayout(st, vis)) {
@@ -477,7 +482,7 @@ function controls(st) {
   if (st.phase === 'hero') box.append(heroControls(st));
   if (st.phase === 'dm') box.append(dmControls(st));
   box.append(heroSummary(st));
-  if (ui.dmEyes) box.append(dmSummary(st));
+  if (ui.dmSees) box.append(dmSummary(st));
   return box;
 }
 
@@ -633,7 +638,7 @@ function attackPanel(st) {
         const usable = (hero.id === u.id && (def.impl.kind === 'reduce' || def.impl.kind === 'negate' || (def.keywords || []).includes('Tuck and Roll'))) || (hero.id === 'troll' && def.impl.kind === 'status' && hero.area === u.area);
         if (usable) inst.push({ owner: hero.id, c, label: `${HEROES[hero.id].short}: ${def.name}${(def.keywords || []).includes('Tuck and Roll') && def.impl.kind !== 'reduce' ? ' (Tuck and Roll)' : ''}` });
       }
-    } else if (ui.dmEyes) {
+    } else if (ui.dmSees) {
       for (const c of st.dm.hand) { const def = DM_CARDS[c.key]; if (def.type === 'Instant') inst.push({ owner: 'dm', c, label: `DM: ${def.name}` }); }
     }
     if (inst.length) row.append(h('div', { class: 'small' }, 'Respond with: ', inst.map((x) => h('label', {}, h('input', { type: 'checkbox', checked: ch.instants.some((y) => y.uid === x.c.uid) ? true : null, onchange: (e) => {
@@ -889,10 +894,7 @@ function hearts(st, u) {
 function dock(st) {
   const box = h('div', { class: 'dock' });
   if (st.result) { box.append(h('div', { class: 'dock-msg' }, st.result.winner === 'heroes' ? 'The Heroes win!' : 'The Dungeon Master wins')); return box; }
-  if (st.phase === 'dm') {
-    box.append(h('div', { class: 'dm-dock' }, dmControls(st)));
-    return box;
-  }
+  if (st.phase === 'dm') { dmDock(st, box); return box; }
   if (!st.activeHero) {
     const el = E.eligibleHeroes(st);
     box.append(h('div', { class: 'dock-title' }, 'Whose turn?'),
@@ -957,6 +959,7 @@ function destName(st, dest, from) {
 }
 // Everything the active hero could do with the thing tapped on the map (rules live in actions.js).
 function contextOptions(st, tap, onlyUid = null) {
+  if (st.phase === 'dm') return dmOptionsAt(st, tap, { uid: onlyUid });
   return optionsAt(st, tap, { uid: onlyUid, armed: ui.armed, nameOf: (dest, from) => destName(st, dest, from) });
 }
 
@@ -976,6 +979,11 @@ function mapTap(tap) {
   if (ui.radial) { ui.radial = null; render(); return; }
   if (tap.kind !== 'creature' || tap.id !== ui.inspect) ui.inspectMore = false;
   ui.inspect = tap.kind === 'creature' ? tap.id : null;
+  // Dungeon Master: tap a glowing creature to activate it
+  if (st.phase === 'dm' && !st.dm.active && tap.kind === 'creature' && !blockingPanel(st)) {
+    const t = dmActivateTargets(st);
+    if (t && t.has('creature:' + tap.id)) { ui.inspect = null; dispatch({ type: 'dmActivate', creature: tap.id }); return; }
+  }
   if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) { render(); return; }
   if (tap.kind === 'hero' && tap.id === st.activeHero) tap = { kind: 'self' };
   // keep going with a move card (Charge) by tapping a glowing room
@@ -1008,7 +1016,7 @@ function bestOption(opts) {
 function tapPoint(st, tap) {
   if (tap.kind === 'door') return CONNECTIONS.find((c) => c.id === tap.door).door.at;
   if (tap.kind === 'prop') return propPos(st.props[tap.id]);
-  const area = tap.kind === 'area' ? tap.area : tap.kind === 'self' ? st.heroes[st.activeHero].area : (st.creatures[tap.id] || st.heroes[tap.id]).area;
+  const area = tap.kind === 'area' ? tap.area : tap.kind === 'self' ? (st.phase === 'dm' ? st.creatures[st.dm.active].area : st.heroes[st.activeHero].area) : (st.creatures[tap.id] || st.heroes[tap.id]).area;
   if (tap.door) return CONNECTIONS.find((c) => c.id === tap.door).door.at;
   return area === 'eastWing' ? [1490, 900] : centroid(AREAS[area].poly);
 }
@@ -1084,7 +1092,7 @@ function sheetFor(st, sh) {
       const { options, why } = contextOptions(st, sh.tap);
       const body = options.length ? optionList(st, options) : h('p', { class: 'muted' }, why || 'Nothing your cards can do there right now.');
       const extra = [];
-      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, `Str ${stt.str} · Health ${E.woundCap(st, c)}${ui.dmEyes || st.journal?.[c.type] ? ` · ${(ENEMY_LORE[c.type] || {}).text || ''}` : ''}`)); }
+      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, `Str ${stt.str} · Health ${E.woundCap(st, c)}${ui.dmSees || st.journal?.[c.type] ? ` · ${(ENEMY_LORE[c.type] || {}).text || ''}` : ''}`)); }
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
     case 'card': return floatingCard(st, sh.uid);
@@ -1197,6 +1205,7 @@ function cardWhy(st, uid) {
 // ---- drag a card onto the map: a line and reticle snap to what the card can reach,
 // the actions preview there while you hover, and turn solid when you let go.
 function dragTargets(st, uid) {
+  if (st.phase === 'dm') return dmDragTargets(st, uid);
   const hero = st.heroes[st.activeHero]; const map = new Map();
   for (const tap of cardTaps(st)) {
     const t = tap.onlyDoor ? { kind: 'door', door: tap.door } : tap;
@@ -1256,8 +1265,8 @@ function clampRadial(box, bounds) {
   box.style.transform = `translate(${dx}px,${dy}px)`;
 }
 function radialMenu(st, g, wrap) {
-  const R = ui.radial; if (!R || st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) return null;
-  if (!st.heroes[st.activeHero].hand.some((c) => c.uid === R.uid)) { ui.radial = null; return null; }
+  const R = ui.radial; if (!R || !dragTurn(st) || blockingPanel(st)) return null;
+  if (!handOf(st).some((c) => c.uid === R.uid)) { ui.radial = null; return null; }
   const { options } = contextOptions(st, R.tap, R.uid);
   if (!options.length) { ui.radial = null; return null; }
   const box = radialPills(options, { solid: true, onPick: (o) => { ui.radial = null; runOption(o); }, onCancel: () => { ui.radial = null; render(); } });
@@ -1271,6 +1280,85 @@ function radialMenu(st, g, wrap) {
   });
   return box;
 }
+// Whose cards can be dragged onto the map right now: the active hero's, or the activated creature's (DM).
+function dragTurn(st) { return (st.phase === 'hero' && !!st.activeHero) || (st.phase === 'dm' && !!st.dm.active); }
+function handOf(st) { return st.phase === 'dm' ? st.dm.hand : st.activeHero ? st.heroes[st.activeHero].hand : []; }
+
+// ---- the Dungeon Master's turn
+function dmActivateTargets(st) {
+  if (st.phase !== 'dm' || st.dm.active || st.dm.activationsLeft <= 0 || blockingPanel(st)) return null;
+  const out = new Set();
+  for (const c of Object.values(st.creatures)) if (!c.dead && !trialAct(st, { type: 'dmActivate', creature: c.id })) out.add('creature:' + c.id);
+  return out.size ? out : null;
+}
+function dmDragTargets(st, uid) {
+  const cr = st.creatures[st.dm.active]; const map = new Map();
+  const taps = [{ kind: 'self' }];
+  const near = new Set([cr.area]);
+  for (const a of adjacentAreas(cr.area)) { near.add(a); for (const b of adjacentAreas(a)) near.add(b); }
+  for (const a of near) if (a !== cr.area) taps.push({ kind: 'area', area: a });
+  for (const x of Object.values(st.heroes)) taps.push({ kind: 'hero', id: x.id });
+  for (const c of Object.values(st.creatures)) if (!c.dead && c.id !== cr.id) taps.push({ kind: 'creature', id: c.id, area: c.area });
+  for (const p of Object.values(st.props)) if (!p.destroyed && E.distance(p.area, cr.area) <= 1) taps.push({ kind: 'prop', id: p.id, area: p.area });
+  for (const t of taps) {
+    const opts = dmOptionsAt(st, t, { uid }).options; if (!opts.length) continue;
+    map.set(t.kind === 'self' ? 'area:' + cr.area : tapKey(t), { tap: t, opts });
+  }
+  return map;
+}
+// The camera follows the DM's turn: the whole level while choosing a creature, a close-up on it once activated,
+// and back to the close-up on the heroes after.
+function dmCamera(st) {
+  const k = st.phase === 'dm' ? (st.dm.active ? 'act:' + st.dm.active : 'pick') : 'hero';
+  if (k === ui.dmCamKey) return;
+  const was = ui.dmCamKey; ui.dmCamKey = k;
+  if (was == null && k === 'hero') return;
+  if (k === 'pick') Object.assign(ui.view, { mode: 'level', dx: 0, dy: 0, scale: 1 });
+  else Object.assign(ui.view, { mode: 'close', dx: 0, dy: 0, scale: 1 });
+}
+function dmDock(st, box) {
+  const cr = st.dm.active && st.creatures[st.dm.active];
+  if (!cr) {
+    const targets = dmActivateTargets(st);
+    box.append(h('div', { class: 'chip-row' },
+      h('div', { class: 'hero-chip dm-chip' }, h('span', { class: 'dm-badge' }, 'DM'),
+        h('span', { class: 'chip-text' }, h('b', {}, 'Dungeon Master'), h('small', {}, `activations left ${st.dm.activationsLeft} · ${st.dm.hand.length} cards`))),
+      h('button', { class: 'end-turn', onclick: () => dispatch({ type: 'dmEndPhase' }) }, 'End DM turn')));
+    const tip = st.dm.activationsLeft <= 0 ? 'No activations left. End the DM turn.' : targets ? 'Tap a glowing creature to activate it.' : 'No creature can act right now.';
+    box.append(h('div', { class: 'dm-tip' }, tip, h('span', { class: 'dm-legend' }, h('i', { class: 'lg-dim' }), 'rooms the heroes have not found', h('i', { class: 'lg-grey' }), 'creatures in a sleeping zone')));
+    if (!targets && st.dm.activationsLeft > 0 && st.dm.hand.length >= 3) {
+      box.append(h('div', { class: 'dm-tip' }, 'Summon a Wolf Hound (discards 3 cards): ', select('summonArea', areaOptions((a) => st.zones[AREAS[a].zone].active)),
+        h('button', { onclick: () => dispatch({ type: 'dmSummon', area: val('summonArea') }) }, 'Summon')));
+    }
+    box.append(dmHandFan(st, false));
+    return;
+  }
+  const d = CREATURES[cr.type]; const cap = E.woundCap(st, cr);
+  box.append(h('div', { class: 'chip-row' },
+    h('button', { class: 'hero-chip dm-chip', onclick: () => { ui.inspect = cr.id; ui.inspectMore = true; render(); } },
+      h('span', { class: 'ci-token' }, d.abbr),
+      h('span', { class: 'chip-text' }, h('b', {}, d.name), h('span', {}, ` Str ${E.statsOf(st, cr).str} `), h('span', { class: 'hearts' }, '♥'.repeat(Math.max(0, cap - cr.wounds)), h('span', { class: 'lost-h' }, '♥'.repeat(Math.min(cap, cr.wounds)))),
+        h('small', {}, `${AREAS[cr.area].name} · plays left ${st.dm.playsLeft}`))),
+    h('button', { class: 'end-turn', onclick: () => dispatch({ type: 'dmEndActivation' }) }, 'Done')));
+  box.append(dmHandFan(st, true));
+}
+function dmHandFan(st, live) {
+  const hand = h('div', { class: 'hand-fan' + (live ? '' : ' idle') });
+  st.dm.hand.forEach((c, i) => {
+    const def = DM_CARDS[c.key]; const t = dmCardText(st, c);
+    const btn = h('button', { class: `hcard dmcard ${(def.type || '').toLowerCase()}${ui.radial && ui.radial.uid === c.uid ? ' armed' : ''}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; } } },
+      h('b', { class: 'hc-name' }, t.name),
+      h('span', { class: 'hc-type' }, t.name !== def.name ? `${def.name} · ${def.type}` : def.type),
+      h('span', { class: 'hc-text' }, t.text));
+    const n = st.dm.hand.length, off = i - (n - 1) / 2;
+    btn.style.setProperty('--rot', `${off * 5}deg`); btn.style.setProperty('--lift', `${Math.abs(off) ** 2 * 5}px`);
+    if (live) enableCardDrag(btn, c.uid);
+    hand.append(btn);
+  });
+  if (!st.dm.hand.length) hand.append(h('div', { class: 'dock-msg' }, 'No cards in hand.'));
+  return hand;
+}
+
 function enableCardDrag(card, uid) {
   // iOS Safari can ignore touch-action and start a native scroll, which cancels the pointer
   // stream mid-drag. Claim upward pulls at the touch level so the drag keeps its events;
@@ -1286,7 +1374,7 @@ function enableCardDrag(card, uid) {
   card.addEventListener('touchend', () => { t0 = null; claimed = false; }, { passive: true });
   card.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    const st = s(); if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) return;
+    const st = s(); if (!dragTurn(st) || blockingPanel(st)) return;
     const sx = e.clientX, sy = e.clientY; let drag = null;
     const begin = () => {
       const board = ui.board; if (!board || !board.live()) return null;
@@ -1446,7 +1534,7 @@ function creatureInfo(st) {
   const c = ui.inspect && st.creatures[ui.inspect];
   if (!c || c.dead || !visibleFn(st)(c.area)) { ui.inspect = null; return null; }
   const d = CREATURES[c.type]; const stt = E.statsOf(st, c); const cap = E.woundCap(st, c);
-  const known = ui.dmEyes || (st.journal && st.journal[c.type]);
+  const known = ui.dmSees || (st.journal && st.journal[c.type]);
   const lore = known && ENEMY_LORE[c.type] ? ENEMY_LORE[c.type].text : null;
   const pips = h('span', { class: 'ci-wounds', title: `${c.wounds} of ${cap} wounds` }, ...Array.from({ length: cap }, (_, i) => h('i', { class: i < c.wounds ? 'hit' : '' })));
   const close = () => { ui.inspect = null; ui.inspectMore = false; render(); };

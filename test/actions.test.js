@@ -92,3 +92,52 @@ test('Sun deck timing: an ordinary one-card flip is on screen about 2.75 s inclu
   assert.equal(sunHoldMs([{ kind: 'tko' }]), SUN_HOLD.knockout);
   assert.ok(SUN_HOLD.knockout > SUN_HOLD.normal);
 });
+
+// ---- the Dungeon Master: an activated creature's cards dropped on the board
+import { dmOptionsAt, dmCardText } from '../src/actions.js';
+import { giveDm } from './helpers.js';
+function dmWith(creatureId, heroArea) {
+  const s = game(); only(s, [creatureId]);
+  const h = startTurn(s, 'troll'); h.hand = [];
+  if (heroArea) place(s, 'troll', heroArea);
+  E.act(s, { type: 'endHeroTurn', hero: 'troll' });
+  for (const z of Object.values(s.zones)) z.active = true;
+  s.dm.activationsLeft = Math.max(1, s.dm.activationsLeft);
+  E.act(s, { type: 'dmActivate', creature: creatureId });
+  s.dm.hand = [];
+  return s;
+}
+
+test('DM: an attack card dropped on a hero attacks; on a room it moves (play beats discard)', () => {
+  const s = dmWith('bw-hall', 'hallway');
+  const atk = giveDm(s, 'dmAttack'); const run = giveDm(s, 'dmFlee');
+  const onHero = dmOptionsAt(s, { kind: 'hero', id: 'troll' }).options;
+  assert.deepEqual(onHero.map((o) => `${optionVerb(o)}/${o.c.uid === atk ? 'atk' : 'flee'}`), ['Attack/atk']);
+  const toRoom = dmOptionsAt(s, { kind: 'area', area: 'receiving' }, { uid: run }).options;
+  assert.deepEqual(toRoom.map((o) => `${optionVerb(o)}/${o.group}`), ['Move/play'], 'Flee plays (no extra card), its discard is hidden');
+  assert.equal(releasePlan(toRoom).kind, 'auto');
+});
+
+test('DM: leaving a fight by discarding takes a second card, named on the option', () => {
+  const s = dmWith('bw-hall', 'hallway');
+  const a = giveDm(s, 'dmAttack'); giveDm(s, 'dmFurious');
+  const opts = dmOptionsAt(s, { kind: 'area', area: 'receiving' }, { uid: a }).options;
+  assert.equal(opts.length, 1);
+  assert.match(opts[0].label, /also discards Attack - Furious/);
+  E.act(s, opts[0].act);
+  assert.equal(s.creatures['bw-hall'].area, 'receiving');
+  assert.equal(s.dm.hand.length, 0);
+});
+
+test('DM: slot cards show and use the activated creature\'s own skill', () => {
+  const s = dmWith('h-mn');
+  const slot = giveDm(s, 'slot1');
+  const txt = dmCardText(s, s.dm.hand.find((c) => c.uid === slot));
+  assert.notEqual(txt.name, 'Slot 1', 'named after the skill');
+  assert.equal(txt.name, 'Bow Shot');
+  // Bow Shot needs line of sight and may not hit its own area; the Mead Hall bays all see each other
+  place(s, 'troll', 'meadCenter');
+  assert.deepEqual(dmOptionsAt(s, { kind: 'hero', id: 'troll' }, { uid: slot }).options.map(optionVerb), ['Bow Shot']);
+  const aim = giveDm(s, 'slot2');
+  assert.deepEqual(dmOptionsAt(s, { kind: 'self' }, { uid: aim }).options.map(optionVerb), ['Take Aim']);
+});

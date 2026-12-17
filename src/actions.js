@@ -1,7 +1,7 @@
 // What a hero's cards can do at a spot on the map, and how the phone UI presents it.
 // Pure rules over the game state (no DOM), so it can be unit tested.
 import { act } from './engine.js';
-import { HERO_CARDS } from './data/cards.js';
+import { HERO_CARDS, DM_CARDS } from './data/cards.js';
 import { HEROES, CREATURES } from './data/units.js';
 import { AREAS, CONNECTIONS } from './data/cellars.js';
 
@@ -90,6 +90,7 @@ export function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) =>
 
 // The verb a player would call an option: what shows on the action pill.
 export function optionVerb(o) {
+  if (o.verb) return o.verb;
   const a = o.act; const def = HERO_CARDS[o.c.key];
   if (a.type === 'discardFor') return { move: 'Move', investigate: a.params.creature ? 'Size up' : 'Investigate', disarm: 'Disarm', snip: 'Snip the beard' }[a.purpose] || 'Discard';
   const p = a.params || {}; const k = def.impl.kind;
@@ -123,4 +124,68 @@ export const SUN_FADE = 300;
 export function sunHoldMs(events) {
   const last = events[events.length - 1];
   return last && (last.kind === 'downed' || last.kind === 'tko') ? SUN_HOLD.knockout : SUN_HOLD.normal;
+}
+
+// ---------------------------------------------------------------- the Dungeon Master's options
+// The activated creature's cards dropped on a spot. Same shape as the heroes' options; each carries its verb.
+// A move out of a fight that needs a second card gets the first other card in hand as that extra discard.
+export function dmOptionsAt(s, tap, { uid = null } = {}) {
+  const cr = s.dm && s.dm.active && s.creatures[s.dm.active];
+  if (!cr) return { options: [], why: '' };
+  const d = CREATURES[cr.type]; const out = [];
+  const add = (c, group, verb, label, act) => out.push({ c, group, verb, label, act });
+  const P = (u, params) => ({ type: 'dmPlayCard', uid: u, params });
+  const dest = tap.kind === 'area' ? tap.area : null;
+  const self = tap.kind === 'self' || (tap.kind === 'area' && tap.area === cr.area) || (tap.kind === 'creature' && tap.id === cr.id);
+  for (const c of s.dm.hand) {
+    if (uid != null && c.uid !== uid) continue;
+    const def = DM_CARDS[c.key]; const im = def.impl;
+    const sk = im.kind === 'slot' ? d.skills[im.slot] || null : null;
+    const atk = im.kind === 'attack' || (im.kind === 'slot' && (!sk || sk.kind === 'attack'));
+    const atkName = sk ? sk.name : def.name.replace('Attack - ', '');
+    if (tap.kind === 'hero') {
+      const nm = HEROES[tap.id].short;
+      if (atk && !(sk && /allIn/.test(sk.targets || ''))) add(c, 'play', atkName, `${atkName}: ${nm}`, P(c.uid, { target: tap.id, area: s.heroes[tap.id].area }));
+      if (atk && sk && sk.targets === 'allInTargetArea') add(c, 'play', atkName, `${atkName}: ${AREAS[s.heroes[tap.id].area].name}`, P(c.uid, { area: s.heroes[tap.id].area }));
+      if (sk && ['lasso', 'snare', 'pursue'].includes(sk.kind)) add(c, 'play', sk.name, `${sk.name}: ${nm}`, P(c.uid, { target: tap.id }));
+    }
+    if (tap.kind === 'creature' && !self && sk && sk.kind === 'whip') add(c, 'play', sk.name, `${sk.name}: ${CREATURES[s.creatures[tap.id].type].name}`, P(c.uid, { target: tap.id }));
+    if (dest && dest !== cr.area) {
+      const adj = adjOf(cr.area).includes(dest); const path = adj ? [dest] : twoStepPath(cr.area, dest);
+      if (im.kind === 'move' && path && path.length <= im.areas) add(c, 'play', 'Move', `${def.name} to ${AREAS[dest].name}`, P(c.uid, { to: path[0], path }));
+      if (adj) add(c, 'discard', 'Move', `Discard to move to ${AREAS[dest].name}`, { type: 'dmDiscardMove', uid: c.uid, to: dest });
+      if (atk && sk && sk.targets === 'allInTargetArea') add(c, 'play', atkName, `${atkName}: ${AREAS[dest].name}`, P(c.uid, { area: dest }));
+    }
+    if (self) {
+      if (sk && sk.kind === 'takeAim') add(c, 'play', sk.name, sk.name, P(c.uid, {}));
+      if (atk && sk && sk.targets === 'allInArea') add(c, 'play', atkName, `${atkName}: everyone here`, P(c.uid, {}));
+      if (im.kind === 'reduce' && im.orNextAttackBonus) add(c, 'play', 'Dig in', 'Dig in (+2 dice on the next attack)', P(c.uid, { digIn: true }));
+    }
+    if (tap.kind === 'prop' && atk) add(c, 'play', 'Smash', `${atkName}: the ${s.props[tap.id].kind}`, P(c.uid, { prop: tap.id }));
+  }
+  const legal = []; let why = ''; const seen = new Set();
+  for (const o of out) {
+    const key = `${o.c.uid}|${o.label}`; if (seen.has(key)) continue;
+    let err = trialAct(s, o.act);
+    if (err && needsExtra(err)) {
+      const other = s.dm.hand.find((x) => x.uid !== o.c.uid);
+      if (other) {
+        const act = o.act.type === 'dmDiscardMove' ? { ...o.act, extra: other.uid } : { ...o.act, params: { ...o.act.params, extraDiscard: other.uid } };
+        const err2 = trialAct(s, act);
+        if (!err2) { legal.push({ ...o, act, label: `${o.label} (also discards ${DM_CARDS[other.key].name})`, extraCard: other.uid }); seen.add(key); continue; }
+        err = err2;
+      }
+    }
+    if (!err) { legal.push(o); seen.add(key); } else if (!why) why = err;
+  }
+  return { options: collapseOptions(legal), why };
+}
+
+// The text a DM card shows for the activated creature: slot cards name that creature's skill.
+export function dmCardText(s, card) {
+  const def = DM_CARDS[card.key]; const cr = s.dm && s.dm.active && s.creatures[s.dm.active];
+  if (def.impl.kind !== 'slot' || !cr) return { name: def.name, text: def.text };
+  const sk = CREATURES[cr.type].skills[def.impl.slot];
+  if (!sk) return { name: def.name, text: 'No skill in this slot: plays as a basic Attack.' };
+  return { name: sk.name, text: `${sk.base != null ? `${sk.base} + ${sk.dice} dice. ` : ''}${sk.text}` };
 }

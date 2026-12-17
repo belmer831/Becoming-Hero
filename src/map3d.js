@@ -221,18 +221,20 @@ function createMap3d() {
   }
   function buildBoard(st, vis) {
     clearBoard();
+    const found = revealedAreas(st);
     for (const [id, a] of Object.entries(AREAS)) {
       const seen = vis(id);
+      const unexplored = seen && ui.dmSees && !found[id]; // shown to the DM, not yet found by the heroes
       if (id === 'distillery') { if (!seen && !vis('eastWing')) continue; } else if (!seen) continue;
       const poly = id === 'eastWing' ? areaPoly(id) : a.poly;
       const holes = id === 'eastWing' ? [AREAS.distillery.poly] : [];
-      const m = new THREE.Mesh(floorGeometry(poly, holes), new THREE.MeshStandardMaterial({ color: seen ? new THREE.Color(ZONE_COLORS[a.zone]).lerp(new THREE.Color('#7a6a58'), 0.45) : '#0b0a09', roughness: 0.95, emissive: '#000000' }));
+      const m = new THREE.Mesh(floorGeometry(poly, holes), new THREE.MeshStandardMaterial({ color: seen ? new THREE.Color(ZONE_COLORS[a.zone]).lerp(new THREE.Color('#7a6a58'), 0.45).lerp(new THREE.Color('#14110e'), unexplored ? 0.6 : 0) : '#0b0a09', roughness: 0.95, emissive: '#000000' }));
       m.receiveShadow = true;
       m.userData = { tap: seen ? { kind: 'area', area: id } : null, key: 'area:' + id, area: id, floor: true };
       board.add(m); if (seen) boardPicks.push(m);
       const line = new THREE.Line(outlineGeometry(poly), new THREE.LineBasicMaterial({ color: '#ffd54a', transparent: true, opacity: 0, depthWrite: false }));
       board.add(line);
-      floors[id] = { mesh: m, line, poly, walls: [], seen };
+      floors[id] = { mesh: m, line, poly, walls: [], seen, unexplored };
       if (seen) {
         const name = a.name.replace('Mead Hall ', '').replace(/[()]/g, '');
         const { tex, aspect } = textTexture(name, { color: 'rgba(43,33,24,.85)' });
@@ -242,7 +244,7 @@ function createMap3d() {
         const [lx, ly] = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);
         lab.position.copy(W3(lx, id === 'eastWing' ? ly : ly - (a.room === 'meadhall' && id !== 'meadCenter' ? 30 : 56), 0.004));
         board.add(lab); floors[id].label = lab;
-        const tag = document.createElement('span'); tag.className = 'room-tag'; tag.textContent = a.name.replace('Mead Hall (', '').replace(')', '');
+        const tag = document.createElement('span'); tag.className = 'room-tag' + (unexplored ? ' unexplored' : ''); tag.textContent = a.name.replace('Mead Hall (', '').replace(')', '');
         floors[id].tag = tag; floors[id].tagAt = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);
       }
     }
@@ -268,7 +270,7 @@ function createMap3d() {
       hit.userData = { tapOwner: g };
       board.add(g); boardPicks.push(hit);
     }
-    const powderKnown = ui.dmEyes || st.flags.powderKnown;
+    const powderKnown = ui.dmSees || st.flags.powderKnown;
     for (const p of Object.values(st.props)) {
       if (p.destroyed || !vis(p.area)) continue;
       const g = propMesh(p, powderKnown); const [x, y] = propPos(p);
@@ -285,7 +287,7 @@ function createMap3d() {
     if (ds.open) { const hinge = new THREE.Group(); hinge.position.set(-dw / 2, 0, 0); slab.position.set(dw * 0.475, WALL_H * 0.475, 0); hinge.add(slab); hinge.rotation.y = -1.3; g.add(hinge); }
     else { slab.position.y = WALL_H * 0.475; g.add(slab); }
     if (ds.locked) { const lock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, WALL_T), mat('#e0b040', { metalness: 0.8, roughness: 0.3 })); lock.position.set(0, WALL_H * 0.5, 0); g.add(lock); }
-    if (ds.springArmed && (ui.dmEyes || st.flags.springKnown)) { const w = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture('⚠', { font: '700 90px sans-serif', color: '#ffcc00', w: 128, h: 128 }).tex })); w.scale.set(0.2, 0.2, 1); w.position.y = 0.32; g.add(w); }
+    if (ds.springArmed && (ui.dmSees || st.flags.springKnown)) { const w = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture('⚠', { font: '700 90px sans-serif', color: '#ffcc00', w: 128, h: 128 }).tex })); w.scale.set(0.2, 0.2, 1); w.position.y = 0.32; g.add(w); }
     const hit = new THREE.Mesh(new THREE.BoxGeometry(dw, 0.3, 0.2), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.12; g.add(hit);
     const ring = ringMesh(0.2, 0.25); g.add(ring);
     g.userData = { tap: { kind: 'door', door: c.id }, key: 'door:' + c.id, ring, at: [x, y] };
@@ -307,9 +309,12 @@ function createMap3d() {
         p.userData.at = [x, y];
       }
       const hero = !u.type;
-      p.userData.body.material.color.set(hero ? HEROES[u.id].color : (u.asleep ? '#5b5858' : '#2c2a2a'));
+      // the DM's view: creatures whose zone is not active yet are greyed (they cannot act)
+      const dormant = !hero && ui.dmSees && !st.zones[AREAS[u.area].zone].active;
+      p.userData.body.material.color.set(hero ? HEROES[u.id].color : (u.asleep ? '#5b5858' : dormant ? '#6d6862' : '#2c2a2a'));
+      p.userData.face.material.opacity = dormant ? 0.55 : 1; p.userData.dormant = dormant;
       p.rotation.z = hero && u.downed ? Math.PI / 2.4 : 0;
-      p.userData.face.material.opacity = hero && u.downed ? 0.6 : 1;
+      if (hero) p.userData.face.material.opacity = u.downed ? 0.6 : 1;
       const active = hero && st.activeHero === u.id; const picked = ui.sel.target === u.id || ui.inspect === u.id;
       p.userData.baseRing = active || picked; p.userData.baseColor = picked ? '#ffff66' : '#ffffff';
       woundTag(p, u);
@@ -541,6 +546,8 @@ function createMap3d() {
     areaCentre: (id) => { const [x, y] = tapPoint(s(), { kind: 'area', area: id }); return project(x, y); },
     ghosts: () => board.children.filter((o) => o.userData.ghost).map((o) => o.userData.key),
     floors: () => Object.keys(floors).filter((id) => floors[id].seen),
+    unexplored: () => Object.keys(floors).filter((id) => floors[id].unexplored),
+    dormant: () => Object.keys(pawns).filter((id) => pawns[id].userData.dormant),
     revealing: () => Object.keys(floors).filter((id) => revealing(id)),
     floorOpacity: (id) => (floors[id] ? (floors[id].mesh.material.transparent ? floors[id].mesh.material.opacity : 1) : null),
     moving: (id) => !!glides[id],
@@ -565,7 +572,7 @@ function createMap3d() {
     sync(st, vis) {
       st0 = st;
       const key = [Object.keys(AREAS).filter((id) => vis(id)).join(','), JSON.stringify(st.doors), Object.values(st.props).filter((p) => p.destroyed).map((p) => p.id).join(','),
-        ui.dmEyes, st.flags.hiddenDoorKnown, st.flags.powderKnown, st.flags.springKnown].join('|');
+        ui.dmSees, Object.keys(revealedAreas(st)).length, st.flags.hiddenDoorKnown, st.flags.powderKnown, st.flags.springKnown].join('|');
       if (key !== boardKey) { boardKey = key; buildBoard(st, vis); }
       syncUnits(st, vis);
       cameraGoal(st);
