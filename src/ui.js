@@ -87,6 +87,7 @@ function render() {
   const root = $('#app'); root.innerHTML = ''; root.className = 'play';
   const st = s();
   root.append(hud(st));
+  ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets : null;
   root.append(mapView(st));
   root.append(dock(st));
   const block = blockingPanel(st);
@@ -192,7 +193,7 @@ function mapView(st) {
   for (const [id, a] of Object.entries(AREAS)) {
     if (id === 'distillery' || !vis(id)) continue;
     const zone = st.zones[a.zone];
-    g.append(svg('polygon', { points: areaPoly(id).map((p) => p.join(',')).join(' '), fill: ZONE_COLORS[a.zone], stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === id ? ' picked' : ''), onclick: () => pickArea(id) },
+    g.append(svg('polygon', { points: areaPoly(id).map((p) => p.join(',')).join(' '), fill: ZONE_COLORS[a.zone], stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === id ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + id) ? ' targetable' : ''), onclick: () => pickArea(id) },
       svg('title', {}, `${a.name} — ${a.zone} zone${zone.active ? ' (active)' : ''}${zone.cleared ? ' (cleared)' : ''}`)));
   }
   // distillery sits inside the east wing: unseen, it is a dark hole
@@ -212,6 +213,7 @@ function mapView(st) {
     if (p.destroyed || !vis(p.area)) continue;
     const [cx, cy] = propPos(p);
     const powder = p.powder && (ui.dmEyes || st.flags.powderKnown);
+    if (ui.cardTargets && ui.cardTargets.has('prop:' + p.id)) g.append(svg('circle', { cx, cy, r: 28, class: 'target-ring' }));
     g.append(svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, rx: p.kind === 'keg' || p.kind === 'greatKeg' ? 16 : 4, fill: powder ? '#2b2b2b' : '#bbb', stroke: ui.sel.prop === p.id ? '#ff0' : powder ? '#d33' : '#555', 'stroke-width': 4, class: 'prop', onclick: () => { ui.sel.prop = p.id; mapTap({ kind: 'prop', id: p.id, area: p.area }); } }, svg('title', {}, `${p.kind}${powder ? ' (black powder!)' : ''}`)));
   }
   // doors between seen areas
@@ -230,7 +232,7 @@ function mapView(st) {
     const ds = st.doors[gd.c.id];
     const [x, y] = gd.c.door.at;
     const picked = ui.sel.to === gd.to;
-    g.append(svg('g', { class: 'ghost-door' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); pickArea(gd.to, gd.c.id); } },
+    g.append(svg('g', { class: 'ghost-door' + (picked ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + gd.to) ? ' targetable' : ''), onclick: (e) => { e.stopPropagation(); pickArea(gd.to, gd.c.id); } },
       svg('circle', { cx: x, cy: y, r: 30, class: 'ghost-ring' }),
       svg('circle', { cx: x, cy: y, r: 13, fill: ds.locked ? '#c33' : ds.hidden ? '#7a5' : '#777', stroke: '#111', 'stroke-width': 3 }),
       svg('text', { x, y: y + 6, 'text-anchor': 'middle', class: 'ghost-q' }, '?'),
@@ -255,6 +257,7 @@ function mapView(st) {
       const hero = !u.type;
       const picked = ui.sel.target === u.id;
       g.append(svg('g', { class: 'token' + (picked ? ' picked' : ''), onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; mapTap({ kind: hero ? 'hero' : 'creature', id: u.id, area: u.area }); } },
+        ui.cardTargets && ui.cardTargets.has((hero ? 'hero:' : 'creature:') + u.id) ? svg('circle', { cx: x, cy: y, r: 31, class: 'target-ring' }) : null,
         hero ? heroToken(u.id, x, y, u.downed) : svg('circle', { cx: x, cy: y, r: 23, fill: u.asleep ? '#666' : '#222' }),
         svg('circle', { cx: x, cy: y, r: 23, fill: 'none', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : hero ? HEROES[u.id].color : '#000', 'stroke-width': picked ? 6 : hero ? 4 : 3 }),
         hero ? null : svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, CREATURES[u.type].abbr),
@@ -876,8 +879,10 @@ function mapTap(tap) {
   const st = s();
   if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) { render(); return; }
   if (tap.kind === 'hero' && tap.id === st.activeHero) tap = { kind: 'self' };
+  if (ui.sheet && ui.sheet.kind === 'card') ui.armed = ui.sheet.uid;
   const { options } = contextOptions(st, tap);
-  if (ui.armed && options.length === 1 && !options[0].extra) { const a = options[0].act; ui.armed = null; dispatch(a); return; }
+  const plays = options.filter((o) => o.group === 'play');
+  if (ui.armed && plays.length === 1 && !plays[0].extra) { const a = plays[0].act; ui.armed = null; ui.sheet = null; dispatch(a); return; }
   ui.sheet = { kind: 'context', tap };
   render();
 }
@@ -911,27 +916,7 @@ function sheetFor(st, sh) {
       if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, `Str ${stt.str} · Health ${E.woundCap(st, c)}${ui.dmEyes || st.journal?.[c.type] ? ` · ${(ENEMY_LORE[c.type] || {}).text || ''}` : ''}`)); }
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
-    case 'card': {
-      if (!hero) return null;
-      const c = hero.hand.find((x) => x.uid === sh.uid); if (!c) return null;
-      const def = HERO_CARDS[c.key]; const kw = def.keywords || [];
-      const opts = cardOptions(st, c.uid);
-      const play = opts.filter((o) => o.group === 'play'); const disc = opts.filter((o) => o.group === 'discard');
-      const row = (o) => h('button', { class: 'opt' + (o.group === 'discard' ? ' disc' : ''), onclick: () => runOption(o) }, h('span', { class: 'opt-label' }, o.group === 'discard' ? o.label.replace(/^Discard to (\w)/, (_, ch) => ch.toUpperCase()) : o.label, o.extra ? h('small', {}, ' + discard one more card (leaving a fight)') : null));
-      const sec = (title, kids, note) => h('div', { class: 'opt-sec' }, h('h4', {}, title), kids.length ? h('div', { class: 'opt-group' }, kids) : null, note ? h('p', { class: 'small muted' }, note) : null);
-      const instant = ['reduce', 'negate', 'takeCover'].includes(def.impl.kind) || kw.includes('Tuck and Roll') || (def.type === 'Instant' && def.impl.kind === 'status');
-      const extras = [];
-      if (kw.includes('Trade In Value')) extras.push(h('button', { class: 'opt', onclick: () => { ui.sheet = null; dispatch({ type: 'tradeIn', hero: hero.id, uid: c.uid }); } }, h('span', { class: 'opt-label' }, 'Trade in: discard it and draw a new card', h('small', {}, 'Trade In Value'))));
-      if (kw.includes('Helter Skelter')) extras.push(h('button', { class: 'opt', onclick: () => { ui.sheet = null; dispatch({ type: 'helterSkelter', hero: hero.id, uid: c.uid }); } }, h('span', { class: 'opt-label' }, 'Helter Skelter: discard it, shuffle your discards into your deck, draw two')));
-      extras.push(h('button', { class: 'opt', onclick: () => { ui.endDiscards.has(c.uid) ? ui.endDiscards.delete(c.uid) : ui.endDiscards.add(c.uid); render(); } }, h('span', { class: 'opt-label' }, ui.endDiscards.has(c.uid) ? 'Keep it when the turn ends' : 'Discard it when the turn ends', h('small', {}, 'At the end of your turn you may discard any cards, then draw back up to three.'))));
-      const left = E.playLimit(st, hero) - hero.played;
-      return sheetView(null, h('div', { class: 'card-sheet' }, cardFace(def),
-        sec('Play it', play.map(row), play.length ? `${left} of ${E.playLimit(st, hero)} plays left this turn.${kw.includes('Piggyback') ? ' Piggyback: does not count toward the limit.' : ''}` : instant ? 'Played when someone is attacked: it shows up on the attack screen.' : (cardWhy(st, c.uid) || 'Nothing to play it on from here right now.')),
-        sec('Or discard it to…', disc.map(row), disc.length ? 'Any card can be discarded to move one area, investigate, or disarm a trap.' : 'No discard actions available.'),
-        instant && play.length ? h('p', { class: 'small muted' }, 'You can also hold it for when someone is attacked.') : null,
-        kw.includes('Steroids') ? h('p', { class: 'small muted' }, 'Steroids: discard after an attack roll for +1 damage. Use the manual tools for now.') : null,
-        sec('Other', extras)));
-    }
+    case 'card': return floatingCard(st, sh.uid);
     case 'extra': {
       const used = sh.act.uid;
       return sheetView('Leaving a fight costs one more card', h('div', { class: 'opts' }, hero.hand.filter((c) => c.uid !== used).map((c) =>
@@ -979,15 +964,53 @@ function cardTaps(st) {
   for (const x of Object.values(st.heroes)) if (x.id !== hero.id) taps.push({ kind: 'hero', id: x.id });
   return taps;
 }
-function cardOptions(st, uid) {
-  const out = []; const seen = new Set();
+function tapKey(tap) {
+  if (tap.kind === 'area') return 'area:' + tap.area;
+  if (tap.kind === 'door') return 'door:' + tap.door;
+  if (tap.kind === 'self') return 'self';
+  return tap.kind + ':' + tap.id;
+}
+function cardOptionsDetailed(st, uid) {
+  const out = []; const seen = new Set(); const targets = new Set();
   for (const tap of cardTaps(st)) {
-    for (const o of contextOptions(st, tap.onlyDoor ? { kind: 'door', door: tap.door, doorOnly: true } : tap, uid).options) {
+    for (const o of contextOptions(st, tap.onlyDoor ? { kind: 'door', door: tap.door } : tap, uid).options) {
       if (tap.onlyDoor && !/door/i.test(o.label)) continue;
+      if (o.group === 'play') targets.add(tapKey(tap));
       const k = o.group + '|' + o.label; if (seen.has(k)) continue; seen.add(k); out.push(o);
     }
   }
-  return out;
+  return { options: out, targets };
+}
+function cardOptions(st, uid) { return cardOptionsDetailed(st, uid).options; }
+
+// A tapped card floats over the lower half of the screen as a card; the map above stays live.
+function floatingCard(st, uid) {
+  const hero = st.heroes[st.activeHero]; if (!hero) return null;
+  const c = hero.hand.find((x) => x.uid === uid); if (!c) return null;
+  const def = HERO_CARDS[c.key]; const kw = def.keywords || [];
+  const opts = cardOptions(st, c.uid);
+  const play = opts.filter((o) => o.group === 'play'); const disc = opts.filter((o) => o.group === 'discard');
+  const close = () => { ui.sheet = null; ui.armed = null; render(); };
+  const chip = (o) => h('button', { class: 'fc-opt' + (o.group === 'discard' ? ' disc' : ''), onclick: () => runOption(o) }, o.group === 'discard' ? o.label.replace(/^Discard to (\w)/, (_, ch) => ch.toUpperCase()) : o.label, o.extra ? h('small', {}, ' +1 discard') : null);
+  const instant = ['reduce', 'negate', 'takeCover'].includes(def.impl.kind) || kw.includes('Tuck and Roll') || (def.type === 'Instant' && def.impl.kind === 'status');
+  const other = [];
+  if (kw.includes('Trade In Value')) other.push(h('button', { class: 'fc-opt', onclick: () => { ui.sheet = null; dispatch({ type: 'tradeIn', hero: hero.id, uid: c.uid }); } }, 'Trade in, draw a new card'));
+  if (kw.includes('Helter Skelter')) other.push(h('button', { class: 'fc-opt', onclick: () => { ui.sheet = null; dispatch({ type: 'helterSkelter', hero: hero.id, uid: c.uid }); } }, 'Helter Skelter: reshuffle, draw two'));
+  other.push(h('button', { class: 'fc-opt quiet', onclick: () => { ui.endDiscards.has(c.uid) ? ui.endDiscards.delete(c.uid) : ui.endDiscards.add(c.uid); render(); } }, ui.endDiscards.has(c.uid) ? '✓ Discard when the turn ends' : 'Discard when the turn ends'));
+  const left = E.playLimit(st, hero) - hero.played;
+  return h('div', { class: `float-card ${(def.type || '').toLowerCase()}`, role: 'dialog', 'aria-label': def.name },
+    h('div', { class: 'fc-head' }, h('div', {}, h('b', {}, def.name), h('small', {}, `${def.type}${def.level ? ' · Lvl ' + def.level : ''}${def.impl && def.impl.base != null ? ` · ${def.impl.base} + roll` : ''}`)),
+      def.cost != null ? h('span', { class: 'fc-cost', title: 'Cost in kills' }, def.cost) : null,
+      h('button', { class: 'fc-close', title: 'Put the card back', onclick: close }, '×')),
+    h('div', { class: 'fc-body' },
+      h('p', { class: 'fc-text' }, def.text),
+      kw.length ? h('div', { class: 'card-kw' }, kw.map((k) => h('span', { title: SUPPLEMENTAL[k] || '' }, k))) : null,
+      h('div', { class: 'fc-sec' }, h('h4', {}, 'Play it', h('small', {}, ` · ${left} of ${E.playLimit(st, hero)} plays left`)),
+        play.length ? h('div', { class: 'fc-opts' }, play.map(chip)) : h('p', { class: 'fc-note' }, instant ? 'Played when someone is attacked: it appears on the attack screen.' : (cardWhy(st, c.uid) || 'Nothing in reach right now.')),
+        play.length ? h('p', { class: 'fc-note' }, 'Or tap a glowing target on the map.') : null),
+      h('div', { class: 'fc-sec' }, h('h4', {}, 'Or discard it to…'), disc.length ? h('div', { class: 'fc-opts' }, disc.map(chip)) : h('p', { class: 'fc-note' }, 'No discard actions available.')),
+      kw.includes('Steroids') ? h('p', { class: 'fc-note' }, 'Steroids: discard after an attack roll for +1 damage (manual tools for now).') : null,
+      h('div', { class: 'fc-sec' }, h('div', { class: 'fc-opts' }, other))));
 }
 function cardWhy(st, uid) {
   for (const tap of cardTaps(st)) { const r = contextOptions(st, tap, uid); if (r.why) return r.why; }
