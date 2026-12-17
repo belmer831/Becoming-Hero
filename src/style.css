@@ -396,3 +396,12 @@ select,input{font-size:16px}
 /* 3D map canvas fills the map area */
 .play .map-wrap.map3d{background:#0e0c0a}
 .play .map-wrap.map3d canvas.map3d-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+
+/* a move card with rooms left (Charge) */
+.move-on{position:absolute;left:10px;bottom:12px;max-width:calc(100% - 84px);z-index:7;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:999px;background:rgba(20,16,12,.9);border:1px solid #e0b040;color:#f8ecd2;font-size:14px;box-shadow:0 6px 16px rgba(0,0,0,.5)}
+.move-on b{color:#ffd54a}
+.move-stop{white-space:nowrap;flex:none;border:1px solid #e0b040;background:#2a2118;color:#ffd54a;border-radius:999px;padding:6px 12px;font:inherit;font-weight:700}
+
+/* whole-level view: room names as fixed-size labels over the top-down board */
+.room-tags{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:hidden}
+.room-tag{position:absolute;left:0;top:0;font:600 11px/1.1 'Alegreya Sans',sans-serif;color:#f8ecd2;background:rgba(20,16,12,.72);padding:2px 6px;border-radius:6px;white-space:nowrap;text-shadow:0 1px 2px #000}

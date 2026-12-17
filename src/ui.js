@@ -87,7 +87,7 @@ function render() {
   const root = $('#app'); root.innerHTML = ''; root.className = 'play';
   const st = s();
   root.append(hud(st));
-  ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets : null;
+  ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets : moveOnTargets(st);
   const mv = ui.map3d && typeof THREE !== 'undefined' && map3dSupported() ? map3dView(st) : mapView(st);
   root.append(mv);
   root.append(dock(st));
@@ -337,13 +337,33 @@ function mapView(st) {
 }
 const zoomBy = (f) => { ui.view.scale = Math.min(4, Math.max(0.5, ui.view.scale * f)); render(); };
 // Everything that floats over the map, whichever renderer draws it.
+// A move card with areas left (Charge): the rooms the hero can keep going into.
+function moveOnTargets(st) {
+  const hero = st.phase === 'hero' && st.activeHero && st.heroes[st.activeHero];
+  if (!hero || !hero.moveLeft || blockingPanel(st)) return null;
+  const out = new Set();
+  for (const c of CONNECTIONS) {
+    const to = c.a === hero.area ? c.b : c.b === hero.area ? c.a : null;
+    if (to && !trialAct(st, { type: 'continueMove', hero: hero.id, to })) out.add('area:' + to);
+  }
+  return out.size ? out : null;
+}
+function moveOnBar(st) {
+  const hero = st.phase === 'hero' && st.activeHero && st.heroes[st.activeHero];
+  if (!hero || !hero.moveLeft || blockingPanel(st)) return null;
+  const n = hero.moveLeft.n; const any = moveOnTargets(st);
+  return h('div', { class: 'move-on' },
+    h('span', {}, h('b', {}, hero.moveLeft.card), any ? ` · ${n} more room${n > 1 ? 's' : ''}: tap a glowing room` : ' · nowhere left to go'),
+    (() => { const b = h('button', { class: 'move-stop' }, 'Stop here'); pressable(b, () => dispatch({ type: 'stopMove', hero: hero.id })); return b; })());
+}
+
 function mapChrome(st, mapEl, extraClass = '') {
   const fab = h('div', { class: 'map-fab' },
     findingsFor(st, selectedArea(st)).length ? h('button', { class: 'eye-drawer', title: 'What you found here', onclick: () => { ui.findOpen = selectedArea(st); render(); } }, html(EYE_SVG)) : null,
     h('button', { title: ui.view.mode === 'close' ? 'Show the whole level' : 'Close-up on the active hero', onclick: () => { ui.view.mode = ui.view.mode === 'close' ? 'level' : 'close'; render(); } }, ui.view.mode === 'close' ? '⤢' : '⌖'),
     h('button', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
     h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'));
-  const wrap = h('div', { class: 'map-wrap' + extraClass }, mapEl, fab, toastView(st), discoveredBanner());
+  const wrap = h('div', { class: 'map-wrap' + extraClass }, mapEl, fab, toastView(st), discoveredBanner(), moveOnBar(st));
   const rad = radialMenu(st, null, wrap); if (rad) wrap.append(rad);
   const ci = creatureInfo(st); if (ci) wrap.append(ci);
   return wrap;
@@ -958,6 +978,9 @@ function mapTap(tap) {
   ui.inspect = tap.kind === 'creature' ? tap.id : null;
   if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) { render(); return; }
   if (tap.kind === 'hero' && tap.id === st.activeHero) tap = { kind: 'self' };
+  // keep going with a move card (Charge) by tapping a glowing room
+  const moveOn = !ui.armed && !(ui.sheet && ui.sheet.kind === 'card') && tap.kind === 'area' ? moveOnTargets(st) : null;
+  if (moveOn && moveOn.has('area:' + tap.area)) { dispatch({ type: 'continueMove', hero: st.activeHero, to: tap.area }); return; }
   if (ui.sheet && ui.sheet.kind === 'card') ui.armed = ui.sheet.uid;
   if (ui.armed) {
     // a card picked up from the hand, then a tap on its target

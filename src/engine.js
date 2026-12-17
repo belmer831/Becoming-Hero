@@ -249,6 +249,7 @@ function spendPlay(s, h, def) {
 export function endHeroTurn(s, id, discardUids = []) {
   if (s.pending || s.prompt) fail('Resolve the open roll or question first.');
   const h = s.heroes[id];
+  h.moveLeft = null;
   for (const uid of discardUids) h.discard.push(takeFromHand(h, uid));
   withRng(s, (rng) => drawCards(s, rng, h, Math.max(0, 3 - h.hand.length)));
   if (h.poisoned) applyWounds(s, h, 1, null, 'poison');
@@ -679,8 +680,10 @@ function resolveHeroCard(s, h, def, impl, p) {
     case 'move': {
       const path = p.path || [p.to];
       if (path.length > impl.areas) fail(`Move up to ${impl.areas} area(s).`);
-      heroMove(s, h, path, impl.ignoreFight, p);
+      const ok = heroMove(s, h, path, impl.ignoreFight, p);
       if (impl.nextAttackBonus) h.nextAttackBonus += impl.nextAttackBonus;
+      // Moved fewer areas than the card allows: the hero may keep going, one room at a time.
+      if (ok && path.length < impl.areas && !h.downed && !s.result) h.moveLeft = { n: impl.areas - path.length, ignoreFight: !!impl.ignoreFight, card: def.name };
       return;
     }
     case 'moveAttack': {
@@ -726,8 +729,24 @@ function heroMove(s, h, path, ignoreFight, p) {
     if (!p.extraDiscard) fail('Leaving a fight costs a second discarded card.');
     h.discard.push(takeFromHand(h, p.extraDiscard));
   }
-  moveHero(s, h, path);
+  return moveHero(s, h, path);
 }
+
+// Keep going with a move card that still has areas left (Charge: "move through up to two areas").
+export function continueMove(s, id, to) {
+  const h = requireActive(s, id);
+  const ml = h.moveLeft; if (!ml || ml.n < 1) fail('No movement left.');
+  if (s.pending || s.prompt) fail('Resolve the open roll or question first.');
+  if (h.snared) fail('Snared: no moving this turn.');
+  if (!ml.ignoreFight && inFight(s, h)) fail('Leaving a fight ends the move.');
+  const was = h.area === 'distillery';
+  const ok = moveHero(s, h, [to]);
+  ml.n--; if (!ok || ml.n < 1 || h.downed) h.moveLeft = null;
+  log(s, `${HEROES[id].short} keeps going with ${ml.card}.`, 'play');
+  afterHeroAction(s, h, was);
+  return s;
+}
+export function stopMove(s, id) { const h = s.heroes[id]; if (h) h.moveLeft = null; return s; }
 
 function reviveHero(s, h, allyId, viaItem) {
   const ally = s.heroes[allyId];
@@ -1210,8 +1229,13 @@ export function manual(s, action) {
 
 // ------------------------------------------------------------------ dispatcher
 
+// Any other hero or DM action ends a move that still had areas left.
+const KEEPS_MOVE = new Set(['continueMove', 'answerPrompt', 'resolveAttack', 'rebound', 'skipRebound', 'manual']);
 export function act(s, a) {
+  if (!KEEPS_MOVE.has(a.type)) for (const h of Object.values(s.heroes)) h.moveLeft = null;
   switch (a.type) {
+    case 'continueMove': return continueMove(s, a.hero, a.to);
+    case 'stopMove': return stopMove(s, a.hero);
     case 'startHeroTurn': return startHeroTurn(s, a.hero);
     case 'playCard': return playCard(s, a.hero, a.uid, a.params);
     case 'discardFor': return discardFor(s, a.hero, a.uid, a.purpose, a.params);

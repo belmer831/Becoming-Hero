@@ -276,3 +276,25 @@ test('player view: revealing an area already on the list still opens up the rest
   assert.deepEqual(Object.keys(s.revealed).sort(), ['meadCenter', 'meadEast', 'meadNorth', 'meadSouth', 'meadWest']);
   assert.ok(CONNECTIONS.filter((c) => /^o-m/.test(c.id)).every((c) => c.door === null), 'bays open straight onto the centre');
 });
+
+test('Charge into one room, then keep going into a second room; any other action ends the move', () => {
+  const s = game(); startTurn(s, 'troll');
+  const uid = give(s, 'troll', 'charge');
+  E.act(s, { type: 'playCard', hero: 'troll', uid, params: { to: 'hallway', path: ['hallway'] } });
+  assert.equal(s.heroes.troll.area, 'hallway');
+  assert.deepEqual(s.heroes.troll.moveLeft, { n: 1, ignoreFight: true, card: 'Charge' });
+  // the Brew-zur in the Hallway does not hold a charging troll
+  E.act(s, { type: 'continueMove', hero: 'troll', to: 'meadWest' });
+  assert.equal(s.heroes.troll.area, 'meadWest');
+  assert.equal(s.heroes.troll.moveLeft, null, 'both areas used');
+  assert.throws(() => E.act(s, { type: 'continueMove', hero: 'troll', to: 'hallway' }), /No movement left/);
+  // stopping early, or playing anything else, ends the move
+  const s2 = game(); startTurn(s2, 'troll');
+  E.act(s2, { type: 'playCard', hero: 'troll', uid: give(s2, 'troll', 'charge'), params: { to: 'hallway', path: ['hallway'] } });
+  E.act(s2, { type: 'stopMove', hero: 'troll' });
+  assert.equal(s2.heroes.troll.moveLeft, null);
+  const s3 = game(); startTurn(s3, 'troll');
+  E.act(s3, { type: 'playCard', hero: 'troll', uid: give(s3, 'troll', 'charge'), params: { to: 'hallway', path: ['hallway'] } });
+  E.act(s3, { type: 'discardFor', hero: 'troll', uid: give(s3, 'troll', 'basic'), purpose: 'investigate', params: {} });
+  assert.equal(s3.heroes.troll.moveLeft, null);
+});

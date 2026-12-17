@@ -187,7 +187,9 @@ function createMap3d() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#0e0c0a');
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
+  const persp = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60); ortho.up.set(0, 0, -1); // straight down, north at the top
+  let camera = persp; let camMode = 'close';
   scene.add(new THREE.HemisphereLight('#fff4dc', '#2a2018', 1.25));
   const sun = new THREE.DirectionalLight('#ffe9c4', 1.5); sun.position.set(-3, 8, 5); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 30 });
@@ -203,6 +205,7 @@ function createMap3d() {
   const cam = { target: new THREE.Vector3(), dist: 8, want: new THREE.Vector3(), wantDist: 8, init: false };
   const marked = { 'drag-target': new Set(), 'drag-snap': new Set() };
   let running = false; let until = 0; let wrapEl = null;
+  const tagsEl = document.createElement('div'); tagsEl.className = 'room-tags';
 
   const tapMark = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.34, 48), new THREE.MeshBasicMaterial({ color: '#ffd54a', transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
   tapMark.rotation.x = -Math.PI / 2; tapMark.visible = false; scene.add(tapMark);
@@ -213,6 +216,7 @@ function createMap3d() {
       o.traverse((n) => { if (n.geometry) n.geometry.dispose(); if (n.material && !isShared(n.material)) { if (n.material.map) n.material.map.dispose(); n.material.dispose(); } });
     }
     for (const k of Object.keys(floors)) delete floors[k];
+    tagsEl.textContent = '';
     boardPicks = [];
   }
   function buildBoard(st, vis) {
@@ -238,6 +242,8 @@ function createMap3d() {
         const [lx, ly] = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);
         lab.position.copy(W3(lx, id === 'eastWing' ? ly : ly - (a.room === 'meadhall' && id !== 'meadCenter' ? 30 : 56), 0.004));
         board.add(lab); floors[id].label = lab;
+        const tag = document.createElement('span'); tag.className = 'room-tag'; tag.textContent = a.name.replace('Mead Hall (', '').replace(')', '');
+        floors[id].tag = tag; floors[id].tagAt = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);
       }
     }
     for (const r of wallRuns(st, vis)) {
@@ -321,18 +327,37 @@ function createMap3d() {
   }
   const pickList = () => boardPicks.concat(Object.values(pawns).flatMap((p) => [p.userData.body, p.userData.head]));
 
+  // Close-up: a fixed zoom (labels stay readable) centred on the active hero's room; pan to look around.
+  // Whole level: an orthographic camera looking straight down that fits every known room.
+  const CLOSE_VIEW_W = 4.4; // world units across the narrow side of the screen (about 440 map px)
   function cameraGoal(st) {
+    const level = ui.view.mode === 'level';
+    if ((level ? 'level' : 'close') !== camMode) { camMode = level ? 'level' : 'close'; camera = level ? ortho : persp; cam.init = false; }
     const [x0, y0, x1, y1] = baseBox(st);
     const cx = (x0 + x1) / 2 + ui.view.dx, cy = (y0 + y1) / 2 + ui.view.dy;
-    const w = (x1 - x0) * S3, hgt = (y1 - y0) * S3;
-    const t = Math.tan((camera.fov * Math.PI) / 360);
-    const k = ui.view.mode === 'level' ? 0.56 : 0.38; // whole level: fit it all; close-up: lean in
-    const fit = Math.max((hgt * k * 0.95) / t, ((w / (camera.aspect || 1)) * k) / t, 1.6);
-    cam.want.copy(W3(cx, cy)); cam.wantDist = fit / ui.view.scale;
+    const aspect = persp.aspect || 1;
+    if (level) {
+      const w = (x1 - x0) * S3, hgt = (y1 - y0) * S3;
+      // a tall phone screen turns the wide Cellars a quarter turn: east at the top, the Entrance at the bottom
+      const turn = aspect < 1; ortho.up.set(turn ? 1 : 0, 0, turn ? 0 : -1);
+      const [across, along] = turn ? [hgt, w] : [w, hgt];
+      cam.wantDist = (Math.max(along / 2, across / 2 / aspect) * 1.06) / ui.view.scale; // half the visible height
+    } else {
+      const t = Math.tan((persp.fov * Math.PI) / 360);
+      const halfH = Math.max(CLOSE_VIEW_W / Math.min(aspect, 1), CLOSE_VIEW_W * 0.8) / 2;
+      cam.wantDist = halfH / t / ui.view.scale;
+    }
+    cam.want.copy(W3(cx, cy));
     if (!cam.init) { cam.target.copy(cam.want); cam.dist = cam.wantDist; cam.init = true; }
   }
   const PITCH = 0.98, YAW = 0.16; // looking down about 56 degrees, turned a little
   function placeCamera() {
+    if (camera === ortho) {
+      const a = persp.aspect || 1; const hh = cam.dist;
+      Object.assign(ortho, { left: -hh * a, right: hh * a, top: hh, bottom: -hh }); ortho.updateProjectionMatrix();
+      ortho.position.set(cam.target.x, 20, cam.target.z); ortho.lookAt(cam.target.x, 0, cam.target.z); ortho.updateMatrixWorld();
+      return;
+    }
     const off = new THREE.Vector3(Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(YAW) * Math.cos(PITCH)).multiplyScalar(cam.dist);
     camera.position.copy(cam.target).add(off); camera.lookAt(cam.target); camera.updateMatrixWorld();
   }
@@ -340,7 +365,7 @@ function createMap3d() {
     if (!wrapEl || !canvas.isConnected) return;
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
     const cur = renderer.getSize(new THREE.Vector2());
-    if (cur.x !== w || cur.y !== h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (st0) { cam.init = false; cameraGoal(st0); } }
+    if (cur.x !== w || cur.y !== h) { renderer.setSize(w, h, false); persp.aspect = w / h; persp.updateProjectionMatrix(); if (st0) { cam.init = false; cameraGoal(st0); } }
   }
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const smooth = (a, b, t) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -385,7 +410,7 @@ function createMap3d() {
     }
     for (const o of board.children) {
       const d = o.userData; if (!d || !d.key) continue;
-      if (d.ghost) { d.halo.material.color.set(snap.has(d.key) ? '#fff2a8' : '#e0b040'); d.halo.scale.setScalar(snap.has(d.key) ? 1.3 : tgt.has(d.key) ? 1 + 0.15 * pulse : 1); continue; }
+      if (d.ghost) { d.halo.material.color.set(snap.has(d.key) ? '#fff2a8' : '#e0b040'); d.halo.scale.setScalar(snap.has(d.key) ? 1.3 : tgt.has(d.key) || card.has(d.key) ? 1 + 0.15 * pulse : 1); continue; }
       if (d.ring) { const on = snap.has(d.key) || tgt.has(d.key) || card.has(d.key); d.ring.visible = on; if (on) d.ring.material.opacity = snap.has(d.key) ? 1 : 0.5 + 0.4 * pulse; }
     }
     for (const p of Object.values(pawns)) {
@@ -393,6 +418,13 @@ function createMap3d() {
       p.userData.ring.visible = on || p.userData.baseRing;
       p.userData.ring.material.color.set(on ? '#ffd54a' : p.userData.baseColor || '#ffffff');
       p.userData.ring.material.opacity = on ? (snap.has(k) ? 1 : 0.5 + 0.4 * pulse) : 0.9;
+    }
+    // whole level: painted floor names give way to fixed-size labels on top
+    const flat = camera === ortho; tagsEl.style.display = flat ? '' : 'none';
+    for (const f of Object.values(floors)) {
+      if (f.label) f.label.visible = !flat;
+      if (!f.tag) continue;
+      if (flat) { if (!f.tag.isConnected) tagsEl.append(f.tag); const v = W3(f.tagAt[0], f.tagAt[1], 0).project(camera); f.tag.style.transform = `translate(${((v.x + 1) / 2) * canvas.clientWidth}px, ${((1 - v.y) / 2) * canvas.clientHeight}px) translate(-50%, -50%)`; }
     }
     tapMark.visible = !!ui.radial;
     if (ui.radial) { tapMark.position.copy(W3(ui.radial.at[0], ui.radial.at[1], 0.015)); tapMark.scale.setScalar(1 + 0.08 * pulse); busy = true; }
@@ -517,6 +549,10 @@ function createMap3d() {
     pawns: () => Object.keys(pawns),
     creatures: () => Object.values(st0.creatures || {}).filter((c) => pawns[c.id]).map((c) => ({ id: c.id, type: c.type, area: c.area })),
     props: () => board.children.filter((o) => o.userData.key && o.userData.key.startsWith('prop:')).map((o) => o.userData.key),
+    camera: () => (camera === ortho ? 'ortho' : 'persp'),
+    dist: () => cam.wantDist,
+    tags: () => (camera === ortho ? [...tagsEl.children].map((t) => ({ text: t.textContent, size: parseFloat(getComputedStyle(t).fontSize) })) : []),
+    labelsVisible: () => Object.values(floors).some((f) => f.label && f.label.visible),
     walls: () => board.children.filter((o) => o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry').length,
     doors: () => board.children.filter((o) => o.userData.key && o.userData.key.startsWith('door:')).map((o) => o.userData.key),
   };
@@ -525,7 +561,7 @@ function createMap3d() {
     canvas,
     board: boardApi,
     kick,
-    attach(wrap) { wrapEl = wrap; requestAnimationFrame(() => { resize(); kick(400); }); },
+    attach(wrap) { wrapEl = wrap; wrap.append(tagsEl); requestAnimationFrame(() => { resize(); kick(400); }); },
     sync(st, vis) {
       st0 = st;
       const key = [Object.keys(AREAS).filter((id) => vis(id)).join(','), JSON.stringify(st.doors), Object.values(st.props).filter((p) => p.destroyed).map((p) => p.id).join(','),

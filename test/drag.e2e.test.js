@@ -34,14 +34,15 @@ const pw = await loadPlaywright();
 const browser = pw ? await launch(pw.chromium) : null;
 const skip = browser ? false : 'Playwright/Chromium not available';
 const SEED = seedWithBasic();
+const CHARGE_SEED = (() => { for (let seed = 1; seed < 500; seed++) { const s = E.createGame({ seed }); E.startHeroTurn(s, 'troll'); if (s.heroes.troll.hand.some((c) => c.key === 'charge')) return seed; } throw new Error('no Charge seed'); })();
 if (browser) execFileSync('node', ['build.mjs'], { cwd: root });
 const url = 'file://' + path.join(root, 'dist/index.html') + '#seed=' + SEED;
 
-async function openGame({ touchAction, flat = true } = {}) {
+async function openGame({ touchAction, flat = true, seed = SEED } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p = await ctx.newPage();
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-  await p.goto(url + (flat ? '&flat' : '')); await p.waitForSelector('.hero-pick');
+  await p.goto(url.replace(/#seed=\d+/, '#seed=' + seed) + (flat ? '&flat' : '')); await p.waitForSelector('.hero-pick');
   // Terrence's turn; tap through the Sun deck
   await p.locator('.hero-pick').first().tap();
   await p.waitForSelector('.stage-bg'); await p.locator('.stage-bg').tap(); await p.waitForSelector('.stage-bg', { state: 'detached' });
@@ -275,6 +276,47 @@ test('3D: dropping on your own room anchors at the room centre; dropping off the
   assert.equal(await g.p.locator('.radial').count(), 0);
   assert.equal(await g.area(), 'The Entrance');
   assert.equal(await g.p.locator('.drag-wrap').count(), 0, 'drag layer cleaned up');
+  await g.ctx.close();
+});
+
+test('3D: the close-up keeps one fixed zoom from room to room; the whole level is a top-down view with fixed-size names', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  const d0 = await g.p.evaluate(() => ({ cam: bhMap.camera(), dist: bhMap.dist(), labels: bhMap.labelsVisible(), tags: bhMap.tags() }));
+  assert.equal(d0.cam, 'persp'); assert.ok(d0.labels, 'room names painted on the floor'); assert.deepEqual(d0.tags, []);
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  assert.equal(await g.p.evaluate(() => bhMap.dist()), d0.dist, 'same zoom in the Hallway');
+  await g.p.locator('button[title="Show the whole level"]').tap(); await settle(g);
+  const lv = await g.p.evaluate(() => ({ cam: bhMap.camera(), labels: bhMap.labelsVisible(), tags: bhMap.tags() }));
+  assert.equal(lv.cam, 'ortho', 'an orthographic camera looking straight down');
+  assert.equal(lv.labels, false, 'painted floor names are hidden');
+  assert.deepEqual(lv.tags.map((t) => t.text).sort(), ['Hallway', 'The Entrance']);
+  await g.p.locator('button[title="Zoom in"]').tap(); await settle(g);
+  assert.deepEqual((await g.p.evaluate(() => bhMap.tags())).map((t) => t.size), lv.tags.map((t) => t.size), 'names keep their size when zooming');
+  await g.p.locator('button[title="Close-up on the active hero"]').tap(); await settle(g);
+  assert.equal(await g.p.evaluate(() => bhMap.camera()), 'persp');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('3D: Charge moves into one room, then keeps going into a second room by tapping it', { skip }, async () => {
+  const g = await openGame({ flat: false, seed: CHARGE_SEED });
+  const charge = g.p.locator('.hcard', { hasText: 'Charge' }).first();
+  await g.drag(charge, await at(g, 'area:hallway')); await settle(g);
+  assert.equal(await g.area(), 'Hallway');
+  assert.match(await g.p.locator('.move-on').innerText(), /Charge[\s\S]*1 more room/);
+  const next = await at(g, 'area:meadWest');
+  await g.p.touchscreen.tap(next.x, next.y); await g.p.waitForTimeout(400);
+  assert.match(await g.area(), /west bay/i);
+  assert.equal(await g.p.locator('.move-on').count(), 0, 'both rooms used');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('Charge can stop after one room', { skip }, async () => {
+  const g = await openGame({ seed: CHARGE_SEED });
+  await g.drag(g.p.locator('.hcard', { hasText: 'Charge' }).first(), g.p.locator('.ghost-door').first());
+  assert.equal(await g.area(), 'Hallway');
+  await g.p.locator('.move-stop').tap(); await g.p.waitForTimeout(250);
+  assert.equal(await g.p.locator('.move-on').count(), 0);
+  assert.equal(await g.area(), 'Hallway');
   await g.ctx.close();
 });
 
