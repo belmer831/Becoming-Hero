@@ -7,5 +7,9 @@
     "build": "node build.mjs",
     "fuzz": "node tools/fuzz.mjs 300 600",
     "e2e": "node --test test/drag.e2e.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
   }
 }

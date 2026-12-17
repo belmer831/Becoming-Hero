@@ -2818,6 +2818,21 @@ function viewBoxFor(st) {
 }
 function pickArea(id, doorId) { ui.sel.mapArea = id; ui.sel.to = id; ui.sel.area = id; if (doorId) ui.sel.door = doorId; mapTap({ kind: 'area', area: id, door: doorId }); }
 
+// The flat map as a "board": what the drag code needs to find, light up and project targets.
+function svgBoard(g) {
+  const all = () => [...g.querySelectorAll('[data-tap]')];
+  return {
+    live: () => g.isConnected,
+    candidates: (keys) => all().filter((el) => keys.has(el.getAttribute('data-tap'))).map((el) => (el.tagName === 'polygon'
+      ? { key: el.getAttribute('data-tap'), kind: 'area' }
+      : { key: el.getAttribute('data-tap'), kind: 'point', x: Number(el.getAttribute('data-x')), y: Number(el.getAttribute('data-y')) })),
+    screen: (x, y) => toScreen(g, x, y),
+    areaAt: (cx, cy) => { const el = document.elementsFromPoint(cx, cy).find((e) => e.tagName === 'polygon' && e.getAttribute('data-tap')); return el ? el.getAttribute('data-tap') : null; },
+    mark: (keys, cls, on) => { const set = new Set(keys); all().forEach((el) => { if (set.has(el.getAttribute('data-tap'))) el.classList.toggle(cls, on); }); },
+    unmarkAll: () => all().forEach((el) => el.classList.remove('drag-target', 'drag-snap')),
+    unitAt: (id) => { const el = g.querySelector(`[data-id="${id}"]`); return el ? [Number(el.getAttribute('data-x')), Number(el.getAttribute('data-y'))] : null; },
+  };
+}
 // Map point (SVG user units) -> screen point. Works when the map is tilted in 3D, where
 // getScreenCTM() ignores the perspective: a throwaway marker is measured instead.
 function toScreen(g, x, y) {
@@ -2915,14 +2930,8 @@ function mapView(st) {
   if (st.flags.dartArmed && (ui.dmEyes || st.flags.dartKnown) && vis('overflow')) g.append(svg('text', { x: 1320, y: 950, class: 'trap-mark' }, '⚠ darts'));
   // tokens
   const seenTokens = new Set();
-  const byArea = {};
-  for (const hero of Object.values(st.heroes)) (byArea[hero.area] ||= []).push(hero);
-  for (const c of Object.values(st.creatures)) if (!c.dead && vis(c.area)) (byArea[c.area] ||= []).push(c);
-  for (const [area, units] of Object.entries(byArea)) {
-    const [cx, cy] = area === 'eastWing' ? [1490, 900] : centroid(AREAS[area].poly);
-    units.forEach((u, i) => {
-      const cols = Math.min(units.length, 3);
-      const x = cx + ((i % cols) - (cols - 1) / 2) * 52; const y = cy + Math.floor(i / cols) * 52 + (AREAS[area].room === 'meadhall' && area !== 'meadCenter' ? 10 : 18);
+  for (const { u, x, y } of tokenLayout(st, vis)) {
+    {
       const hero = !u.type;
       const picked = ui.sel.target === u.id;
       const tokEl = svg('g', { class: 'token' + (picked ? ' picked' : ''), 'data-tap': (hero ? 'hero:' : 'creature:') + u.id, 'data-id': u.id, 'data-x': x, 'data-y': y, onclick: (e) => { e.stopPropagation(); ui.sel.target = u.id; ui.sel.ally = hero ? u.id : ui.sel.ally; mapTap({ kind: hero ? 'hero' : 'creature', id: u.id, area: u.area }); } },
@@ -2936,9 +2945,10 @@ function mapView(st) {
       if (ui.tilt) tokEl.querySelectorAll(':scope > svg, :scope > circle:not(.target-ring):not(.pawn-shadow), :scope > text').forEach((el) => el.setAttribute('transform', `translate(0 ${-PAWN_RISE})`));
       g.append(tokEl);
       glide(tokEl, u.id, x, y, seenTokens);
-    });
+    }
   }
   for (const id of Object.keys(ui.tokenPos)) if (!seenTokens.has(id)) delete ui.tokenPos[id];
+  ui.board = svgBoard(g);
   enablePan(g);
   const zoomBy = (f) => { ui.view.scale = Math.min(4, Math.max(0.5, ui.view.scale * f)); render(); };
   g.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
@@ -2985,6 +2995,20 @@ function glide(el, id, x, y, seen) {
   // a re-render mid-move picks it up where it was
 }
 const glideMs = (far) => Math.round(Math.min(1500, 700 + far * 1.3));
+// Where each visible unit stands (map units): up to three abreast per area.
+function tokenLayout(st, vis) {
+  const byArea = {}; const out = [];
+  for (const hero of Object.values(st.heroes)) (byArea[hero.area] ||= []).push(hero);
+  for (const c of Object.values(st.creatures)) if (!c.dead && vis(c.area)) (byArea[c.area] ||= []).push(c);
+  for (const [area, units] of Object.entries(byArea)) {
+    const [cx, cy] = area === 'eastWing' ? [1490, 900] : centroid(AREAS[area].poly);
+    units.forEach((u, i) => {
+      const cols = Math.min(units.length, 3);
+      out.push({ u, x: cx + ((i % cols) - (cols - 1) / 2) * 52, y: cy + Math.floor(i / cols) * 52 + (AREAS[area].room === 'meadhall' && area !== 'meadCenter' ? 10 : 18) });
+    });
+  }
+  return out;
+}
 // Tabletop view: each token stands on a simple pawn (base, body, head = the portrait disc).
 const PAWN_RISE = 30;
 function pawnBody(x, y, color, downed) {
@@ -3835,8 +3859,8 @@ function radialMenu(st, g, wrap) {
   const box = radialPills(options, { solid: true, onPick: (o) => { ui.radial = null; runOption(o); }, onCancel: () => { ui.radial = null; render(); } });
   box.style.visibility = 'hidden';
   requestAnimationFrame(() => {
-    if (!g.isConnected) return;
-    const sp = toScreen(g, R.at[0], R.at[1]); const r = wrap.getBoundingClientRect();
+    if (!ui.board || !ui.board.live()) return;
+    const sp = ui.board.screen(R.at[0], R.at[1]); const r = wrap.getBoundingClientRect();
     box.style.left = (sp.x - r.left) + 'px'; box.style.top = (sp.y - r.top) + 'px';
     clampRadial(box, r);
     box.style.visibility = 'visible';
@@ -3861,13 +3885,13 @@ function enableCardDrag(card, uid) {
     const st = s(); if (st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) return;
     const sx = e.clientX, sy = e.clientY; let drag = null;
     const begin = () => {
-      const g = document.querySelector('#app svg.map'); if (!g) return null;
+      const board = ui.board; if (!board || !board.live()) return null;
       const targets = dragTargets(st, uid);
       ui.pending = null; ui.radial = null;
       if (ui.sheet) { ui.sheet = null; document.querySelectorAll('#app .float-card, #app .sheet-bg').forEach((x) => x.remove()); }
       document.querySelectorAll('#app .verbs, #app .confirm-bar').forEach((x) => x.remove());
-      const els = [...g.querySelectorAll('[data-tap]')].filter((el) => targets.has(el.getAttribute('data-tap')));
-      els.forEach((el) => el.classList.add('drag-target'));
+      const cands = board.candidates(new Set(targets.keys()));
+      board.mark(cands.map((c) => c.key), 'drag-target', true);
       card.classList.add('dragging');
       const cr = card.getBoundingClientRect();
       const layer = svg('svg', { class: 'drag-layer', width: '100%', height: '100%' });
@@ -3878,23 +3902,21 @@ function enableCardDrag(card, uid) {
       const holder = h('div', { class: 'drag-wrap' }, layer);
       document.body.append(holder);
       try { card.setPointerCapture(e.pointerId); } catch (_) {}
-      return { g, targets, els, layer, line, ret, dot, holder, snap: null, preview: null };
+      return { board, targets, cands, layer, line, ret, dot, holder, snap: null, preview: null };
     };
     const snapAt = (d, x, y) => {
-      const under = new Set(document.elementsFromPoint(x, y));
+      const inArea = d.board.areaAt(x, y);
       let best = null;
-      for (const el of d.els) {
-        const key = el.getAttribute('data-tap');
-        if (el.tagName === 'polygon') {
-          if (!under.has(el)) continue;
-          const t = d.targets.get(key); const [ax, ay] = tapPoint(st, t.tap.kind === 'self' ? { kind: 'self' } : t.tap);
-          const sp = toScreen(d.g, ax, ay);
-          if (!best || 60 < best.score) best = { key, el, score: 60, x: sp.x, y: sp.y, sx: ax, sy: ay };
+      for (const c of d.cands) {
+        if (c.kind === 'area') {
+          if (c.key !== inArea) continue;
+          const t = d.targets.get(c.key); const [ax, ay] = tapPoint(st, t.tap.kind === 'self' ? { kind: 'self' } : t.tap);
+          const sp = d.board.screen(ax, ay);
+          if (!best || 60 < best.score) best = { key: c.key, score: 60, x: sp.x, y: sp.y, sx: ax, sy: ay };
         } else {
-          const ax = Number(el.getAttribute('data-x')), ay = Number(el.getAttribute('data-y'));
-          const sp = toScreen(d.g, ax, ay);
+          const sp = d.board.screen(c.x, c.y);
           const dist = Math.hypot(sp.x - x, sp.y - y);
-          if (dist < 64 && (!best || dist < best.score)) best = { key, el, score: dist, x: sp.x, y: sp.y, sx: ax, sy: ay };
+          if (dist < 64 && (!best || dist < best.score)) best = { key: c.key, score: dist, x: sp.x, y: sp.y, sx: c.x, sy: c.y };
         }
       }
       return best;
@@ -3914,10 +3936,10 @@ function enableCardDrag(card, uid) {
       drag.ret.classList.toggle('on', !!sn);
       drag.dot.setAttribute('cx', x); drag.dot.setAttribute('cy', y);
       if ((sn && sn.key) !== (drag.snap && drag.snap.key)) {
-        if (drag.snap) drag.snap.el.classList.remove('drag-snap');
+        if (drag.snap) drag.board.mark([drag.snap.key], 'drag-snap', false);
         if (drag.preview) { drag.preview.remove(); drag.preview = null; }
         if (sn) {
-          sn.el.classList.add('drag-snap');
+          drag.board.mark([sn.key], 'drag-snap', true);
           const pv = radialPills(drag.targets.get(sn.key).opts, { solid: false });
           pv.style.left = sn.x + 'px'; pv.style.top = sn.y + 'px';
           drag.holder.append(pv); clampRadial(pv, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
@@ -3930,7 +3952,7 @@ function enableCardDrag(card, uid) {
       const d = drag; cleanup();
       if (!d) return;
       ui.dragSwallow = true; setTimeout(() => { ui.dragSwallow = false; }, 400);
-      d.holder.remove(); d.els.forEach((el) => el.classList.remove('drag-target', 'drag-snap')); card.classList.remove('dragging');
+      d.holder.remove(); d.board.unmarkAll(); card.classList.remove('dragging');
       if (d.snap) {
         const t = d.targets.get(d.snap.key);
         const sp = { x: d.snap.sx, y: d.snap.sy };
@@ -3942,7 +3964,7 @@ function enableCardDrag(card, uid) {
       render();
     };
     function cleanup() { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); }
-    const cancel = () => { const d = drag; cleanup(); if (d) { d.holder.remove(); d.els.forEach((el) => el.classList.remove('drag-target', 'drag-snap')); card.classList.remove('dragging'); render(); } };
+    const cancel = () => { const d = drag; cleanup(); if (d) { d.holder.remove(); d.board.unmarkAll(); card.classList.remove('dragging'); render(); } };
     window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
   });
 }
@@ -4038,10 +4060,10 @@ function creatureInfo(st) {
       lore ? h('p', { class: 'ci-lore' }, '👁 ', lore) : h('p', { class: 'ci-hint' }, 'Discard a card to size it up and learn more.')) : null);
   // sit on the half of the map away from the creature, so it and its action pills stay in view
   requestAnimationFrame(() => {
-    const tok = document.querySelector(`#app [data-tap="creature:${c.id}"]`); const wrap = box.parentElement;
-    if (!tok || !wrap) return;
-    const t = tok.getBoundingClientRect(); const w = wrap.getBoundingClientRect();
-    if (t.top + t.height / 2 > w.top + w.height * 0.45) box.classList.add('ci-top');
+    const wrap = box.parentElement; const pos = ui.board && ui.board.live() && ui.board.unitAt(c.id);
+    if (!pos || !wrap) return;
+    const t = ui.board.screen(pos[0], pos[1]); const w = wrap.getBoundingClientRect();
+    if (t.y > w.top + w.height * 0.45) box.classList.add('ci-top');
   });
   return box;
 }
