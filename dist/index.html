@@ -259,6 +259,22 @@ select,input{font-size:16px}
 .area.targetable{stroke:#ffd54a;stroke-width:7;stroke-dasharray:14 8}
 .ghost-door.targetable .ghost-ring{stroke:#ffd54a;fill:rgba(255,213,74,.3);stroke-dasharray:none}
 .toast{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* tap-a-place verbs */
+.verbs{position:absolute;z-index:6;display:flex;gap:6px;visibility:hidden;filter:drop-shadow(0 6px 14px rgba(0,0,0,.6))}
+.verb{margin:0;min-height:44px;padding:0 16px;border-radius:22px;background:#2a1d10;color:#f8ecd2;border:2px solid #e0b040;font-weight:700;font-size:15px}
+.verb.on{background:#e0b040;color:#1a1410}
+.verb.x{padding:0;width:44px;border-color:#6d5537;font-weight:400;font-size:20px}
+.tap-mark{fill:rgba(255,213,74,.18);stroke:#ffd54a;stroke-width:4;animation:ghost 1.4s ease-in-out infinite;pointer-events:none}
+.confirm-bar{position:absolute;z-index:6;left:8px;right:8px;bottom:8px;display:flex;gap:10px;align-items:center;padding:8px 8px 8px 14px;border-radius:16px;background:rgba(33,26,19,.96);border:1px solid #e0b040;box-shadow:0 8px 20px rgba(0,0,0,.5)}
+.cb-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.cb-text b{font-size:16px;line-height:1.2}.cb-text small{opacity:.8;font-size:13px}
+.cb-go{margin:0;min-height:48px;padding:0 20px;border-radius:24px;background:#e0b040;color:#1a1410;font-weight:700;border:0;font-size:16px}
+.play .map-wrap:has(.confirm-bar) .map-fab{bottom:76px}
+.hcard.dim{opacity:.35;filter:grayscale(.6)}
+.hcard.can-pay{box-shadow:0 0 0 3px rgba(255,213,74,.55),-4px 4px 10px rgba(0,0,0,.45)}
+.hcard.paying{transform:translateY(-16px) scale(1.05)!important;z-index:2;border-color:#ffd54a;box-shadow:0 0 0 4px #ffd54a,0 12px 22px rgba(0,0,0,.55)}
+.hc-pay{position:absolute;left:50%;top:-12px;transform:translateX(-50%);background:#ffd54a;color:#1a1410;font-size:11px;font-weight:800;letter-spacing:.5px;padding:2px 8px;border-radius:10px}
+.hand-fan{padding-top:22px}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -2344,7 +2360,7 @@ const E = { RuleError, createGame, log, statsOf, woundCap, heroSpecials, connect
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -2380,7 +2396,7 @@ function newGame(variants, seed) {
 }
 function dispatch(action) {
   const snap = JSON.stringify(ui.s);
-  ui.toastFrom = ui.s.log.length;
+  ui.toastFrom = ui.s.log.length; ui.pending = null;
   try {
     E.act(ui.s, action);
     ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();
@@ -2624,7 +2640,12 @@ function mapView(st) {
     h('button', { title: ui.view.mode === 'close' ? 'Show the whole level' : 'Close-up on the active hero', onclick: () => { ui.view.mode = ui.view.mode === 'close' ? 'level' : 'close'; render(); } }, ui.view.mode === 'close' ? '⤢' : '⌖'),
     h('button', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
     h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'));
-  return h('div', { class: 'map-wrap' }, g, fab, toastView(st));
+  const ps = pendingState(st);
+  if (ps && ui.pending) { const [mx, my] = ui.pending.at; g.append(svg('circle', { cx: mx, cy: my, r: 34, class: 'tap-mark' })); }
+  const wrap = h('div', { class: 'map-wrap' }, g, fab, toastView(st));
+  const ov = ps ? verbOverlay(st, g, wrap) : null; if (ov) wrap.append(ov);
+  const cb = ps ? confirmBar(st) : null; if (cb) wrap.append(cb);
+  return wrap;
 }
 
 function heroToken(id, x, y, downed) {
@@ -3100,9 +3121,14 @@ function dock(st) {
     h('button', { class: 'end-turn', onclick: () => { const d = [...ui.endDiscards].filter((u) => hero.hand.some((c) => c.uid === u)); ui.endDiscards.clear(); ui.armed = null; dispatch({ type: 'endHeroTurn', hero: id, discard: d }); } }, 'End turn')));
   if (ui.armed && hero.hand.some((c) => c.uid === ui.armed)) box.append(h('div', { class: 'armed-hint' }, `Tap a door, room, enemy or prop to use ${HERO_CARDS[hero.hand.find((c) => c.uid === ui.armed).key].name}.`, h('button', { onclick: () => { ui.armed = null; render(); } }, 'Cancel')));
   const hand = h('div', { class: 'hand-fan' });
+  const ps = pendingState(st);
+  const payers = ps && ps.v ? new Set(ps.v.opts.map((o) => o.c.uid)) : null;
   hero.hand.forEach((c) => {
     const def = HERO_CARDS[c.key];
-    hand.append(h('button', { class: `hcard ${(def.type || '').toLowerCase()}${ui.armed === c.uid ? ' armed' : ''}${ui.endDiscards.has(c.uid) ? ' marked' : ''}`, onclick: () => { ui.sheet = { kind: 'card', uid: c.uid }; render(); } },
+    const chosen = ps && ps.choice && ps.choice.c.uid === c.uid;
+    const cls = payers ? (chosen ? ' paying' : payers.has(c.uid) ? ' can-pay' : ' dim') : '';
+    hand.append(h('button', { class: `hcard ${(def.type || '').toLowerCase()}${ui.armed === c.uid ? ' armed' : ''}${ui.endDiscards.has(c.uid) ? ' marked' : ''}${cls}`, onclick: () => { if (payers && payers.has(c.uid)) { pickPayer(st, c.uid); return; } ui.pending = null; ui.sheet = { kind: 'card', uid: c.uid }; render(); } },
+      chosen ? h('span', { class: 'hc-pay' }, ps.choice.group === 'play' ? 'PLAY' : 'DISCARD') : null,
       h('span', { class: 'hc-cost' }, def.cost ?? ''),
       h('b', { class: 'hc-name' }, def.name),
       h('span', { class: 'hc-type' }, def.type),
@@ -3235,8 +3261,89 @@ function mapTap(tap) {
   const { options } = contextOptions(st, tap);
   const plays = options.filter((o) => o.group === 'play');
   if (ui.armed && plays.length === 1 && !plays[0].extra) { const a = plays[0].act; ui.armed = null; ui.sheet = null; dispatch(a); return; }
-  ui.sheet = { kind: 'context', tap };
+  if (ui.armed) { ui.sheet = { kind: 'context', tap }; render(); return; }
+  ui.sheet = null;
+  const verbs = verbGroups(options);
+  if (!verbs.length) { ui.pending = null; ui.error = contextOptions(st, tap).why || 'Nothing your cards can do there right now.'; render(); return; }
+  ui.error = '';
+  ui.pending = { tap, at: tapPoint(st, tap), verb: verbs.length === 1 ? 0 : null, pick: null };
   render();
+}
+
+// ---- tap-a-place: verbs on the map, the paying card in the tray
+function verbOf(o) {
+  const a = o.act; const def = HERO_CARDS[o.c.key];
+  if (a.type === 'discardFor') return { move: 'Move', investigate: a.params.creature ? 'Size up' : 'Investigate', disarm: 'Disarm', snip: 'Snip the beard' }[a.purpose] || 'Discard';
+  const p = a.params || {}; const k = def.impl.kind;
+  if (p.mode === 'move') return 'Move';
+  if (p.mode === 'disarm') return 'Disarm';
+  if (p.mode === 'attack' || p.cheapShot) return 'Attack';
+  if ((k === 'attack' || k === 'moveAttack') && (p.target || p.prop || p.door || p.area)) return 'Attack';
+  if (k === 'move' || k === 'moveAttack') return 'Move';
+  if (k === 'portal') return p.direction === 'toAlly' ? 'Go to ally' : 'Bring ally here';
+  return def.name;
+}
+function verbGroups(options) {
+  const map = new Map();
+  for (const o of options) { const v = verbOf(o); if (!map.has(v)) map.set(v, []); map.get(v).push(o); }
+  const order = ['Move', 'Attack', 'Investigate', 'Size up', 'Disarm', 'Snip the beard'];
+  return [...map.entries()].sort((a, b) => ((order.indexOf(a[0]) + 1) || 99) - ((order.indexOf(b[0]) + 1) || 99)).map(([verb, opts]) => ({ verb, opts }));
+}
+// Default payer: the cheapest card that can do it; a card's own play beats discarding it.
+function bestOption(opts) {
+  return [...opts].sort((a, b) => (HERO_CARDS[a.c.key].cost ?? 0) - (HERO_CARDS[b.c.key].cost ?? 0) || (a.group === 'play' ? -1 : 1) - (b.group === 'play' ? -1 : 1))[0];
+}
+function tapPoint(st, tap) {
+  if (tap.kind === 'door') return CONNECTIONS.find((c) => c.id === tap.door).door.at;
+  if (tap.kind === 'prop') return propPos(st.props[tap.id]);
+  const area = tap.kind === 'area' ? tap.area : tap.kind === 'self' ? st.heroes[st.activeHero].area : (st.creatures[tap.id] || st.heroes[tap.id]).area;
+  if (tap.door) return CONNECTIONS.find((c) => c.id === tap.door).door.at;
+  return area === 'eastWing' ? [1490, 900] : centroid(AREAS[area].poly);
+}
+function pendingState(st) {
+  const P = ui.pending; if (!P || st.phase !== 'hero' || !st.activeHero || blockingPanel(st)) return null;
+  const verbs = verbGroups(contextOptions(st, P.tap).options);
+  if (!verbs.length) return null;
+  const v = P.verb != null ? verbs[P.verb] : null;
+  let choice = null;
+  if (v) choice = (P.pick && v.opts.find((o) => o.c.uid === P.pick.uid && o.group === P.pick.group)) || bestOption(v.opts);
+  return { verbs, v, choice };
+}
+function pickPayer(st, uid) {
+  const ps = pendingState(st); if (!ps || !ps.v) return false;
+  const mine = ps.v.opts.filter((o) => o.c.uid === uid); if (!mine.length) return false;
+  const cur = ps.choice && ps.choice.c.uid === uid ? ps.choice : null;
+  // tapping the chosen card again flips between playing it and discarding it, when both work
+  const next = cur && mine.length > 1 ? mine.find((o) => o.group !== cur.group) : (mine.find((o) => o.group === 'play') || mine[0]);
+  ui.pending.pick = { uid, group: next.group };
+  render(); return true;
+}
+function verbOverlay(st, g, wrap) {
+  const ps = pendingState(st); if (!ps) return null;
+  const box = h('div', { class: 'verbs' });
+  ps.verbs.forEach((v, i) => box.append(h('button', { class: 'verb' + (ps.v === v ? ' on' : ''), onclick: (e) => { e.stopPropagation(); ui.pending.verb = i; ui.pending.pick = null; render(); } }, v.verb)));
+  box.append(h('button', { class: 'verb x', title: 'Cancel', onclick: (e) => { e.stopPropagation(); ui.pending = null; render(); } }, '×'));
+  requestAnimationFrame(() => {
+    const m = g.getScreenCTM(); if (!m) return;
+    const pt = g.createSVGPoint(); [pt.x, pt.y] = ui.pending ? ui.pending.at : [0, 0];
+    const sp = pt.matrixTransform(m); const r = wrap.getBoundingClientRect();
+    const w = box.offsetWidth, hh = box.offsetHeight;
+    let x = sp.x - r.left - w / 2, y = sp.y - r.top - hh - 26;
+    if (y < 6) y = sp.y - r.top + 26;
+    box.style.left = Math.max(6, Math.min(r.width - w - 6, x)) + 'px';
+    box.style.top = Math.max(6, Math.min(r.height - hh - 70, y)) + 'px';
+    box.style.visibility = 'visible';
+  });
+  return box;
+}
+function confirmBar(st) {
+  const ps = pendingState(st); if (!ps || !ps.choice) return null;
+  const o = ps.choice; const def = HERO_CARDS[o.c.key];
+  const many = new Set(ps.v.opts.map((x) => x.c.uid)).size > 1;
+  return h('div', { class: 'confirm-bar' },
+    h('div', { class: 'cb-text' }, h('b', {}, o.label.replace(/^Discard to (\w)/, (_, ch) => ch.toUpperCase())),
+      h('small', {}, `${o.group === 'play' ? 'Plays' : 'Discards'} ${def.name}${o.extra ? ' + one more card (leaving a fight)' : ''}${many ? ' · tap a glowing card to use another' : ''}`)),
+    h('button', { class: 'cb-go', onclick: () => { ui.pending = null; runOption(o); } }, 'Do it'));
 }
 
 function runOption(o) {

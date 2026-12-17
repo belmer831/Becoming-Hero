@@ -255,3 +255,19 @@ select,input{font-size:16px}
 .area.targetable{stroke:#ffd54a;stroke-width:7;stroke-dasharray:14 8}
 .ghost-door.targetable .ghost-ring{stroke:#ffd54a;fill:rgba(255,213,74,.3);stroke-dasharray:none}
 .toast{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* tap-a-place verbs */
+.verbs{position:absolute;z-index:6;display:flex;gap:6px;visibility:hidden;filter:drop-shadow(0 6px 14px rgba(0,0,0,.6))}
+.verb{margin:0;min-height:44px;padding:0 16px;border-radius:22px;background:#2a1d10;color:#f8ecd2;border:2px solid #e0b040;font-weight:700;font-size:15px}
+.verb.on{background:#e0b040;color:#1a1410}
+.verb.x{padding:0;width:44px;border-color:#6d5537;font-weight:400;font-size:20px}
+.tap-mark{fill:rgba(255,213,74,.18);stroke:#ffd54a;stroke-width:4;animation:ghost 1.4s ease-in-out infinite;pointer-events:none}
+.confirm-bar{position:absolute;z-index:6;left:8px;right:8px;bottom:8px;display:flex;gap:10px;align-items:center;padding:8px 8px 8px 14px;border-radius:16px;background:rgba(33,26,19,.96);border:1px solid #e0b040;box-shadow:0 8px 20px rgba(0,0,0,.5)}
+.cb-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.cb-text b{font-size:16px;line-height:1.2}.cb-text small{opacity:.8;font-size:13px}
+.cb-go{margin:0;min-height:48px;padding:0 20px;border-radius:24px;background:#e0b040;color:#1a1410;font-weight:700;border:0;font-size:16px}
+.play .map-wrap:has(.confirm-bar) .map-fab{bottom:76px}
+.hcard.dim{opacity:.35;filter:grayscale(.6)}
+.hcard.can-pay{box-shadow:0 0 0 3px rgba(255,213,74,.55),-4px 4px 10px rgba(0,0,0,.45)}
+.hcard.paying{transform:translateY(-16px) scale(1.05)!important;z-index:2;border-color:#ffd54a;box-shadow:0 0 0 4px #ffd54a,0 12px 22px rgba(0,0,0,.55)}
+.hc-pay{position:absolute;left:50%;top:-12px;transform:translateX(-50%);background:#ffd54a;color:#1a1410;font-size:11px;font-weight:800;letter-spacing:.5px;padding:2px 8px;border-radius:10px}
+.hand-fan{padding-top:22px}
