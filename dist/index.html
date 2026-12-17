@@ -234,6 +234,7 @@ select,input{font-size:16px}
 .dm-dock .hand .card{flex:none;width:180px;scroll-snap-align:start;font-size:13px}
 .dm-dock .activate{display:flex;flex-wrap:wrap;gap:6px}
 .dock{max-height:52vh}
+.opt-sec{margin-top:12px}.opt-sec h4{margin:0 0 6px;font-size:15px;color:#ffd77a}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -1700,6 +1701,17 @@ function trainOut(s, id, uid) {
 }
 
 // Trade In Value: discard for no effect and draw another card. Does not count as a play.
+// Helter Skelter (Decks_V1B supplemental): discard for no effect, shuffle the discard pile into the deck, draw two.
+function helterSkelter(s, id, uid) {
+  const h = requireActive(s, id);
+  const c = h.hand.find((x) => x.uid === uid);
+  if (!c || !(heroCardDef(c).keywords || []).includes('Helter Skelter')) fail('That card has no Helter Skelter.');
+  h.discard.push(takeFromHand(h, uid));
+  withRng(s, (rng) => { h.deck = rng.shuffle([...h.deck, ...h.discard]); h.discard = []; drawCards(s, rng, h, 2); });
+  log(s, `${HEROES[id].short} goes Helter Skelter with ${heroCardDef(c).name}: discard pile shuffled in, two cards drawn.`);
+  return s;
+}
+
 function tradeIn(s, id, uid) {
   const h = requireActive(s, id);
   const c = h.hand.find((x) => x.uid === uid);
@@ -2282,6 +2294,7 @@ function act(s, a) {
     case 'playCard': return playCard(s, a.hero, a.uid, a.params);
     case 'discardFor': return discardFor(s, a.hero, a.uid, a.purpose, a.params);
     case 'tradeIn': return tradeIn(s, a.hero, a.uid);
+    case 'helterSkelter': return helterSkelter(s, a.hero, a.uid);
     case 'endHeroTurn': return endHeroTurn(s, a.hero, a.discard || []);
     case 'answerPrompt': return answerPrompt(s, a.index);
     case 'resolveAttack': return resolveAttack(s, a.choices || {});
@@ -2301,7 +2314,7 @@ function act(s, a) {
   }
 }
 
-const E = { RuleError, createGame, log, statsOf, woundCap, heroSpecials, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, dmEndActivation, dmEndPhase, dmSummon, revealArea, discardFor, answerPrompt, useConsumable, buyCard, trainOut, tradeIn, playCard, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
+const E = { RuleError, createGame, log, statsOf, woundCap, heroSpecials, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, dmEndActivation, dmEndPhase, dmSummon, revealArea, discardFor, answerPrompt, useConsumable, buyCard, trainOut, helterSkelter, tradeIn, playCard, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
 // Browser UI. Bundled into one HTML file by build.mjs; engine functions are available on `E`.
 /* global E, VARIANTS, defaultVariants, HEROES, HERO_ORDER, CREATURES, HERO_CARDS, DM_CARDS, GEAR, STORY_GEAR, DUNGEON_POWERS,
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
@@ -3085,13 +3098,20 @@ function trial(action) {
 }
 const needsExtra = (msg) => /second (discarded )?card|additional cost|another card/i.test(msg || '');
 
+function destName(st, dest, from) {
+  if (visibleFn(st)(dest)) return AREAS[dest].name;
+  const [ax, ay] = centroid(AREAS[from].poly); const [bx, by] = centroid(AREAS[dest].poly);
+  const dx = bx - ax, dy = by - ay;
+  const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north');
+  return `the unexplored room to the ${dir}`;
+}
 function twoStep(from, to) {
   for (const mid of adjacentAreas(from)) if (adjacentAreas(mid).includes(to)) return [mid, to];
   return null;
 }
 
 // Everything the active hero could do with the thing tapped on the map.
-function contextOptions(st, tap) {
+function contextOptions(st, tap, onlyUid = null) {
   const id = st.activeHero; const hero = st.heroes[id]; const out = [];
   const P = (uid, params) => ({ type: 'playCard', hero: id, uid, params });
   const D = (uid, purpose, params) => ({ type: 'discardFor', hero: id, uid, purpose, params });
@@ -3104,16 +3124,18 @@ function contextOptions(st, tap) {
     if (dest && dest !== hero.area) {
       const adj = adjacentAreas(hero.area).includes(dest);
       const path = adj ? [dest] : twoStep(hero.area, dest);
-      const nm = visibleFn(st)(dest) ? AREAS[dest].name : 'the unexplored room';
+      const nm = destName(st, dest, hero.area);
       if (k === 'basic' && adj) add(c, 'play', `Move to ${nm}`, P(c.uid, { mode: 'move', to: dest }));
       if ((k === 'move' || k === 'moveAttack') && path && path.length <= def.impl.areas) add(c, 'play', `Move to ${nm}`, P(c.uid, { to: path[0], path }));
       if (adj) add(c, 'discard', `Discard to move to ${nm}`, D(c.uid, 'move', { to: dest }));
       if (adj) add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
     }
     if (tap.door || tap.kind === 'door') {
-      const door = tap.door;
-      if (k === 'basic') add(c, 'play', 'Attack the door', P(c.uid, { mode: 'attack', door }));
-      if (k === 'attack') add(c, 'play', 'Attack the door', P(c.uid, { door }));
+      const door = tap.door; const dc = CONNECTIONS.find((x) => x.id === door);
+      const far = dc.a === hero.area ? dc.b : dc.b === hero.area ? dc.a : dc.b;
+      const dn = `Attack the door to ${destName(st, far, hero.area)}`;
+      if (k === 'basic') add(c, 'play', dn, P(c.uid, { mode: 'attack', door }));
+      if (k === 'attack') add(c, 'play', dn, P(c.uid, { door }));
     }
     if ((tap.kind === 'area' && tap.area === hero.area) || tap.kind === 'self') {
       if (k === 'basic') add(c, 'play', 'Disarm a trap here', P(c.uid, { mode: 'disarm' }));
@@ -3148,7 +3170,7 @@ function contextOptions(st, tap) {
   const legal = []; let why = ''; const seen = new Set();
   for (const o of out) {
     const key = `${o.c.key}|${o.label}`; if (seen.has(key)) continue;
-    if (ui.armed && o.c.uid !== ui.armed) continue;
+    if (onlyUid != null ? o.c.uid !== onlyUid : (ui.armed && o.c.uid !== ui.armed)) continue;
     const err = trial(o.act);
     if (!err) { legal.push(o); seen.add(key); }
     else if (needsExtra(err)) { legal.push({ ...o, extra: true }); seen.add(key); }
@@ -3209,16 +3231,23 @@ function sheetFor(st, sh) {
     case 'card': {
       if (!hero) return null;
       const c = hero.hand.find((x) => x.uid === sh.uid); if (!c) return null;
-      const def = HERO_CARDS[c.key];
-      const { options } = contextOptions(st, { kind: 'self' });
-      const mine = options.filter((o) => o.c.uid === c.uid);
-      const aimable = ['basic', 'attack', 'move', 'moveAttack', 'pullAdjacent', 'spotWeakness', 'revive', 'portal', 'heal'].includes(def.impl.kind) || (def.keywords || []).includes('Cheap Shot');
-      const btns = [];
-      if (aimable) btns.push(h('button', { class: 'primary', onclick: () => { ui.armed = c.uid; ui.sheet = null; render(); } }, 'Use on the map…'));
-      if ((def.keywords || []).includes('Trade In Value')) btns.push(h('button', { onclick: () => { ui.sheet = null; dispatch({ type: 'tradeIn', hero: hero.id, uid: c.uid }); } }, 'Trade in'));
-      btns.push(h('button', { onclick: () => { ui.endDiscards.has(c.uid) ? ui.endDiscards.delete(c.uid) : ui.endDiscards.add(c.uid); render(); } }, ui.endDiscards.has(c.uid) ? 'Keep at end of turn' : 'Discard at end of turn'));
-      return sheetView(null, h('div', { class: 'card-sheet' }, cardFace(def), h('div', { class: 'card-btns' }, btns), mine.length ? optionList(st, mine) : null,
-        ['reduce', 'negate', 'takeCover'].includes(def.impl.kind) ? h('p', { class: 'small muted' }, 'Play this when a hero is attacked: it appears on the attack screen.') : null));
+      const def = HERO_CARDS[c.key]; const kw = def.keywords || [];
+      const opts = cardOptions(st, c.uid);
+      const play = opts.filter((o) => o.group === 'play'); const disc = opts.filter((o) => o.group === 'discard');
+      const row = (o) => h('button', { class: 'opt' + (o.group === 'discard' ? ' disc' : ''), onclick: () => runOption(o) }, h('span', { class: 'opt-label' }, o.group === 'discard' ? o.label.replace(/^Discard to (\w)/, (_, ch) => ch.toUpperCase()) : o.label, o.extra ? h('small', {}, ' + discard one more card (leaving a fight)') : null));
+      const sec = (title, kids, note) => h('div', { class: 'opt-sec' }, h('h4', {}, title), kids.length ? h('div', { class: 'opt-group' }, kids) : null, note ? h('p', { class: 'small muted' }, note) : null);
+      const instant = ['reduce', 'negate', 'takeCover'].includes(def.impl.kind) || kw.includes('Tuck and Roll') || (def.type === 'Instant' && def.impl.kind === 'status');
+      const extras = [];
+      if (kw.includes('Trade In Value')) extras.push(h('button', { class: 'opt', onclick: () => { ui.sheet = null; dispatch({ type: 'tradeIn', hero: hero.id, uid: c.uid }); } }, h('span', { class: 'opt-label' }, 'Trade in: discard it and draw a new card', h('small', {}, 'Trade In Value'))));
+      if (kw.includes('Helter Skelter')) extras.push(h('button', { class: 'opt', onclick: () => { ui.sheet = null; dispatch({ type: 'helterSkelter', hero: hero.id, uid: c.uid }); } }, h('span', { class: 'opt-label' }, 'Helter Skelter: discard it, shuffle your discards into your deck, draw two')));
+      extras.push(h('button', { class: 'opt', onclick: () => { ui.endDiscards.has(c.uid) ? ui.endDiscards.delete(c.uid) : ui.endDiscards.add(c.uid); render(); } }, h('span', { class: 'opt-label' }, ui.endDiscards.has(c.uid) ? 'Keep it when the turn ends' : 'Discard it when the turn ends', h('small', {}, 'At the end of your turn you may discard any cards, then draw back up to three.'))));
+      const left = E.playLimit(st, hero) - hero.played;
+      return sheetView(null, h('div', { class: 'card-sheet' }, cardFace(def),
+        sec('Play it', play.map(row), play.length ? `${left} of ${E.playLimit(st, hero)} plays left this turn.${kw.includes('Piggyback') ? ' Piggyback: does not count toward the limit.' : ''}` : instant ? 'Played when someone is attacked: it shows up on the attack screen.' : (cardWhy(st, c.uid) || 'Nothing to play it on from here right now.')),
+        sec('Or discard it to…', disc.map(row), disc.length ? 'Any card can be discarded to move one area, investigate, or disarm a trap.' : 'No discard actions available.'),
+        instant && play.length ? h('p', { class: 'small muted' }, 'You can also hold it for when someone is attacked.') : null,
+        kw.includes('Steroids') ? h('p', { class: 'small muted' }, 'Steroids: discard after an attack roll for +1 damage. Use the manual tools for now.') : null,
+        sec('Other', extras)));
     }
     case 'extra': {
       const used = sh.act.uid;
@@ -3252,6 +3281,34 @@ function sheetFor(st, sh) {
     case 'odds': return sheetView('Dice odds', oddsPanel());
     default: return null;
   }
+}
+
+// Every legal use of one card: try it against each door, room, enemy, prop and ally the hero can reach.
+function cardTaps(st) {
+  const hero = st.heroes[st.activeHero]; const vis = visibleFn(st);
+  const taps = [{ kind: 'self' }];
+  const near = new Set([hero.area]);
+  for (const a of adjacentAreas(hero.area)) { near.add(a); for (const b of adjacentAreas(a)) near.add(b); }
+  for (const a of near) if (a !== hero.area) taps.push({ kind: 'area', area: a });
+  for (const c of CONNECTIONS) if (c.door && (c.a === hero.area || c.b === hero.area) && doorKnown(st, c)) taps.push({ kind: 'door', door: c.id, onlyDoor: true });
+  for (const c of Object.values(st.creatures)) if (!c.dead && vis(c.area) && E.distance(c.area, hero.area) <= 3) taps.push({ kind: 'creature', id: c.id, area: c.area });
+  for (const p of Object.values(st.props)) if (!p.destroyed && vis(p.area) && E.distance(p.area, hero.area) <= 1) taps.push({ kind: 'prop', id: p.id, area: p.area });
+  for (const x of Object.values(st.heroes)) if (x.id !== hero.id) taps.push({ kind: 'hero', id: x.id });
+  return taps;
+}
+function cardOptions(st, uid) {
+  const out = []; const seen = new Set();
+  for (const tap of cardTaps(st)) {
+    for (const o of contextOptions(st, tap.onlyDoor ? { kind: 'door', door: tap.door, doorOnly: true } : tap, uid).options) {
+      if (tap.onlyDoor && !/door/i.test(o.label)) continue;
+      const k = o.group + '|' + o.label; if (seen.has(k)) continue; seen.add(k); out.push(o);
+    }
+  }
+  return out;
+}
+function cardWhy(st, uid) {
+  for (const tap of cardTaps(st)) { const r = contextOptions(st, tap, uid); if (r.why) return r.why; }
+  return '';
 }
 
 })();

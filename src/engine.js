@@ -610,6 +610,17 @@ export function trainOut(s, id, uid) {
 }
 
 // Trade In Value: discard for no effect and draw another card. Does not count as a play.
+// Helter Skelter (Decks_V1B supplemental): discard for no effect, shuffle the discard pile into the deck, draw two.
+export function helterSkelter(s, id, uid) {
+  const h = requireActive(s, id);
+  const c = h.hand.find((x) => x.uid === uid);
+  if (!c || !(heroCardDef(c).keywords || []).includes('Helter Skelter')) fail('That card has no Helter Skelter.');
+  h.discard.push(takeFromHand(h, uid));
+  withRng(s, (rng) => { h.deck = rng.shuffle([...h.deck, ...h.discard]); h.discard = []; drawCards(s, rng, h, 2); });
+  log(s, `${HEROES[id].short} goes Helter Skelter with ${heroCardDef(c).name}: discard pile shuffled in, two cards drawn.`);
+  return s;
+}
+
 export function tradeIn(s, id, uid) {
   const h = requireActive(s, id);
   const c = h.hand.find((x) => x.uid === uid);
@@ -1192,6 +1203,7 @@ export function act(s, a) {
     case 'playCard': return playCard(s, a.hero, a.uid, a.params);
     case 'discardFor': return discardFor(s, a.hero, a.uid, a.purpose, a.params);
     case 'tradeIn': return tradeIn(s, a.hero, a.uid);
+    case 'helterSkelter': return helterSkelter(s, a.hero, a.uid);
     case 'endHeroTurn': return endHeroTurn(s, a.hero, a.discard || []);
     case 'answerPrompt': return answerPrompt(s, a.index);
     case 'resolveAttack': return resolveAttack(s, a.choices || {});
