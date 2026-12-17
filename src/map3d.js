@@ -313,7 +313,7 @@ function createMap3d() {
       const dormant = !hero && ui.dmSees && !st.zones[AREAS[u.area].zone].active;
       p.userData.body.material.color.set(hero ? HEROES[u.id].color : (u.asleep ? '#5b5858' : dormant ? '#6d6862' : '#2c2a2a'));
       p.userData.face.material.opacity = dormant ? 0.55 : 1; p.userData.dormant = dormant;
-      p.rotation.z = hero && u.downed ? Math.PI / 2.4 : 0;
+      p.userData.restZ = hero && u.downed ? Math.PI / 2.4 : 0; if (!glides[u.id]) p.rotation.z = p.userData.restZ;
       if (hero) p.userData.face.material.opacity = u.downed ? 0.6 : 1;
       const active = hero && st.activeHero === u.id; const picked = ui.sel.target === u.id || ui.inspect === u.id;
       p.userData.baseRing = active || picked; p.userData.baseColor = picked ? '#ffff66' : '#ffffff';
@@ -379,7 +379,11 @@ function createMap3d() {
     if (!canvas.isConnected) { running = false; return; }
     const now = performance.now(); let busy = now < until;
     resize();
-    cam.target.lerp(cam.want, 0.14); cam.dist += (cam.wantDist - cam.dist) * 0.14;
+    // while a pawn is carried the camera holds still, so the move reads; then it follows
+    // while a pawn is carried, frame the trip (halfway between the rooms), then settle on the new room
+    const carry = Object.values(glides).find((g) => g.hop);
+    if (carry) { const mid = carry.from.clone().lerp(carry.to, 0.5); mid.y = 0; cam.target.lerp(mid, 0.08); busy = true; }
+    else { cam.target.lerp(cam.want, 0.1); cam.dist += (cam.wantDist - cam.dist) * 0.1; }
     if (cam.target.distanceTo(cam.want) > 0.002 || Math.abs(cam.dist - cam.wantDist) > 0.002) busy = true;
     placeCamera();
     for (const [id, g] of Object.entries(glides)) {
@@ -387,9 +391,11 @@ function createMap3d() {
       const t = Math.min(1, (now - g.t0) / g.dur);
       const carry = g.hop ? Math.min(1, Math.max(0, (t - 0.16) / 0.7)) : t;
       p.position.lerpVectors(g.from, g.to, ease(carry));
-      p.position.y = g.hop ? 0.32 * smooth(0, 0.2, t) * (1 - smooth(0.82, 1, t)) : 0;
-      p.rotation.x = g.hop ? Math.sin(carry * Math.PI) * 0.12 : 0;
-      if (t >= 1) { p.position.copy(g.to); p.rotation.x = 0; delete glides[id]; } else busy = true;
+      // picked up, carried over, set down: rise, travel high, settle with a small bump
+      p.position.y = g.hop ? 0.55 * smooth(0, 0.18, t) * (1 - smooth(0.8, 0.97, t)) : 0;
+      p.rotation.x = g.hop ? Math.sin(carry * Math.PI) * 0.18 : 0;
+      p.rotation.z = (p.userData.restZ || 0) + (g.hop ? Math.sin(carry * Math.PI * 2) * 0.06 : 0);
+      if (t >= 1) { p.position.copy(g.to); p.rotation.x = 0; p.rotation.z = p.userData.restZ || 0; delete glides[id]; } else busy = true;
     }
     const tgt = marked['drag-target'], snap = marked['drag-snap']; const card = ui.cardTargets || new Set();
     const pulse = 0.5 + 0.5 * Math.sin(now / 220);

@@ -178,7 +178,7 @@ test('tokens glide to their new room instead of jumping', { skip }, async () => 
   });
   assert.ok(mid.running >= 1, 'a glide animation is running on the moved hero');
   assert.notEqual(mid.transform, 'none', 'mid-glide the token is offset from its new spot');
-  await g.p.waitForTimeout(1700);
+  await g.p.waitForTimeout(2100);
   const end = await g.p.evaluate(() => { const t = document.querySelector('#app g.token[data-id="troll"]'); return { running: t.getAnimations().length, transform: getComputedStyle(t).transform }; });
   assert.equal(end.running, 0, 'the glide finishes');
   assert.ok(end.transform === 'none' || /matrix\(1, 0, 0, 1, 0, 0\)/.test(end.transform), 'and the token rests on its spot');
@@ -193,7 +193,7 @@ test('entering a new room plays the reveal: outline traces in and a "New room di
   assert.ok(await g.p.locator('polygon.area.revealing[data-tap="area:hallway"]').count() === 1, 'the Hallway is revealing');
   assert.equal(await g.p.locator('polygon.area.revealing[data-tap="area:entrance"]').count(), 0, 'rooms already seen do not replay');
   assert.match(await g.p.locator('.discovered').innerText(), /New room discovered[\s\S]*Hallway/i);
-  await g.p.waitForTimeout(2800);
+  await g.p.waitForTimeout(3600);  // the banner waits for the pawn to land, then fades
   const after = await g.p.evaluate(() => { const el = document.querySelector('polygon[data-tap="area:hallway"]'); const b = document.querySelector('.discovered'); return { fill: getComputedStyle(el).fillOpacity, banner: b ? getComputedStyle(b).opacity : '0' }; });
   assert.equal(Number(after.fill), 1, 'the floor has faded fully in');
   assert.equal(Number(after.banner), 0, 'the banner has faded away');
@@ -201,7 +201,7 @@ test('entering a new room plays the reveal: outline traces in and a "New room di
 });
 
 // ---------------------------------------------------------------- the 3D map (the default view)
-const settle = (g) => g.p.waitForTimeout(1400);   // camera eases to its new spot
+const settle = (g) => g.p.waitForTimeout(2600);   // the pawn is carried over, then the camera eases to the new room
 const at = (g, key) => g.p.evaluate((k) => bhMap.screenOf(k), key);
 const bw3d = (g) => g.p.evaluate(() => bhMap.creatures().find((c) => c.type === 'brewzur' || /^bw/i.test(c.id) || /BW/.test(c.type)));
 
@@ -361,6 +361,14 @@ test('DM turn: tap a creature to activate it, then drag a DM card onto a hero to
   await g.p.waitForTimeout(400);
   assert.ok(await g.p.locator('.hcard.dmcard').count() < before, 'the card was played');
   assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('the top bar has a small party pouch; no "<hero>\'s turn" line since the hero chip shows it', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  assert.ok(!(await g.p.locator('.toast').allInnerTexts()).some((t) => /'s turn/.test(t)));
+  await g.p.locator('.hud .bag').tap(); await g.p.waitForTimeout(250);
+  assert.match(await g.p.locator('.sheet').innerText(), /Party inventory[\s\S]*Nothing yet/);
+  await g.ctx.close();
 });
 
 test.after(async () => { if (browser) await browser.close(); });

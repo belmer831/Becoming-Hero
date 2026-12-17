@@ -400,7 +400,7 @@ function glide(el, id, x, y, seen) {
   anim.currentTime = elapsed;
   // a re-render mid-move picks it up where it was
 }
-const glideMs = (far) => Math.round(Math.min(1500, 700 + far * 1.3));
+const glideMs = (far) => Math.round(Math.min(1800, 1000 + far * 1.5));
 // Where each visible unit stands (map units): up to three abreast per area.
 function tokenLayout(st, vis) {
   const byArea = {}; const out = [];
@@ -871,8 +871,41 @@ function hud(st) {
     h('div', { class: 'hud-track', role: 'button', title: 'Open the Sun Tracker', onclick: () => { ui.modal = 'sun'; render(); } },
       h('div', { class: 'hud-line' }, h('b', {}, `☀ ${st.sun.remaining}`), h('span', {}, ` left · ${p.vp} VP pace`), h('span', { class: 'hud-round' }, ` · round ${st.round}`)),
       parTrack(st)),
+    bagButton(st),
     h('button', { class: 'icon', title: 'Undo', disabled: ui.history.length ? null : true, onclick: undo }, '↶'),
     h('button', { class: 'icon', title: 'Menu', onclick: () => { ui.sheet = { kind: 'menu' }; render(); } }, '⚙'));
+}
+
+// ---- the party's inventory: a small pouch in the top bar; tap it for what everyone carries
+const ITEM_INFO = {
+  treasuryKey: { name: 'Treasury key', text: "From the Supervisor's desk. Opens the Treasury chest." },
+  beard: { name: "The Honor Guard's beard", text: 'Snipped in the Distillery. Get it out without waking him.' },
+};
+const BAG_SVG = '<svg viewBox="0 0 32 32" class="bag-svg"><path d="M9 11c0-4 3-7 7-7s7 3 7 7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M6 12h20l-2 15H8z" fill="currentColor" opacity=".9"/><path d="M12 17h8" stroke="#15110d" stroke-width="2" stroke-linecap="round"/></svg>';
+function partyInventory(st) {
+  const out = [];
+  for (const id of HERO_ORDER) {
+    const hr = st.heroes[id];
+    for (const k of hr.items) out.push({ hero: id, key: 'item:' + k, ...(ITEM_INFO[k] || { name: k, text: '' }), kind: 'Item' });
+    for (const g of hr.gear) { const d = GEAR[g] || STORY_GEAR[g]; out.push({ hero: id, key: 'gear:' + g, name: d.name, text: d.text, kind: 'Gear' }); }
+    for (const g of hr.consumables) out.push({ hero: id, key: 'use:' + g, name: GEAR[g].name, text: GEAR[g].text, kind: 'One use' });
+    if (st.flags.beardBy === id) out.push({ hero: id, key: 'item:beard', ...ITEM_INFO.beard, kind: 'Item' });
+  }
+  return out;
+}
+function bagButton(st) {
+  const inv = partyInventory(st); const n = inv.length;
+  const fresh = n > (ui.bagSeen ?? n);
+  if (ui.bagSeen == null || n < ui.bagSeen) ui.bagSeen = n;
+  return h('button', { class: 'icon bag' + (n ? '' : ' empty') + (fresh ? ' fresh' : ''), title: 'Party inventory', onclick: () => { ui.bagSeen = n; ui.sheet = { kind: 'inventory' }; render(); } },
+    html(BAG_SVG), n ? h('span', { class: 'bag-n' }, String(n)) : null);
+}
+function inventorySheet(st) {
+  const inv = partyInventory(st);
+  if (!inv.length) return h('p', { class: 'small muted' }, 'Nothing yet. Keys, gear and anything else the heroes pick up shows here.');
+  return h('div', { class: 'inv' }, HERO_ORDER.filter((id) => inv.some((i) => i.hero === id)).map((id) => h('div', { class: 'inv-hero' },
+    h('div', { class: 'inv-who' }, html(portraitSvg(id, 28)), h('b', { style: `color:${HEROES[id].color}` }, HEROES[id].short)),
+    inv.filter((i) => i.hero === id).map((i) => h('div', { class: 'inv-item' }, h('b', {}, i.name), h('small', {}, ` · ${i.kind}`), i.text ? h('div', { class: 'small' }, i.text) : null)))));
 }
 
 // Latest happenings float over the top of the map for a moment.
@@ -881,7 +914,7 @@ function toastView(st) {
   if (ui.error) box.append(h('div', { class: 'toast err', onclick: () => { ui.error = ''; render(); } }, ui.error));
   const from = Math.min(ui.toastFrom ?? st.log.length, st.log.length);
   const shown = new Set(freshFindings(st).flatMap((f) => f.lines));
-  for (const l of st.log.slice(from).filter((x) => x.kind !== 'sun' && !shown.has(x.text)).slice(-3)) box.append(h('div', { class: 'toast fade log-' + l.kind, onclick: () => { ui.sheet = { kind: 'log' }; render(); } }, l.text));
+  for (const l of st.log.slice(from).filter((x) => x.kind !== 'sun' && x.kind !== 'turn' && !shown.has(x.text)).slice(-3)) box.append(h('div', { class: 'toast fade log-' + l.kind, onclick: () => { ui.sheet = { kind: 'log' }; render(); } }, l.text));
   return box;
 }
 
@@ -1087,6 +1120,7 @@ function sheetFor(st, sh) {
   const close = () => { ui.sheet = null; render(); };
   const hero = st.heroes[st.activeHero];
   switch (sh.kind) {
+    case 'inventory': return sheetView('Party inventory', inventorySheet(st));
     case 'context': {
       if (!hero) return null;
       const { options, why } = contextOptions(st, sh.tap);
