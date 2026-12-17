@@ -178,7 +178,7 @@ button.icon{min-width:44px;min-height:44px;padding:0;font-size:20px;border-radiu
 .hand-fan{display:flex;gap:0;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 14px 6px;-webkit-overflow-scrolling:touch}
 .hand-fan::-webkit-scrollbar{display:none}
 .hcard{flex:none;width:128px;height:178px;margin-right:-14px;scroll-snap-align:center;position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:2px;padding:8px 9px;border-radius:12px;border:3px solid #6d4a18;background:linear-gradient(180deg,#f8ecd2,#ead5ab);color:#2a1d10;box-shadow:-4px 4px 10px rgba(0,0,0,.45);transition:transform .15s}
-.hcard:nth-child(odd){transform:rotate(-2deg)}.hcard:nth-child(even){transform:rotate(2deg) translateY(4px)}
+.hcard{transform-origin:50% 120%;transform:translateY(var(--lift,0)) rotate(var(--rot,0))}
 .hcard:last-child{margin-right:0}
 .hcard:active,.hcard.armed{transform:translateY(-12px) scale(1.04);z-index:2}
 .hcard.armed{border-color:#ffd54a;box-shadow:0 0 0 3px #ffd54a,0 10px 20px rgba(0,0,0,.5)}
@@ -365,3 +365,6 @@ select,input{font-size:16px}
 .play .map-wrap:has(.creature-info:not(.ci-top)) .map-fab{bottom:auto;top:60px}
 .play .map-wrap:has(.creature-info.ci-top) .toasts{display:none}
 .play .map-wrap:has(.creature-info.more) .verbs,.play .map-wrap:has(.creature-info.more) .confirm-bar{display:none}
+
+.menu-grid button.danger{border-color:#8a3a2c;color:#f0b8a8}
+.menu-grid button.danger.armed{background:#8a2c1e;color:#fff;border-color:#e98f7f}

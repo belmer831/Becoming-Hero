@@ -793,6 +793,8 @@ function dock(st) {
       h('span', { class: 'hc-text' }, def.text),
       def.impl.kind === 'manual' ? h('span', { class: 'hc-tag' }, 'manual') : null,
       ui.endDiscards.has(c.uid) ? h('span', { class: 'hc-tag' }, 'discard at end') : null);
+    const n = hero.hand.length, off = hero.hand.indexOf(c) - (n - 1) / 2;
+    btn.style.setProperty('--rot', `${off * 5}deg`); btn.style.setProperty('--lift', `${Math.abs(off) ** 2 * 5}px`);
     enableCardDrag(btn, c.uid);
     hand.append(btn);
   });
@@ -980,6 +982,10 @@ function sheetFor(st, sh) {
         h('button', { onclick: () => { ui.sheet = { kind: 'manual' }; render(); } }, 'Manual tools'),
         h('button', { onclick: () => { ui.sheet = { kind: 'odds' }; render(); } }, 'Dice odds'),
         h('button', { onclick: go(() => { ui.modal = 'sun'; }) }, 'Sun Tracker'),
+        h('button', { class: 'danger' + (ui.restartArmed ? ' armed' : ''), onclick: () => {
+          if (!ui.restartArmed) { ui.restartArmed = true; render(); setTimeout(() => { if (ui.restartArmed) { ui.restartArmed = false; render(); } }, 4000); return; }
+          ui.restartArmed = false; ui.sheet = null; ui.modal = null; ui.pending = null; ui.radial = null; ui.inspect = null; ui.view = { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }; newGame(s().variants);
+        } }, ui.restartArmed ? 'Tap again to restart the level' : 'Restart the level'),
         h('label', { class: 'menu-toggle' }, h('input', { type: 'checkbox', checked: ui.sunQuick ? true : null, onchange: (ev) => { ui.sunQuick = ev.target.checked; try { localStorage.setItem('bh-sun-quick', ui.sunQuick ? '1' : '0'); } catch (_) {} } }), ' Skip the Sun deck for ordinary turn flips')));
     }
     case 'log': return sheetView('Game log', logView(st));
