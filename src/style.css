@@ -381,7 +381,7 @@ select,input{font-size:16px}
 @keyframes roomTrace{0%{stroke-dashoffset:var(--per);fill-opacity:0}45%{stroke-dashoffset:0;fill-opacity:0}100%{stroke-dashoffset:0;fill-opacity:1;stroke:#222;stroke-width:4}}
 .map text.area-label.revealing{opacity:0;animation:labelIn 1.5s ease-out forwards}
 @keyframes labelIn{0%,55%{opacity:0}100%{opacity:1}}
-.discovered{position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:6;pointer-events:none;text-align:center;padding:8px 18px;border-radius:14px;background:rgba(20,16,12,.85);border:1px solid #e0b040;box-shadow:0 8px 20px rgba(0,0,0,.5);animation:discovered 2.6s ease-in-out forwards;white-space:nowrap}
+.discovered{position:absolute;left:50%;top:4%;transform:translateX(-50%);z-index:6;pointer-events:none;text-align:center;padding:8px 18px;border-radius:14px;background:rgba(20,16,12,.85);border:1px solid #e0b040;box-shadow:0 8px 20px rgba(0,0,0,.5);animation:discovered 2.6s ease-in-out forwards;white-space:nowrap}
 .discovered small{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#e0b040}
 .discovered b{font:400 24px/1.2 'Uncial Antiqua',serif;color:#f8ecd2}
 @keyframes discovered{0%{opacity:0;transform:translate(-50%,8px)}15%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-6px)}}
