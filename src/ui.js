@@ -3,7 +3,7 @@
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  knownAreas: null, revealAt: {}, discovered: null, tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -34,7 +34,7 @@ const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridg
 
 function newGame(variants, seed) {
   ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants });
-  ui.history = []; ui.error = ''; ui.sel = {}; ui.tokenPos = {}; ui.tokenGlide = {}; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0; ui.findSeen = 0; ui.findOpen = null;
+  ui.history = []; ui.error = ''; ui.sel = {}; ui.tokenPos = {}; ui.tokenGlide = {}; ui.knownAreas = null; ui.revealAt = {}; ui.discovered = null; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0; ui.findSeen = 0; ui.findOpen = null;
   save(); render();
 }
 function dispatch(action) {
@@ -199,14 +199,42 @@ function viewBoxFor(st) {
 }
 function pickArea(id, doorId) { ui.sel.mapArea = id; ui.sel.to = id; ui.sel.area = id; if (doorId) ui.sel.door = doorId; mapTap({ kind: 'area', area: id, door: doorId }); }
 
+const REVEAL_MS = 1500;
+const perimeter = (pts) => pts.reduce((n, p, i) => n + Math.hypot(p[0] - pts[(i + 1) % pts.length][0], p[1] - pts[(i + 1) % pts.length][1]), 0);
+// Rooms seen for the first time get a reveal: outline traces in, then the floor fades up.
+function trackReveals(st, vis) {
+  const now = performance.now();
+  const ids = Object.keys(AREAS).filter((id) => vis(id));
+  if (!ui.knownAreas || ui.dmEyes) { ui.knownAreas = new Set(ids); return; }
+  const fresh = ids.filter((id) => !ui.knownAreas.has(id));
+  for (const id of fresh) { ui.knownAreas.add(id); ui.revealAt[id] = now; }
+  if (fresh.length) {
+    const names = [...new Set(fresh.map((id) => (AREAS[id].room === 'meadhall' ? 'The Mead Hall' : AREAS[id].name)))];
+    ui.discovered = { names, at: now };
+  }
+  for (const id of Object.keys(ui.revealAt)) if (now - ui.revealAt[id] > REVEAL_MS) delete ui.revealAt[id];
+}
+function revealAttrs(id) {
+  const t = ui.revealAt[id]; if (t == null) return {};
+  const el = performance.now() - t;
+  return { class: ' revealing', style: `--per:${Math.ceil(perimeter(areaPoly(id)))};animation-delay:${-el}ms` };
+}
+function discoveredBanner() {
+  const d = ui.discovered; if (!d) return null;
+  const el = performance.now() - d.at; if (el > 2600) { ui.discovered = null; return null; }
+  return h('div', { class: 'discovered', style: `animation-delay:${-el}ms` }, h('small', {}, 'New room discovered'), h('b', {}, d.names.join(' · ')));
+}
+
 function mapView(st) {
   const vis = visibleFn(st);
+  trackReveals(st, vis);
   const vb = viewBoxFor(st);
   const g = svg('svg', { viewBox: vb.join(' '), class: 'map' + (ui.view.mode === 'close' ? ' close' : ''), preserveAspectRatio: 'xMidYMid meet' });
   for (const [id, a] of Object.entries(AREAS)) {
     if (id === 'distillery' || !vis(id)) continue;
     const zone = st.zones[a.zone];
-    g.append(svg('polygon', { points: areaPoly(id).map((p) => p.join(',')).join(' '), fill: ZONE_COLORS[a.zone], stroke: '#222', 'stroke-width': 4, class: 'area' + (ui.sel.mapArea === id ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + id) ? ' targetable' : ''), 'data-tap': 'area:' + id, onclick: () => pickArea(id) },
+    const rv = revealAttrs(id);
+    g.append(svg('polygon', { points: areaPoly(id).map((p) => p.join(',')).join(' '), fill: ZONE_COLORS[a.zone], stroke: '#222', 'stroke-width': 4, style: rv.style, class: 'area' + (rv.class || '') + (ui.sel.mapArea === id ? ' picked' : '') + (ui.cardTargets && ui.cardTargets.has('area:' + id) ? ' targetable' : ''), 'data-tap': 'area:' + id, onclick: () => pickArea(id) },
       svg('title', {}, `${a.name} — ${a.zone} zone${zone.active ? ' (active)' : ''}${zone.cleared ? ' (cleared)' : ''}`)));
   }
   // distillery sits inside the east wing: unseen, it is a dark hole
@@ -219,7 +247,8 @@ function mapView(st) {
   for (const [id, a] of Object.entries(AREAS)) {
     if (!vis(id)) continue;
     const [x, y] = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);
-    g.append(svg('text', { x, y: id === 'eastWing' ? y : y - (a.room === 'meadhall' && id !== 'meadCenter' ? 28 : 48), class: 'area-label', 'text-anchor': 'middle' }, a.name.replace('Mead Hall ', '').replace(/[()]/g, '')));
+    const rl = revealAttrs(id);
+    g.append(svg('text', { x, y: id === 'eastWing' ? y : y - (a.room === 'meadhall' && id !== 'meadCenter' ? 28 : 48), class: 'area-label' + (rl.class || ''), style: rl.style, 'text-anchor': 'middle' }, a.name.replace('Mead Hall ', '').replace(/[()]/g, '')));
   }
   // props
   for (const p of Object.values(st.props)) {
@@ -293,7 +322,7 @@ function mapView(st) {
   const ps = pendingState(st);
   if (ui.radial) g.append(svg('circle', { cx: ui.radial.at[0], cy: ui.radial.at[1], r: 34, class: 'tap-mark' }));
   if (ps && ui.pending) { const [mx, my] = ui.pending.at; g.append(svg('circle', { cx: mx, cy: my, r: 34, class: 'tap-mark' })); }
-  const wrap = h('div', { class: 'map-wrap' }, g, fab, toastView(st));
+  const wrap = h('div', { class: 'map-wrap' }, g, fab, toastView(st), discoveredBanner());
   const ov = ps ? verbOverlay(st, g, wrap) : null; if (ov) wrap.append(ov);
   const cb = ps ? confirmBar(st) : null; if (cb) wrap.append(cb);
   const rad = radialMenu(st, g, wrap); if (rad) wrap.append(rad);
@@ -309,16 +338,25 @@ function glide(el, id, x, y, seen) {
   const now = performance.now();
   let g = ui.tokenGlide[id];
   if (prev && (prev[0] !== x || prev[1] !== y)) {
-    const dx = prev[0] - x, dy = prev[1] - y;
-    g = ui.tokenGlide[id] = { dx, dy, t0: now, dur: Math.round(Math.min(750, 280 + Math.hypot(dx, dy) * 0.9)) };
+    const dx = prev[0] - x, dy = prev[1] - y; const far = Math.hypot(dx, dy);
+    g = ui.tokenGlide[id] = { dx, dy, t0: now, dur: glideMs(far), hop: far > 60 };
   }
   if (!g) return;
   const elapsed = now - g.t0;
   if (elapsed >= g.dur) { delete ui.tokenGlide[id]; return; }
-  // a re-render mid-glide picks the glide up where it was
-  const anim = el.animate([{ transform: `translate(${g.dx}px,${g.dy}px)` }, { transform: 'translate(0px,0px)' }], { duration: g.dur, easing: 'cubic-bezier(.35,.05,.25,1)' });
+  // pick the piece up, carry it over, set it down (a small shuffle inside a room just slides)
+  const L = g.hop ? 18 : 0, S = g.hop ? 1.18 : 1;
+  const frames = [
+    { offset: 0, transform: `translate(${g.dx}px,${g.dy}px) scale(1)` },
+    { offset: 0.2, transform: `translate(${g.dx}px,${g.dy - L}px) scale(${S})`, easing: 'cubic-bezier(.45,0,.25,1)' },
+    { offset: 0.82, transform: `translate(0px,${-L}px) scale(${S})` },
+    { offset: 1, transform: 'translate(0px,0px) scale(1)' },
+  ];
+  const anim = el.animate(frames, { duration: g.dur, easing: 'ease-in-out' });
   anim.currentTime = elapsed;
+  // a re-render mid-move picks it up where it was
 }
+const glideMs = (far) => Math.round(Math.min(1500, 700 + far * 1.3));
 function heroToken(id, x, y, downed) {
   const el = svg('svg', { x: x - 23, y: y - 23, width: 46, height: 46, viewBox: '0 0 100 100', opacity: downed ? 0.45 : 1 });
   el.innerHTML = portraitInner(id);

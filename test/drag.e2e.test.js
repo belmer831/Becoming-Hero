@@ -176,11 +176,25 @@ test('tokens glide to their new room instead of jumping', { skip }, async () => 
   });
   assert.ok(mid.running >= 1, 'a glide animation is running on the moved hero');
   assert.notEqual(mid.transform, 'none', 'mid-glide the token is offset from its new spot');
-  await g.p.waitForTimeout(900);
+  await g.p.waitForTimeout(1700);
   const end = await g.p.evaluate(() => { const t = document.querySelector('#app g.token[data-id="troll"]'); return { running: t.getAnimations().length, transform: getComputedStyle(t).transform }; });
   assert.equal(end.running, 0, 'the glide finishes');
   assert.ok(end.transform === 'none' || /matrix\(1, 0, 0, 1, 0, 0\)/.test(end.transform), 'and the token rests on its spot');
   assert.equal(await g.area(), 'Hallway');
+  await g.ctx.close();
+});
+
+test('entering a new room plays the reveal: outline traces in and a "New room discovered" banner shows', { skip }, async () => {
+  const g = await openGame();
+  await g.drag(g.basic(), g.p.locator('.ghost-door').first(), { release: false });
+  await g.touch('touchEnd'); await g.p.waitForTimeout(120);
+  assert.ok(await g.p.locator('polygon.area.revealing[data-tap="area:hallway"]').count() === 1, 'the Hallway is revealing');
+  assert.equal(await g.p.locator('polygon.area.revealing[data-tap="area:entrance"]').count(), 0, 'rooms already seen do not replay');
+  assert.match(await g.p.locator('.discovered').innerText(), /New room discovered[\s\S]*Hallway/i);
+  await g.p.waitForTimeout(2800);
+  const after = await g.p.evaluate(() => { const el = document.querySelector('polygon[data-tap="area:hallway"]'); const b = document.querySelector('.discovered'); return { fill: getComputedStyle(el).fillOpacity, banner: b ? getComputedStyle(b).opacity : '0' }; });
+  assert.equal(Number(after.fill), 1, 'the floor has faded fully in');
+  assert.equal(Number(after.banner), 0, 'the banner has faded away');
   await g.ctx.close();
 });
 
