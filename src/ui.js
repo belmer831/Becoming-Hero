@@ -3,7 +3,7 @@
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  map3d: true, feed: (() => { try { return !!localStorage.getItem('bh-feed'); } catch (_) { return false; } })(), tilt: false, knownAreas: null, revealAt: {}, discovered: null, tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  map3d: true, deckStack: (() => { try { return localStorage.getItem('bh-deck-stack') !== '0'; } catch (_) { return true; } })(), feed: (() => { try { return !!localStorage.getItem('bh-feed'); } catch (_) { return false; } })(), tilt: false, knownAreas: null, revealAt: {}, discovered: null, tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1049,26 +1049,39 @@ function deckView(st, sh) {
   };
   const tabs = h('div', { class: 'deck-tabs' }, ...['deck', 'hand', 'discard', 'all'].map((t) =>
     h('button', { class: 'deck-tab' + (t === tab ? ' on' : ''), onclick: () => { ui.sheet = { ...sh, tab: t }; render(); } }, h('b', {}, String(piles[t].length)), h('span', {}, label[t]))));
-  const cards = piles[tab]; const groups = deckGroups(cards);
-  // composition strip: how much of the pile is each type
-  const byType = new Map(); for (const c of cards) { const t = HERO_CARDS[c.key].type || 'Other'; byType.set(t, (byType.get(t) || 0) + 1); }
-  const strip = cards.length ? h('div', { class: 'deck-strip' }, ...[...byType.entries()].sort((a, b) => (TYPE_ORDER.indexOf(a[0]) + 1 || 99) - (TYPE_ORDER.indexOf(b[0]) + 1 || 99)).map(([t, n]) =>
-    h('span', { class: 'ds-seg ' + t.toLowerCase(), style: `flex:${n}` }, `${t} ${n}`))) : null;
-  const grid = h('div', { class: 'deck-grid' }, ...groups.map((g) => h('div', { class: `hcard deck-tile ${(g.def.type || '').toLowerCase()}` },
+  const cards = piles[tab];
+  const typeOf = (c) => HERO_CARDS[c.key].type || 'Other';
+  const filter = sh.filter && cards.some((c) => typeOf(c) === sh.filter) ? sh.filter : null;
+  const setSheet = (patch) => { ui.sheet = { ...sh, ...patch }; render(); };
+  // composition strip: how much of the pile is each type; tap a type to show only those, tap it again (or off the strip) to clear
+  const byType = new Map(); for (const c of cards) byType.set(typeOf(c), (byType.get(typeOf(c)) || 0) + 1);
+  const strip = cards.length ? h('div', { class: 'deck-strip' + (filter ? ' filtered' : '') }, ...[...byType.entries()].sort((a, b) => (TYPE_ORDER.indexOf(a[0]) + 1 || 99) - (TYPE_ORDER.indexOf(b[0]) + 1 || 99)).map(([t, n]) =>
+    h('button', { class: 'ds-seg ' + t.toLowerCase() + (filter === t ? ' on' : ''), style: `flex:${n}`, title: filter === t ? 'Show all cards' : `Show only ${t}`, onclick: (e) => { e.stopPropagation(); setSheet({ filter: filter === t ? null : t }); } }, `${t} ${n}`))) : null;
+  const stacked = ui.deckStack !== false;
+  const shown = filter ? cards.filter((c) => typeOf(c) === filter) : cards;
+  const groups = stacked ? deckGroups(shown) : deckGroups(shown).flatMap((g) => Array.from({ length: g.n }, () => ({ ...g, n: 1 })));
+  const face = (g) => h('div', { class: `hcard deck-tile ${(g.def.type || '').toLowerCase()}` },
     h('span', { class: 'hc-cost' }, g.def.cost ?? ''),
     h('b', { class: 'hc-name' }, g.def.name),
     h('span', { class: 'hc-type' }, `${g.def.type}${g.def.level ? ' · Lvl ' + g.def.level : ''}`),
-    h('span', { class: 'hc-text' }, g.def.text),
+    h('span', { class: 'hc-text' }, g.def.text));
+  // duplicates sit on a little pile of their copies (up to 3 edges show), with the count on the corner
+  const grid = h('div', { class: 'deck-grid' + (stacked ? ' stacked' : '') }, ...groups.map((g, i) => h('div', { class: 'deck-slot', style: `--d:${Math.min(i, 12) * 25}ms` },
+    ...Array.from({ length: Math.min(g.n - 1, 3) }, (_, k) => h('div', { class: `deck-under ${(g.def.type || '').toLowerCase()}`, style: `--k:${k + 1}` })),
+    face(g),
     g.n > 1 ? h('span', { class: 'deck-count' }, `×${g.n}`) : null)));
+  const toggle = h('div', { class: 'deck-toggle', role: 'group' },
+    h('button', { class: stacked ? 'on' : '', title: 'Stack duplicates', onclick: () => { ui.deckStack = true; try { localStorage.setItem('bh-deck-stack', '1'); } catch (_) {} render(); } }, html('<svg viewBox="0 0 20 20" width="16" height="16"><rect x="6" y="2" width="10" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".5"/><rect x="3" y="5" width="10" height="13" rx="2" fill="currentColor"/></svg>'), 'Stacked'),
+    h('button', { class: stacked ? '' : 'on', title: 'Show every card', onclick: () => { ui.deckStack = false; try { localStorage.setItem('bh-deck-stack', '0'); } catch (_) {} render(); } }, html('<svg viewBox="0 0 20 20" width="16" height="16"><rect x="1.5" y="4" width="7.5" height="12" rx="1.5" fill="currentColor"/><rect x="11" y="4" width="7.5" height="12" rx="1.5" fill="currentColor"/></svg>'), 'Every card'));
   const upgrades = h('div', { class: 'deck-upgrades' },
     h('div', {}, h('b', {}, 'Upgrades'), h('small', {}, ` ${hero.kills} kill${hero.kills === 1 ? '' : 's'} to spend`)),
     id === st.activeHero && !blockingPanel(st)
       ? h('button', { onclick: () => { ui.sheet = null; ui.modal = 'market'; render(); } }, 'Buy or train out cards')
       : h('small', {}, 'Open this on the hero\'s turn to buy or train out cards.'));
-  return sheetView(null, h('div', { class: 'deck-view', style: `--hc:${HEROES[id].color}` },
+  return sheetView(null, h('div', { class: 'deck-view', style: `--hc:${HEROES[id].color}`, onclick: (e) => { if (filter && !e.target.closest('button')) setSheet({ filter: null }); } },
     h('div', { class: 'deck-head' }, html(portraitSvg(id, 44)), h('div', {}, h('h3', {}, `${HEROES[id].short}'s deck`), h('small', {}, `${piles.all.length} cards in all`)),
       h('button', { class: 'icon', onclick: () => { ui.sheet = null; render(); }, title: 'Close' }, '×')),
-    tabs, h('p', { class: 'deck-note' }, note[tab]), strip,
+    tabs, h('div', { class: 'deck-bar' }, h('p', { class: 'deck-note' }, filter ? `Showing ${filter} only. Tap it again, or anywhere else, to see all.` : note[tab]), toggle), strip,
     cards.length ? grid : h('div', { class: 'deck-empty' }, tab === 'discard' ? 'Nothing discarded yet.' : 'No cards here.'),
     upgrades));
 }

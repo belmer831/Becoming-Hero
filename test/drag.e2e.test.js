@@ -532,3 +532,26 @@ test('DM turn: a turning ring marks creatures that can activate, a prompt sits a
   assert.match(await g.p.locator('.dm-prompt').innerText(), /resting/);
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
+
+test('deck review: duplicates stack (with a toggle to show every card); tapping a type on the strip filters, tapping off clears', { skip }, async () => {
+  const g = await openGame();
+  await g.p.locator('.discard-pile').tap(); await g.p.waitForSelector('.deck-view');
+  await g.p.locator('.deck-tab').nth(3).tap();
+  const total = Number((await g.p.locator('.deck-tab').nth(3).innerText()).split('\n')[0]);
+  await g.p.evaluate(() => localStorage.removeItem('bh-deck-stack'));
+  const stackedTiles = await g.p.locator('.deck-tile').count();
+  assert.ok(stackedTiles < total, 'copies share one tile');
+  assert.ok(await g.p.locator('.deck-under').count() > 0, 'and sit on a visible pile');
+  await g.p.locator('.deck-toggle button').nth(1).tap();
+  assert.equal(await g.p.locator('.deck-tile').count(), total, 'every card shown');
+  assert.equal(await g.p.locator('.deck-under').count(), 0);
+  await g.p.locator('.ds-seg.attack').tap();
+  const names = await g.p.locator('.deck-tile .hc-type').allInnerTexts();
+  assert.ok(names.length && names.every((t) => /^Attack/.test(t)), 'only attacks');
+  assert.equal(await g.p.locator('.ds-seg.on').count(), 1, 'the chosen segment shows as selected');
+  await g.p.locator('.deck-note').tap();
+  assert.equal(await g.p.locator('.deck-tile').count(), total, 'tapping off clears the filter');
+  assert.equal(await g.p.locator('.ds-seg.on').count(), 0);
+  await g.p.locator('.deck-toggle button').first().tap();
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
