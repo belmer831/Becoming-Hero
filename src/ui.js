@@ -168,7 +168,7 @@ function rangeBox(spec) {
   const all = /allIn/.test(spec.targets || '');
   const who = all ? (spec.targets === 'allInOwnAndAdjacent' || spec.targets === 'allInTargetAndAdjacent' ? 'all, + next areas' : 'all enemies') : '1 enemy';
   const figs = h('span', { class: 'figs' + (all ? ' all' : ''), html: all ? FIG + FIG + FIG : FIG });
-  return h('span', { class: 'hc-box hc-rng' + (all ? ' aoe' : '') }, h('small', {}, 'Range'), h('span', { class: 'hb-val rooms' }, ...rooms), h('em', {}, cap), h('em', { class: 'who' }, figs, ' ', who));
+  return h('span', { class: 'hc-box hc-rng' + (all ? ' aoe' : ''), title: who }, h('small', {}, 'Range'), h('span', { class: 'hb-val rooms' }, ...rooms, figs), h('em', {}, cap));
 }
 // rules text without the base damage when the active rule has none
 function cardText(st, text) { return st && st.variants.defense !== 'health' ? text.replace(/\s*\(base \d+\)/g, '') : text; }

@@ -614,7 +614,7 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .hc-box .dice i::after{width:2.5px;height:2.5px;margin:-1.25px 0 0 -1.25px}
 .hc-rng .rooms{gap:0}
 .hc-rng .rooms i{width:9px;height:7px;border-radius:2px;border:1.2px solid #b9a789;background:#f6efe1;margin-right:3px;position:relative}
-.hc-rng .rooms i:not(:last-child)::after{content:'';position:absolute;right:-4.5px;top:2px;width:3px;height:1.2px;background:#b9a789}
+.hc-rng .rooms i:not(:last-of-type)::after{content:'';position:absolute;right:-4.5px;top:2px;width:3px;height:1.2px;background:#b9a789}
 .hc-rng .rooms i.lit{background:#c9a24a;border-color:#8a6a1a}
 .hc-rng .rooms i.you{background:#2a1d10;border-color:#2a1d10}
 .hc-rng .rooms i.you.lit{box-shadow:0 0 0 1.5px #c9a24a}
@@ -648,3 +648,10 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .hc-rng em.who{font-weight:700}
 .hc-rng.aoe em.who{color:#9b2c22}
 .float-card .hc-rng .figs svg{width:9px;height:13px}
+.hc-rng .figs{margin-left:3px;fill:#2a1d10}
+.hc-rng .figs.all{fill:#2a1d10}
+.hc-rng em{white-space:nowrap}
+.hand-fan .hc-rng .rooms i{width:7px;height:6px;margin-right:2.5px}
+.hand-fan .hc-rng .rooms i:not(:last-of-type)::after{right:-3.5px;top:1.6px;width:2.5px}
+.hand-fan .hc-rng .figs svg{width:6px;height:9px}
+.hand-fan .hc-rng .figs{margin-left:2px}
