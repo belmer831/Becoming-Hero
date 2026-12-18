@@ -474,9 +474,9 @@ select,input{font-size:16px}
 .chip small{font:600 10px/1.2 'Alegreya Sans',sans-serif;opacity:.75;text-transform:uppercase;letter-spacing:.04em}
 .chip.skulls{border-color:#2f7fb8;color:#8cc8f5}.chip.dmg{border-color:#e0b040;color:#ffd54a}
 .chip.soak{border-color:#6c8aa0;color:#bcd3e3}.chip.plus{border-color:#c0392b;color:#ff8a7a}
-.chip.wound{background:#5a1f19;border-color:#e0453a;color:#fff;animation:pop .4s ease both;animation-delay:2.8s}
-.chip.blocked{background:#1f2c36;border-color:#6c8aa0;color:#cfe3f0;animation:pop .4s ease both;animation-delay:2.8s}
-@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15);opacity:1}100%{transform:none}}
+.chip.wound{background:#5a1f19;border-color:#e0453a;color:#fff;animation:chipPop .4s ease both;animation-delay:2.8s}
+.chip.blocked{background:#1f2c36;border-color:#6c8aa0;color:#cfe3f0;animation:chipPop .4s ease both;animation-delay:2.8s}
+@keyframes chipPop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15);opacity:1}100%{transform:none}}
 .op{font:700 18px 'Alegreya Sans',sans-serif;color:#a99c86}
 .cstage.settled *, .cstage.settled{animation:none!important}
 .cstage.settled .die3.blank{opacity:.35;transform:scale(.85)}
@@ -555,6 +555,18 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 @keyframes dcLife{0%{opacity:0;transform:translate(-50%,-50%) scale(.9)}10%{opacity:1;transform:translate(-50%,-50%) scale(1)}78%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,40%) scale(.85)}}
 .sheet:has(.deck-view){height:86vh;max-height:86vh}
 .deck-grid.stacked{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+
+/* a lone action while dragging is shown as it will happen, not as a faded preview */
+.radial.certain .rpill{opacity:1;animation:certainIn .14s ease-out;box-shadow:0 0 0 3px rgba(255,213,74,.35),0 6px 14px rgba(0,0,0,.55)}
+@keyframes certainIn{from{transform:translate(-50%,-50%) scale(.85)}to{transform:translate(-50%,-50%) scale(1)}}
+.dm-prompt.active{border-color:#ffd54a;background:rgba(58,44,24,.9)}
+.pips i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px;border:1px solid #e0b040;vertical-align:0}
+.pips i.on{background:#e0b040}
+.end-turn.ready{animation:endPulse 1.2s ease-in-out infinite;box-shadow:0 0 0 0 rgba(255,213,74,.7)}
+@keyframes endPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,213,74,.65)}50%{box-shadow:0 0 0 8px rgba(255,213,74,0)}}
+.dm-spent{margin:0 12px 6px;padding:8px 12px;border-radius:10px;background:#3a2c18;border:1px solid #e0b040;color:#f8ecd2;font-size:14px;display:flex;flex-direction:column;gap:2px}
+.dm-spent span{font-size:12px;opacity:.8}
+.dm-prompt.done{border-color:#ffd54a;background:rgba(90,60,20,.92);color:#fff2a8}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -8598,7 +8610,8 @@ function handOf(st) { return st.phase === 'dm' ? st.dm.hand : st.activeHero ? st
 // ---- the Dungeon Master's turn
 // DM turn cues on the board: who can activate now, and who is resting after acting last cycle
 function dmCue(st) {
-  if (st.phase !== 'dm' || st.dm.active || st.result) return null;
+  if (st.phase !== 'dm' || st.result) return null;
+  if (st.dm.active) return { ready: new Set(), resting: new Set(), active: st.dm.active };
   const t = dmActivateTargets(st);
   const ready = new Set(t ? [...t].map((k) => k.split(':')[1]) : []);
   const resting = new Set();
@@ -8608,6 +8621,11 @@ function dmCue(st) {
 }
 function dmPrompt(st) {
   const c = ui.dmCue; if (!c) return null;
+  if (c.active) {
+    const cr = st.creatures[c.active]; if (!cr) return null; const n = st.dm.playsLeft;
+    if (n <= 0 && !st.pending) return h('div', { class: 'dm-prompt done' }, `${CREATURES[cr.type].name} is done · tap End activation`);
+    return h('div', { class: 'dm-prompt active' }, `${CREATURES[cr.type].name} is active · ${n} action${n === 1 ? '' : 's'} left`);
+  }
   const rest = [...c.resting].map((id) => CREATURES[st.creatures[id].type].name);
   const text = c.ready.size && st.dm.activationsLeft > 0 ? 'Choose a creature to activate'
     : rest.length ? `${rest[0]} is resting this cycle` : st.dm.activationsLeft > 0 ? 'No creature can act' : '';
@@ -8689,13 +8707,19 @@ function dmDock(st, box) {
     return;
   }
   const d = CREATURES[cr.type]; const cap = E.woundCap(st, cr);
+  const spent = st.dm.playsLeft <= 0 && !st.pending;
   box.append(h('div', { class: 'chip-row' },
     h('button', { class: 'hero-chip dm-chip', onclick: () => { ui.inspect = cr.id; ui.inspectMore = true; render(); } },
       h('span', { class: 'ci-token' }, d.abbr),
       h('span', { class: 'chip-text' }, h('b', {}, d.name), h('span', {}, ` Str ${E.statsOf(st, cr).str} `), h('span', { class: 'hearts' }, '♥'.repeat(Math.max(0, cap - cr.wounds)), h('span', { class: 'lost-h' }, '♥'.repeat(Math.min(cap, cr.wounds)))),
-        h('small', {}, `${AREAS[cr.area].name} · plays left ${st.dm.playsLeft}`))),
-    h('button', { class: 'end-turn', onclick: () => dispatch({ type: 'dmEndActivation' }) }, 'Done')));
-  box.append(dmHandFan(st, true));
+        h('small', {}, `${AREAS[cr.area].name} · `, actionPips(st.dm.playsLeft, d.playLimit || 2)))),
+    h('button', { class: 'end-turn' + (spent ? ' ready' : ''), onclick: () => dispatch({ type: 'dmEndActivation' }) }, spent ? 'End activation' : 'Done')));
+  // all actions used: say so plainly, park the hand, and point at the button that ends the activation
+  if (spent) box.append(h('div', { class: 'dm-spent' }, `${d.name} has used all ${d.playLimit || 2} actions.`, h('span', {}, 'Tap End activation to finish.')));
+  box.append(dmHandFan(st, !spent));
+}
+function actionPips(left, total) {
+  return h('span', { class: 'pips', title: `${left} of ${total} actions left` }, ...Array.from({ length: total }, (_, i) => h('i', { class: i < left ? 'on' : '' })), ` ${left} action${left === 1 ? '' : 's'} left`);
 }
 function dmHandFan(st, live) {
   const hand = h('div', { class: 'hand-fan' + (live ? '' : ' idle') });
@@ -8789,7 +8813,8 @@ function enableCardDrag(card, uid) {
         if (drag.preview) { drag.preview.remove(); drag.preview = null; }
         if (sn) {
           drag.board.mark([sn.key], 'drag-snap', true);
-          const pv = radialPills(drag.targets.get(sn.key).opts, { solid: false });
+          const pOpts = drag.targets.get(sn.key).opts; const pv = radialPills(pOpts, { solid: false });
+          if (releasePlan(pOpts).kind === 'auto') pv.classList.replace('preview', 'certain');
           pv.style.left = sn.x + 'px'; pv.style.top = sn.y + 'px';
           drag.holder.append(pv); clampRadial(pv, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
           drag.preview = pv;
@@ -9587,14 +9612,21 @@ function createMap3d() {
       const cue = p.userData.cue;
       if (cue) {
         const dc = ui.dmCue; const id = p.userData.id;
-        const mode = dc && dc.ready.has(id) ? 'ready' : dc && dc.resting.has(id) ? 'rest' : null;
+        const mode = dc && dc.active === id ? 'active' : dc && dc.ready.has(id) ? 'ready' : dc && dc.resting.has(id) ? 'rest' : null;
+        if (mode === 'active' && cue.userData.mode !== 'active') cue.userData.since = now;
         cue.visible = !!mode; cue.userData.mode = mode;
         if (mode) {
           p.userData.ring.visible = false;
           cue.userData.badge.visible = mode === 'rest';
-          cue.userData.mat.color.set(mode === 'ready' ? '#ffd54a' : '#8fa3b8');
-          cue.userData.mat.opacity = mode === 'ready' ? 0.65 + 0.35 * pulse : 0.7;
-          if (mode === 'ready') { cue.userData.arcs.rotation.z = now / 900; const sc = 1 + 0.06 * pulse; cue.scale.set(sc, 1, sc); } else cue.scale.set(1, 1, 1);
+          cue.userData.mat.color.set(mode === 'ready' ? '#ffd54a' : mode === 'active' ? '#fff2a8' : '#8fa3b8');
+          cue.userData.mat.opacity = mode === 'ready' ? 0.65 + 0.35 * pulse : mode === 'active' ? 1 : 0.7;
+          if (mode === 'ready') { cue.userData.arcs.rotation.z = now / 900; const sc = 1 + 0.06 * pulse; cue.scale.set(sc, 1, sc); }
+          else if (mode === 'active') {
+            // activation: the ring bursts out wide, then settles into a bright, faster-turning ring that stays while it acts
+            const t = Math.min(1, (now - (cue.userData.since || now)) / 600);
+            const sc = 1.25 + 1.4 * (1 - t) * (1 - t) + 0.05 * pulse;
+            cue.userData.arcs.rotation.z = now / 450; cue.scale.set(sc, 1, sc);
+          } else cue.scale.set(1, 1, 1);
         }
       }
     }

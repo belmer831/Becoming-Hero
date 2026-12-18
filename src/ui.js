@@ -1486,7 +1486,8 @@ function handOf(st) { return st.phase === 'dm' ? st.dm.hand : st.activeHero ? st
 // ---- the Dungeon Master's turn
 // DM turn cues on the board: who can activate now, and who is resting after acting last cycle
 function dmCue(st) {
-  if (st.phase !== 'dm' || st.dm.active || st.result) return null;
+  if (st.phase !== 'dm' || st.result) return null;
+  if (st.dm.active) return { ready: new Set(), resting: new Set(), active: st.dm.active };
   const t = dmActivateTargets(st);
   const ready = new Set(t ? [...t].map((k) => k.split(':')[1]) : []);
   const resting = new Set();
@@ -1496,6 +1497,11 @@ function dmCue(st) {
 }
 function dmPrompt(st) {
   const c = ui.dmCue; if (!c) return null;
+  if (c.active) {
+    const cr = st.creatures[c.active]; if (!cr) return null; const n = st.dm.playsLeft;
+    if (n <= 0 && !st.pending) return h('div', { class: 'dm-prompt done' }, `${CREATURES[cr.type].name} is done · tap End activation`);
+    return h('div', { class: 'dm-prompt active' }, `${CREATURES[cr.type].name} is active · ${n} action${n === 1 ? '' : 's'} left`);
+  }
   const rest = [...c.resting].map((id) => CREATURES[st.creatures[id].type].name);
   const text = c.ready.size && st.dm.activationsLeft > 0 ? 'Choose a creature to activate'
     : rest.length ? `${rest[0]} is resting this cycle` : st.dm.activationsLeft > 0 ? 'No creature can act' : '';
@@ -1577,13 +1583,19 @@ function dmDock(st, box) {
     return;
   }
   const d = CREATURES[cr.type]; const cap = E.woundCap(st, cr);
+  const spent = st.dm.playsLeft <= 0 && !st.pending;
   box.append(h('div', { class: 'chip-row' },
     h('button', { class: 'hero-chip dm-chip', onclick: () => { ui.inspect = cr.id; ui.inspectMore = true; render(); } },
       h('span', { class: 'ci-token' }, d.abbr),
       h('span', { class: 'chip-text' }, h('b', {}, d.name), h('span', {}, ` Str ${E.statsOf(st, cr).str} `), h('span', { class: 'hearts' }, '♥'.repeat(Math.max(0, cap - cr.wounds)), h('span', { class: 'lost-h' }, '♥'.repeat(Math.min(cap, cr.wounds)))),
-        h('small', {}, `${AREAS[cr.area].name} · plays left ${st.dm.playsLeft}`))),
-    h('button', { class: 'end-turn', onclick: () => dispatch({ type: 'dmEndActivation' }) }, 'Done')));
-  box.append(dmHandFan(st, true));
+        h('small', {}, `${AREAS[cr.area].name} · `, actionPips(st.dm.playsLeft, d.playLimit || 2)))),
+    h('button', { class: 'end-turn' + (spent ? ' ready' : ''), onclick: () => dispatch({ type: 'dmEndActivation' }) }, spent ? 'End activation' : 'Done')));
+  // all actions used: say so plainly, park the hand, and point at the button that ends the activation
+  if (spent) box.append(h('div', { class: 'dm-spent' }, `${d.name} has used all ${d.playLimit || 2} actions.`, h('span', {}, 'Tap End activation to finish.')));
+  box.append(dmHandFan(st, !spent));
+}
+function actionPips(left, total) {
+  return h('span', { class: 'pips', title: `${left} of ${total} actions left` }, ...Array.from({ length: total }, (_, i) => h('i', { class: i < left ? 'on' : '' })), ` ${left} action${left === 1 ? '' : 's'} left`);
 }
 function dmHandFan(st, live) {
   const hand = h('div', { class: 'hand-fan' + (live ? '' : ' idle') });
@@ -1677,7 +1689,8 @@ function enableCardDrag(card, uid) {
         if (drag.preview) { drag.preview.remove(); drag.preview = null; }
         if (sn) {
           drag.board.mark([sn.key], 'drag-snap', true);
-          const pv = radialPills(drag.targets.get(sn.key).opts, { solid: false });
+          const pOpts = drag.targets.get(sn.key).opts; const pv = radialPills(pOpts, { solid: false });
+          if (releasePlan(pOpts).kind === 'auto') pv.classList.replace('preview', 'certain');
           pv.style.left = sn.x + 'px'; pv.style.top = sn.y + 'px';
           drag.holder.append(pv); clampRadial(pv, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
           drag.preview = pv;

@@ -154,8 +154,8 @@ test('dragging onto your own room anchors the actions at the room centre, not on
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   assert.ok(dist(rc, centre) < 6, `reticle at room centre (off by ${dist(rc, centre).toFixed(1)}px)`);
   assert.ok(dist(rc, heroC) > 10, 'reticle is not on the hero token');
-  assert.ok((await g.p.locator('.radial.preview .rpill').allInnerTexts()).some((t) => /Investigate/.test(t)));
-  const preview = await g.p.locator('.radial.preview .rpill').allInnerTexts();
+  assert.ok((await g.p.locator('.radial .rpill').allInnerTexts()).some((t) => /Investigate/.test(t)));
+  const preview = await g.p.locator('.radial .rpill').allInnerTexts();
   await g.touch('touchEnd'); await g.p.waitForTimeout(300);
   if (preview.length === 1) {
     // Investigate is Basic's only action here, so it runs at once and the findings open
@@ -521,7 +521,7 @@ test('DM turn: a turning ring marks creatures that can activate, a prompt sits a
   assert.equal(await g.p.evaluate(() => bhMap.cue('bw-hall')), 'ready');
   assert.match(await g.p.locator('.dm-prompt').innerText(), /Choose a creature to activate/);
   const bw = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw.x, bw.y); await settle(g);
-  assert.equal(await g.p.evaluate(() => bhMap.cue('bw-hall')), null, 'no cue once active');
+  assert.equal(await g.p.evaluate(() => bhMap.cue('bw-hall')), 'active', 'marked as the active creature');
   await g.p.locator('.end-turn').tap(); await g.p.waitForTimeout(600);
   await g.p.locator('.hero-pick').first().tap(); await g.p.waitForTimeout(300);
   if (await g.p.locator('.stage-bg').count()) await g.p.locator('.stage-bg').tap();
@@ -553,5 +553,47 @@ test('deck review: duplicates stack (with a toggle to show every card); tapping 
   assert.equal(await g.p.locator('.deck-tile').count(), total, 'tapping off clears the filter');
   assert.equal(await g.p.locator('.ds-seg.on').count(), 0);
   await g.p.locator('.deck-toggle button').first().tap();
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('a lone action shows solid while dragging; a menu opens where its preview was; the activated creature is marked active', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.drag(g.basic(), await at(g, 'area:hallway'), { release: false });
+  assert.match(await g.p.locator('.radial').getAttribute('class'), /certain/, 'single action: not a faded preview');
+  await g.touch('touchEnd'); await settle(g);
+  await g.drag(g.basic(), await at(g, 'creature:bw-hall'), { release: false });
+  assert.match(await g.p.locator('.radial').getAttribute('class'), /preview/, 'several actions: preview');
+  const pre = await g.p.locator('.radial .rpill').first().boundingBox();
+  await g.touch('touchEnd'); await g.p.waitForTimeout(40);
+  const a = await g.p.locator('.radial.solid .rpill').first().boundingBox();
+  await g.p.waitForTimeout(300);
+  const b = await g.p.locator('.radial.solid .rpill').first().boundingBox();
+  const cx = (r) => [r.x + r.width / 2, r.y + r.height / 2];
+  for (const r of [a, b]) assert.ok(Math.hypot(cx(r)[0] - cx(pre)[0], cx(r)[1] - cx(pre)[1]) < 12, 'the menu stays where the preview was');
+  await g.p.locator('.radial.solid .rpill.rx').tap(); await g.p.waitForTimeout(200);
+  await g.p.locator('.end-turn').tap(); await g.p.waitForTimeout(400);
+  if (await g.p.locator('.stage-bg').count()) await g.p.locator('.stage-bg').tap();
+  await g.p.waitForSelector('.dm-chip'); await settle(g);
+  const bw = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw.x, bw.y); await g.p.waitForTimeout(200);
+  assert.equal(await g.p.evaluate(() => bhMap.cue('bw-hall')), 'active');
+  assert.match(await g.p.locator('.dm-prompt').innerText(), /Brew-zur is active · 2 actions left/);
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('DM: once a creature has used its actions, the dock and the prompt say it is done and the hand is parked', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await toDmTurn(g);
+  const bw = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw.x, bw.y); await settle(g);
+  assert.equal(await g.p.locator('.dm-spent').count(), 0);
+  assert.equal(await g.p.locator('.pips i.on').count(), 2);
+  // spend both actions (edit the saved game, then reload it without a seed)
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.dm.playsLeft = 0; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.dm-chip');
+  assert.match(await g.p.locator('.dm-spent').innerText(), /used all 2 actions/);
+  assert.equal(await g.p.locator('.end-turn.ready').innerText(), 'End activation');
+  assert.match(await g.p.locator('.dm-prompt').innerText(), /done/);
+  assert.equal(await g.p.locator('.hand-fan.idle').count(), 1, 'the hand is parked');
+  await g.p.locator('.end-turn.ready').tap(); await g.p.waitForTimeout(400);
+  assert.equal(await g.p.locator('.dm-spent').count(), 0);
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });

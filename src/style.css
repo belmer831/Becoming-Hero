@@ -470,9 +470,9 @@ select,input{font-size:16px}
 .chip small{font:600 10px/1.2 'Alegreya Sans',sans-serif;opacity:.75;text-transform:uppercase;letter-spacing:.04em}
 .chip.skulls{border-color:#2f7fb8;color:#8cc8f5}.chip.dmg{border-color:#e0b040;color:#ffd54a}
 .chip.soak{border-color:#6c8aa0;color:#bcd3e3}.chip.plus{border-color:#c0392b;color:#ff8a7a}
-.chip.wound{background:#5a1f19;border-color:#e0453a;color:#fff;animation:pop .4s ease both;animation-delay:2.8s}
-.chip.blocked{background:#1f2c36;border-color:#6c8aa0;color:#cfe3f0;animation:pop .4s ease both;animation-delay:2.8s}
-@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15);opacity:1}100%{transform:none}}
+.chip.wound{background:#5a1f19;border-color:#e0453a;color:#fff;animation:chipPop .4s ease both;animation-delay:2.8s}
+.chip.blocked{background:#1f2c36;border-color:#6c8aa0;color:#cfe3f0;animation:chipPop .4s ease both;animation-delay:2.8s}
+@keyframes chipPop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15);opacity:1}100%{transform:none}}
 .op{font:700 18px 'Alegreya Sans',sans-serif;color:#a99c86}
 .cstage.settled *, .cstage.settled{animation:none!important}
 .cstage.settled .die3.blank{opacity:.35;transform:scale(.85)}
@@ -551,3 +551,15 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 @keyframes dcLife{0%{opacity:0;transform:translate(-50%,-50%) scale(.9)}10%{opacity:1;transform:translate(-50%,-50%) scale(1)}78%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,40%) scale(.85)}}
 .sheet:has(.deck-view){height:86vh;max-height:86vh}
 .deck-grid.stacked{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+
+/* a lone action while dragging is shown as it will happen, not as a faded preview */
+.radial.certain .rpill{opacity:1;animation:certainIn .14s ease-out;box-shadow:0 0 0 3px rgba(255,213,74,.35),0 6px 14px rgba(0,0,0,.55)}
+@keyframes certainIn{from{transform:translate(-50%,-50%) scale(.85)}to{transform:translate(-50%,-50%) scale(1)}}
+.dm-prompt.active{border-color:#ffd54a;background:rgba(58,44,24,.9)}
+.pips i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px;border:1px solid #e0b040;vertical-align:0}
+.pips i.on{background:#e0b040}
+.end-turn.ready{animation:endPulse 1.2s ease-in-out infinite;box-shadow:0 0 0 0 rgba(255,213,74,.7)}
+@keyframes endPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,213,74,.65)}50%{box-shadow:0 0 0 8px rgba(255,213,74,0)}}
+.dm-spent{margin:0 12px 6px;padding:8px 12px;border-radius:10px;background:#3a2c18;border:1px solid #e0b040;color:#f8ecd2;font-size:14px;display:flex;flex-direction:column;gap:2px}
+.dm-spent span{font-size:12px;opacity:.8}
+.dm-prompt.done{border-color:#ffd54a;background:rgba(90,60,20,.92);color:#fff2a8}

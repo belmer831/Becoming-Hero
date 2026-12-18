@@ -618,14 +618,21 @@ function createMap3d() {
       const cue = p.userData.cue;
       if (cue) {
         const dc = ui.dmCue; const id = p.userData.id;
-        const mode = dc && dc.ready.has(id) ? 'ready' : dc && dc.resting.has(id) ? 'rest' : null;
+        const mode = dc && dc.active === id ? 'active' : dc && dc.ready.has(id) ? 'ready' : dc && dc.resting.has(id) ? 'rest' : null;
+        if (mode === 'active' && cue.userData.mode !== 'active') cue.userData.since = now;
         cue.visible = !!mode; cue.userData.mode = mode;
         if (mode) {
           p.userData.ring.visible = false;
           cue.userData.badge.visible = mode === 'rest';
-          cue.userData.mat.color.set(mode === 'ready' ? '#ffd54a' : '#8fa3b8');
-          cue.userData.mat.opacity = mode === 'ready' ? 0.65 + 0.35 * pulse : 0.7;
-          if (mode === 'ready') { cue.userData.arcs.rotation.z = now / 900; const sc = 1 + 0.06 * pulse; cue.scale.set(sc, 1, sc); } else cue.scale.set(1, 1, 1);
+          cue.userData.mat.color.set(mode === 'ready' ? '#ffd54a' : mode === 'active' ? '#fff2a8' : '#8fa3b8');
+          cue.userData.mat.opacity = mode === 'ready' ? 0.65 + 0.35 * pulse : mode === 'active' ? 1 : 0.7;
+          if (mode === 'ready') { cue.userData.arcs.rotation.z = now / 900; const sc = 1 + 0.06 * pulse; cue.scale.set(sc, 1, sc); }
+          else if (mode === 'active') {
+            // activation: the ring bursts out wide, then settles into a bright, faster-turning ring that stays while it acts
+            const t = Math.min(1, (now - (cue.userData.since || now)) / 600);
+            const sc = 1.25 + 1.4 * (1 - t) * (1 - t) + 0.05 * pulse;
+            cue.userData.arcs.rotation.z = now / 450; cue.scale.set(sc, 1, sc);
+          } else cue.scale.set(1, 1, 1);
         }
       }
     }
