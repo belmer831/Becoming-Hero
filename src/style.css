@@ -488,3 +488,36 @@ select,input{font-size:16px}
 .ri-notes{margin-top:6px;padding-top:6px;border-top:1px solid rgba(0,0,0,.15);font-size:13px;overflow-y:auto}
 .ri-notes p{margin:0 0 4px}
 .cs-note.dim{color:#a99c86}
+/* a used card flares and flies to the discard pile */
+.card-ghost{position:fixed;z-index:60;pointer-events:none;will-change:transform,opacity}
+.card-ghost .hcard{margin:0;transition:none}
+.discard-pile{position:relative;width:34px;height:44px;flex:none;display:flex;align-items:center;justify-content:center}
+.discard-pile .dp-card{position:absolute;inset:4px 6px;border-radius:5px;border:2px solid #6d4a18;background:linear-gradient(180deg,#d9c49a,#b89c68);opacity:.8}
+.discard-pile .dp-card:first-child{transform:rotate(-9deg)}
+.discard-pile .dp-card:nth-child(2){transform:rotate(6deg)}
+.discard-pile b{position:relative;font-size:12px;color:#2a1d10;background:#f3e6c8;border-radius:8px;padding:0 5px;line-height:16px}
+.discard-pile.bump{animation:dpBump .35s ease-out}
+@keyframes dpBump{0%{transform:scale(1)}40%{transform:scale(1.25)}100%{transform:scale(1)}}
+button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
+/* deck review */
+.deck-view{display:flex;flex-direction:column;gap:10px}
+.deck-head{display:flex;align-items:center;gap:10px}
+.deck-head h3{margin:0}.deck-head small{opacity:.7}
+.deck-head .icon{margin-left:auto}
+.deck-head svg{border-radius:50%;border:2px solid var(--hc)}
+.deck-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.deck-tab{display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 2px;border-radius:10px;border:1px solid #5a4630;background:#2a2118;color:#e8dcc4}
+.deck-tab b{font-size:20px;line-height:1.1}.deck-tab span{font-size:11px;opacity:.75}
+.deck-tab.on{border-color:#e0b040;background:#3a2c18;box-shadow:inset 0 -3px 0 #e0b040}
+.deck-note{margin:0;font-size:13px;opacity:.75}
+.deck-strip{display:flex;height:20px;border-radius:6px;overflow:hidden;font-size:10px;font-weight:700}
+.ds-seg{background:#8a6a1a;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;color:#fff;min-width:0}
+.ds-seg.basic{background:#7a6a55}.ds-seg.attack{background:#9b2c22}.ds-seg.move{background:#2f6b3a}.ds-seg.spell{background:#2f5f8f}.ds-seg.skill{background:#6a4a8a}.ds-seg.instant{background:#8a6a1a}
+.deck-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.hcard.deck-tile{width:auto;height:150px;margin:0;transform:none;touch-action:auto}
+.deck-tile .hc-text{-webkit-line-clamp:5;font-size:11px}
+.deck-count{position:absolute;left:-6px;top:-8px;background:#e0b040;color:#1a1410;font-weight:800;font-size:14px;border-radius:12px;padding:1px 8px;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+.deck-empty{padding:24px;text-align:center;opacity:.6}
+.deck-upgrades{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px dashed #7a6040;border-radius:12px;background:#261e15}
+.deck-upgrades small{opacity:.7}
+.deck-open{margin-top:6px}

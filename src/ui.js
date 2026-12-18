@@ -3,7 +3,7 @@
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
 
 const ui = {
-  map3d: true, tilt: false, knownAreas: null, revealAt: {}, discovered: null, tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
+  map3d: true, feed: (() => { try { return !!localStorage.getItem('bh-feed'); } catch (_) { return false; } })(), tilt: false, knownAreas: null, revealAt: {}, discovered: null, tokenPos: {}, tokenGlide: {}, s: null, history: [], dmEyes: false, view: { mode: 'close', scale: 1, dx: 0, dy: 0, key: '' }, dragged: false, sheet: null, armed: null, pending: null, toastFrom: null, sunSeen: 0, sunQuick: false, error: '', modal: null, sel: {}, endDiscards: new Set(), defense: {}, showManual: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -42,6 +42,7 @@ function dispatch(action) {
   ui.toastFrom = ui.s.log.length; ui.pending = null; ui.radial = null;
   // who acts, for the board's attack effects (a smashed prop or door has no attack roll to name the attacker)
   ui.fxActor = action.type === 'playCard' || action.type === 'discardFor' ? action.hero : action.type === 'dmPlayCard' ? ui.s.dm.active : null;
+  const before = handSnapshot();
   try {
     E.act(ui.s, action);
     ui.history.push(snap); if (ui.history.length > 200) ui.history.shift();
@@ -53,6 +54,61 @@ function dispatch(action) {
     if (!(e instanceof E.RuleError)) console.error(e);
   }
   save(); render();
+  if (!ui.error) consumeCards(before);
+}
+// ---- a played or discarded card visibly leaves the hand: it flares where it was used, then flies to the discard pile
+function handSnapshot() {
+  const m = new Map();
+  for (const el of document.querySelectorAll('.hand-fan .hcard[data-uid]')) {
+    const r = el.getBoundingClientRect(); if (!r.width) continue;
+    m.set(Number(el.dataset.uid), { rect: r, html: el.outerHTML });
+  }
+  return m;
+}
+function consumeCards(before) {
+  if (!before.size || typeof document === 'undefined') return;
+  const st = ui.s; const hand = st.phase === 'dm' ? st.dm.hand : st.activeHero ? st.heroes[st.activeHero].hand : [];
+  const still = new Set(hand.map((c) => c.uid));
+  const gone = [...before.entries()].filter(([u]) => !still.has(u));
+  // a whole hand swept away at the end of a turn is not a "use"; skip it
+  if (!gone.length || (gone.length === before.size && !ui.lastDrop)) { ui.lastDrop = null; return; }
+  const pile = document.querySelector('.discard-pile');
+  const pr = pile ? pile.getBoundingClientRect() : { left: innerWidth - 40, top: innerHeight - 60, width: 30, height: 40 };
+  const drop = ui.lastDrop && Date.now() - ui.lastDrop.t < 4000 ? ui.lastDrop : null; ui.lastDrop = null;
+  ui.consumed = (ui.consumed || 0) + gone.length;
+  gone.forEach(([uid, g], i) => {
+    const holder = document.createElement('div'); holder.className = 'card-ghost'; holder.innerHTML = g.html;
+    const el = holder.firstElementChild; el.classList.remove('armed', 'dragging', 'marked', 'can-pay', 'dim', 'paying'); el.removeAttribute('data-uid');
+    const r = g.rect; const w = r.width, hgt = r.height;
+    Object.assign(holder.style, { left: r.left + 'px', top: r.top + 'px', width: w + 'px', height: hgt + 'px' });
+    document.body.append(holder);
+    const to = { x: pr.left + pr.width / 2 - w / 2 - r.left, y: pr.top + pr.height / 2 - hgt / 2 - r.top };
+    const T = (x, y, sc, rot = 0) => `translate(${x}px,${y}px) scale(${sc}) rotate(${rot}deg)`;
+    const glow = 'brightness(1.6) drop-shadow(0 0 16px #ffd27a)';
+    const end = { transform: T(to.x, to.y, 0.16, 160 + i * 40), opacity: 0.25, filter: 'brightness(.7)' };
+    let frames;
+    if (drop && i === 0) {
+      // played onto the map: it appears where it was dropped, flares, then is swept to the discard pile
+      const dx = drop.x - w / 2 - r.left, dy = drop.y - hgt / 2 - r.top;
+      frames = [
+        { transform: T(dx, dy, 0.45), opacity: 0, filter: glow },
+        { transform: T(dx, dy, 0.7), opacity: 1, filter: glow, offset: 0.18 },
+        { transform: T(dx, dy, 0.66), opacity: 1, filter: 'brightness(1.15) drop-shadow(0 0 8px #ffd27a)', offset: 0.45 },
+        end,
+      ];
+    } else {
+      frames = [
+        { transform: T(0, 0, 1), opacity: 1, filter: 'brightness(1)' },
+        { transform: T(0, -50, 1.04), opacity: 1, filter: glow, offset: 0.3 },
+        end,
+      ];
+    }
+    const anim = holder.animate(frames, { duration: 1100, delay: i * 140, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'both' });
+    anim.onfinish = () => {
+      holder.remove(); ui.consumed = Math.max(0, (ui.consumed || 0) - 1);
+      const p = document.querySelector('.discard-pile'); if (p) { p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump'); }
+    };
+  });
 }
 function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; ui.sunSeen = Math.min(ui.sunSeen, ui.s.sunSeq || 0); ui.findSeen = Math.min(ui.findSeen || 0, ui.s.findingSeq || 0); ui.findOpen = null; save(); render(); }
 function save() { try { localStorage.setItem('bh-proto', JSON.stringify(ui.s)); } catch (_) {} }
@@ -955,6 +1011,7 @@ function toastView(st) {
   if (ui.error) box.append(h('div', { class: 'toast err', onclick: () => { ui.error = ''; render(); } }, ui.error));
   const from = Math.min(ui.toastFrom ?? st.log.length, st.log.length);
   const shown = new Set(freshFindings(st).flatMap((f) => f.lines));
+  if (!ui.feed) return box; // the action feed is off unless turned on in the ⚙ menu (the full Game log is always there)
   for (const l of st.log.slice(from).filter((x) => x.kind !== 'sun' && x.kind !== 'turn' && !shown.has(x.text)).slice(-3)) box.append(h('div', { class: 'toast fade log-' + l.kind, onclick: () => { ui.sheet = { kind: 'log' }; render(); } }, l.text));
   return box;
 }
@@ -965,6 +1022,55 @@ function hearts(st, u) {
 }
 
 // Bottom: whose turn / active hero chip and hand / Dungeon Master controls.
+function discardPile(n, heroId) {
+  const kids = [h('span', { class: 'dp-card' }), h('span', { class: 'dp-card' }), h('b', {}, String(n))];
+  if (!heroId) return h('div', { class: 'discard-pile', title: `${n} in the discard pile` }, ...kids);
+  return h('button', { class: 'discard-pile', title: `${n} in the discard pile. Tap to review your deck.`, onclick: () => { ui.sheet = { kind: 'deck', id: heroId, tab: 'discard' }; render(); } }, ...kids);
+}
+// ---- deck review: what is left to draw (composition only, never the order), the hand, the discard pile, and every card you own.
+// Upgrades will be managed from here; for now it links to the market.
+const TYPE_ORDER = ['Basic', 'Attack', 'Move', 'Spell', 'Skill', 'Instant'];
+function deckGroups(cards) {
+  const m = new Map();
+  for (const c of cards) { const g = m.get(c.key) || { key: c.key, def: HERO_CARDS[c.key], n: 0 }; g.n++; m.set(c.key, g); }
+  const rank = (d) => { const i = TYPE_ORDER.indexOf(d.type); return i < 0 ? 99 : i; };
+  return [...m.values()].sort((a, b) => rank(a.def) - rank(b.def) || (a.def.level || 0) - (b.def.level || 0) || a.def.name.localeCompare(b.def.name));
+}
+function deckView(st, sh) {
+  const id = sh.id; const hero = st.heroes[id]; const tab = sh.tab || 'deck';
+  const piles = { deck: hero.deck, hand: hero.hand, discard: hero.discard, all: [...hero.deck, ...hero.hand, ...hero.discard] };
+  const label = { deck: 'Draw pile', hand: 'Hand', discard: 'Discard', all: 'All cards' };
+  const note = {
+    deck: 'Shuffled. This shows what is left to draw, not the order.',
+    hand: 'The cards you are holding now.',
+    discard: 'Played and discarded cards. They are shuffled back in when the draw pile runs out.',
+    all: 'Every card you own. This is where upgrades will live.',
+  };
+  const tabs = h('div', { class: 'deck-tabs' }, ...['deck', 'hand', 'discard', 'all'].map((t) =>
+    h('button', { class: 'deck-tab' + (t === tab ? ' on' : ''), onclick: () => { ui.sheet = { ...sh, tab: t }; render(); } }, h('b', {}, String(piles[t].length)), h('span', {}, label[t]))));
+  const cards = piles[tab]; const groups = deckGroups(cards);
+  // composition strip: how much of the pile is each type
+  const byType = new Map(); for (const c of cards) { const t = HERO_CARDS[c.key].type || 'Other'; byType.set(t, (byType.get(t) || 0) + 1); }
+  const strip = cards.length ? h('div', { class: 'deck-strip' }, ...[...byType.entries()].sort((a, b) => (TYPE_ORDER.indexOf(a[0]) + 1 || 99) - (TYPE_ORDER.indexOf(b[0]) + 1 || 99)).map(([t, n]) =>
+    h('span', { class: 'ds-seg ' + t.toLowerCase(), style: `flex:${n}` }, `${t} ${n}`))) : null;
+  const grid = h('div', { class: 'deck-grid' }, ...groups.map((g) => h('div', { class: `hcard deck-tile ${(g.def.type || '').toLowerCase()}` },
+    h('span', { class: 'hc-cost' }, g.def.cost ?? ''),
+    h('b', { class: 'hc-name' }, g.def.name),
+    h('span', { class: 'hc-type' }, `${g.def.type}${g.def.level ? ' · Lvl ' + g.def.level : ''}`),
+    h('span', { class: 'hc-text' }, g.def.text),
+    g.n > 1 ? h('span', { class: 'deck-count' }, `×${g.n}`) : null)));
+  const upgrades = h('div', { class: 'deck-upgrades' },
+    h('div', {}, h('b', {}, 'Upgrades'), h('small', {}, ` ${hero.kills} kill${hero.kills === 1 ? '' : 's'} to spend`)),
+    id === st.activeHero && !blockingPanel(st)
+      ? h('button', { onclick: () => { ui.sheet = null; ui.modal = 'market'; render(); } }, 'Buy or train out cards')
+      : h('small', {}, 'Open this on the hero\'s turn to buy or train out cards.'));
+  return sheetView(null, h('div', { class: 'deck-view', style: `--hc:${HEROES[id].color}` },
+    h('div', { class: 'deck-head' }, html(portraitSvg(id, 44)), h('div', {}, h('h3', {}, `${HEROES[id].short}'s deck`), h('small', {}, `${piles.all.length} cards in all`)),
+      h('button', { class: 'icon', onclick: () => { ui.sheet = null; render(); }, title: 'Close' }, '×')),
+    tabs, h('p', { class: 'deck-note' }, note[tab]), strip,
+    cards.length ? grid : h('div', { class: 'deck-empty' }, tab === 'discard' ? 'Nothing discarded yet.' : 'No cards here.'),
+    upgrades));
+}
 function dock(st) {
   const box = h('div', { class: 'dock' });
   if (st.result) { box.append(h('div', { class: 'dock-msg' }, st.result.winner === 'heroes' ? 'The Heroes win!' : 'The Dungeon Master wins')); return box; }
@@ -982,6 +1088,7 @@ function dock(st) {
       html(portraitSvg(id, 44)),
       h('span', { class: 'chip-text' }, h('b', {}, HEROES[id].short), h('span', {}, ` Str ${stt.str} `), hearts(st, hero),
         h('small', {}, `${AREAS[hero.area].name} · cards ${hero.played}/${E.playLimit(st, hero)}${hero.downed ? ' · downed' : ''}${hero.nextAttackBonus ? ` · +${hero.nextAttackBonus} die` : ''}`))),
+    discardPile(hero.discard.length, id),
     h('button', { class: 'end-turn', onclick: () => { const d = [...ui.endDiscards].filter((u) => hero.hand.some((c) => c.uid === u)); ui.endDiscards.clear(); ui.armed = null; dispatch({ type: 'endHeroTurn', hero: id, discard: d }); } }, 'End turn')));
   if (ui.armed && hero.hand.some((c) => c.uid === ui.armed)) box.append(h('div', { class: 'armed-hint' }, `Tap a door, room, enemy or prop to use ${HERO_CARDS[hero.hand.find((c) => c.uid === ui.armed).key].name}.`, h('button', { onclick: () => { ui.armed = null; render(); } }, 'Cancel')));
   const hand = h('div', { class: 'hand-fan' });
@@ -991,7 +1098,7 @@ function dock(st) {
     const def = HERO_CARDS[c.key];
     const chosen = ps && ps.choice && ps.choice.c.uid === c.uid;
     const cls = payers ? (chosen ? ' paying' : payers.has(c.uid) ? ' can-pay' : ' dim') : '';
-    const btn = h('button', { class: `hcard ${(def.type || '').toLowerCase()}${ui.armed === c.uid || (ui.radial && ui.radial.uid === c.uid) ? ' armed' : ''}${ui.endDiscards.has(c.uid) ? ' marked' : ''}${cls}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; return; } if (payers && payers.has(c.uid)) { pickPayer(st, c.uid); return; } ui.pending = null; ui.radial = null; ui.sheet = { kind: 'card', uid: c.uid }; render(); } },
+    const btn = h('button', { 'data-uid': c.uid, class: `hcard ${(def.type || '').toLowerCase()}${ui.armed === c.uid || (ui.radial && ui.radial.uid === c.uid) ? ' armed' : ''}${ui.endDiscards.has(c.uid) ? ' marked' : ''}${cls}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; return; } if (payers && payers.has(c.uid)) { pickPayer(st, c.uid); return; } ui.pending = null; ui.radial = null; ui.sheet = { kind: 'card', uid: c.uid }; render(); } },
       chosen ? h('span', { class: 'hc-pay' }, ps.choice.group === 'play' ? 'PLAY' : 'DISCARD') : null,
       h('span', { class: 'hc-cost' }, def.cost ?? ''),
       h('b', { class: 'hc-name' }, def.name),
@@ -1172,6 +1279,7 @@ function sheetFor(st, sh) {
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
     case 'card': return floatingCard(st, sh.uid);
+    case 'deck': return deckView(st, sh);
     case 'extra': {
       const used = sh.act.uid;
       return sheetView('Leaving a fight costs one more card', h('div', { class: 'opts' }, hero.hand.filter((c) => c.uid !== used).map((c) =>
@@ -1180,7 +1288,7 @@ function sheetFor(st, sh) {
     case 'hero': {
       const u = st.heroes[sh.id]; const stt = E.statsOf(st, u); const sp = E.heroSpecials(st, sh.id);
       return sheetView(null, h('div', { class: 'char-card', style: `--hc:${HEROES[sh.id].color}` },
-        h('div', { class: 'char-top' }, html(portraitSvg(sh.id, 96)), h('div', {}, h('h2', {}, HEROES[sh.id].name), h('div', {}, `Str ${stt.str} · `, hearts(st, u), ` · VP value ${HEROES[sh.id].vp}`), h('div', { class: 'small' }, `Kills ${u.kills} · deck ${u.deck.length} · discard ${u.discard.length}`))),
+        h('div', { class: 'char-top' }, html(portraitSvg(sh.id, 96)), h('div', {}, h('h2', {}, HEROES[sh.id].name), h('div', {}, `Str ${stt.str} · `, hearts(st, u), ` · VP value ${HEROES[sh.id].vp}`), h('div', { class: 'small' }, `Kills ${u.kills} · deck ${u.deck.length} · discard ${u.discard.length}`), h('button', { class: 'deck-open', onclick: () => { ui.sheet = { kind: 'deck', id: sh.id, tab: 'deck' }; render(); } }, 'Review deck'))),
         h('p', {}, h('b', {}, `Attack special · ${sp.atk.name}: `), sp.atk.text),
         h('p', {}, h('b', {}, `Defence special · ${sp.def.name}: `), sp.def.text),
         u.gear.length || u.items.length ? h('p', { class: 'small' }, 'Gear: ', [...u.gear.map((g) => (GEAR[g] || STORY_GEAR[g]).name), ...u.items.map((i) => (i === 'treasuryKey' ? 'Treasury key' : i))].join(', ')) : null,
@@ -1191,6 +1299,7 @@ function sheetFor(st, sh) {
       const go = (fn) => () => { ui.sheet = null; fn(); render(); };
       return sheetView('Menu', h('div', { class: 'menu-grid' },
         h('label', { class: 'menu-toggle' }, h('input', { type: 'checkbox', checked: ui.dmEyes ? true : null, onchange: (e) => { ui.dmEyes = e.target.checked; render(); } }), ' DM eyes (see the whole map)'),
+        h('label', { class: 'menu-toggle' }, h('input', { type: 'checkbox', checked: ui.feed ? true : null, onchange: (e) => { ui.feed = e.target.checked; try { localStorage.setItem('bh-feed', ui.feed ? '1' : ''); } catch (_) {} render(); } }), ' Action feed over the map'),
         h('button', { onclick: () => { ui.sheet = { kind: 'log' }; render(); } }, 'Game log'),
         h('button', { onclick: go(() => { ui.modal = 'help'; }) }, 'How to play'),
         h('button', { onclick: go(() => { ui.modal = 'rules'; }) }, 'Rule variants'),
@@ -1399,6 +1508,7 @@ function dmDock(st, box) {
     box.append(h('div', { class: 'chip-row' },
       h('div', { class: 'hero-chip dm-chip' }, h('span', { class: 'dm-badge' }, 'DM'),
         h('span', { class: 'chip-text' }, h('b', {}, 'Dungeon Master'), h('small', {}, `activations left ${st.dm.activationsLeft} · ${st.dm.hand.length} cards`))),
+      discardPile(st.dm.discard.length),
       h('button', { class: 'end-turn', onclick: () => dispatch({ type: 'dmEndPhase' }) }, 'End DM turn')));
     const tip = st.dm.activationsLeft <= 0 ? 'No activations left. End the DM turn.' : targets ? 'Choose a creature to activate' : 'No creature can act right now.';
     box.append(h('div', { class: 'dm-tip' + (targets ? ' ask' : '') }, tip, h('span', { class: 'dm-legend' }, h('i', { class: 'lg-dim' }), 'in shadow: not found yet', h('i', { class: 'lg-grey' }), 'grey: zone not active')));
@@ -1431,7 +1541,7 @@ function dmHandFan(st, live) {
   const hand = h('div', { class: 'hand-fan' + (live ? '' : ' idle') });
   st.dm.hand.forEach((c, i) => {
     const def = DM_CARDS[c.key]; const t = dmCardText(st, c);
-    const btn = h('button', { class: `hcard dmcard ${(def.type || '').toLowerCase()}${ui.radial && ui.radial.uid === c.uid ? ' armed' : ''}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; } } },
+    const btn = h('button', { 'data-uid': c.uid, class: `hcard dmcard ${(def.type || '').toLowerCase()}${ui.radial && ui.radial.uid === c.uid ? ' armed' : ''}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; } } },
       h('b', { class: 'hc-name' }, t.name),
       h('span', { class: 'hc-type' }, t.name !== def.name ? `${def.name} · ${def.type}` : def.type),
       h('span', { class: 'hc-text' }, t.text));
@@ -1536,6 +1646,7 @@ function enableCardDrag(card, uid) {
         const t = d.targets.get(d.snap.key);
         const sp = { x: d.snap.sx, y: d.snap.sy };
         ui.error = '';
+        ui.lastDrop = { x: d.snap.x, y: d.snap.y, t: Date.now() };
         const plan = releasePlan(contextOptions(s(), t.tap, uid).options);
         if (plan.kind === 'auto') { ui.radial = null; ui.sheet = null; runOption(plan.option); return; }
         if (plan.kind === 'menu') ui.radial = { uid, tap: t.tap, at: [sp.x, sp.y] };

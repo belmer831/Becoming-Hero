@@ -354,13 +354,13 @@ test('DM turn: tap a creature to activate it, then drag a DM card onto a hero to
   const names = await g.p.locator('.hcard.dmcard .hc-name').allInnerTexts();
   assert.ok(!names.some((n) => /^Slot \d$/.test(n)), `slot cards show the creature's skill names (${names})`);
   const card = g.p.locator('.hcard.dmcard').first();
-  const before = await g.p.locator('.hcard.dmcard').count();
+  const before = await g.p.locator('.hand-fan .hcard.dmcard').count();
   await g.drag(card, await at(g, 'hero:troll'), { release: false });
   assert.ok((await g.p.evaluate(() => bhMap.marked().snap)).includes('hero:troll'), 'snapped to Terrence');
   await g.touch('touchEnd'); await g.p.waitForTimeout(400);
   if (await g.p.locator('.radial.solid .rpill:not(.rx)').count()) await g.p.locator('.radial.solid .rpill:not(.rx)').first().tap();
   await g.p.waitForTimeout(400);
-  assert.ok(await g.p.locator('.hcard.dmcard').count() < before, 'the card was played');
+  assert.ok(await g.p.locator('.hand-fan .hcard.dmcard').count() < before, 'the card was played');
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
 
@@ -475,3 +475,36 @@ test('a hero tapping a room sees its card too, without the DM\'s notes', { skip 
 });
 
 test.after(async () => { if (browser) await browser.close(); });
+
+test('a played card flares where it was used and flies into the discard pile; no action feed over the map', { skip }, async () => {
+  const g = await openGame();
+  const pile = () => g.p.locator('.discard-pile b').innerText();
+  assert.equal(await pile(), '0');
+  await g.drag(g.basic(), g.p.locator('.ghost-door').first());
+  assert.equal(await g.area(), 'Hallway');
+  assert.equal(await g.p.locator('.card-ghost').count(), 1, 'the used card is in flight');
+  assert.equal(await pile(), '1');
+  assert.equal(await g.p.locator('.toast').count(), 0, 'the action feed is off by default');
+  await g.p.waitForTimeout(1300);
+  assert.equal(await g.p.locator('.card-ghost').count(), 0, 'and it has landed');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('the discard pile opens a deck review: draw pile composition (no order), hand, discard and all cards', { skip }, async () => {
+  const g = await openGame();
+  await g.drag(g.basic(), g.p.locator('.ghost-door').first());
+  await g.p.waitForTimeout(1300);
+  await g.p.locator('.discard-pile').tap();
+  await g.p.waitForSelector('.deck-view');
+  const tabs = await g.p.locator('.deck-tab').allInnerTexts();
+  const n = (i) => Number(tabs[i].split('\n')[0]);
+  assert.equal(n(2), 1, 'one card in the discard');
+  assert.equal(n(0) + n(1) + n(2), n(3), 'the piles add up to every card owned');
+  assert.equal(await g.p.locator('.deck-tile').count(), 1);
+  assert.match(await g.p.locator('.deck-tile').innerText(), /Basic/);
+  await g.p.locator('.deck-tab').first().tap();
+  const tiles = await g.p.locator('.deck-tile .hc-name').allInnerTexts();
+  assert.deepEqual(tiles, [...tiles].sort((a, b) => (a === 'Basic' ? -1 : b === 'Basic' ? 1 : 0)), 'grouped by type, Basic first');
+  assert.ok(await g.p.locator('.deck-upgrades').isVisible());
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
