@@ -546,8 +546,8 @@ test('deck review: duplicates stack (with a toggle to show every card); tapping 
   assert.equal(await g.p.locator('.deck-tile').count(), total, 'every card shown');
   assert.equal(await g.p.locator('.deck-under').count(), 0);
   await g.p.locator('.ds-seg.attack').tap();
-  const names = await g.p.locator('.deck-tile .hc-type').allInnerTexts();
-  assert.ok(names.length && names.every((t) => /^Attack/.test(t)), 'only attacks');
+  const tiles = await g.p.locator('.deck-tile').count();
+  assert.ok(tiles > 0 && tiles === await g.p.locator('.deck-tile .hc-badge.t-attack').count(), 'only attacks');
   assert.equal(await g.p.locator('.ds-seg.on').count(), 1, 'the chosen segment shows as selected');
   await g.p.locator('.deck-note').tap();
   assert.equal(await g.p.locator('.deck-tile').count(), total, 'tapping off clears the filter');

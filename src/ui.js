@@ -130,6 +130,16 @@ const val = (name) => ui.sel[name] || undefined;
 // The damage line on a card follows the active defence rule:
 // "every skull is a wound" (and the Sep/Aug models) show only the dice; the Oct Health model shows "base + dice".
 function attackSpecOf(impl) { return !impl ? null : impl.kind === 'attack' ? impl : impl.attack || null; }
+// Top-right corner: the card's type as a coloured icon, with its key number (dice for attacks, areas for moves)
+const TYPE_ICON = { Attack: '⚔', Spell: '✦', Move: '➜', Skill: '◆', Instant: '⚡', Basic: '●', Revive: '✚' };
+function typeBadge(def, str, typeName) {
+  const t = typeName || def.type || ''; const im = def.impl || {}; const atk = attackSpecOf(im);
+  let num = '';
+  if (atk && atk.dice != null) num = String(Math.max(0, E.diceCount(atk.dice, str)));
+  else if (im.kind === 'move' && im.areas) num = String(im.areas);
+  const what = atk ? `${t}: roll ${num} dice` : im.kind === 'move' ? `${t}: up to ${num} area${num === '1' ? '' : 's'}` : t;
+  return h('span', { class: 'hc-badge t-' + t.toLowerCase(), title: what, 'aria-label': what }, h('span', { class: 'ic' }, TYPE_ICON[t] || '•'), num ? h('b', {}, num) : null);
+}
 function diceSource(d) { return typeof d === 'number' ? '' : d === 'str' ? 'Str' : String(d).replace('str', 'Str'); }
 function damageLine(st, spec, str) {
   if (!st || !spec || spec.dice == null) return null;
@@ -140,7 +150,7 @@ function damageLine(st, spec, str) {
     h('small', {}, 'Damage'),
     h('span', { class: 'hb-val' }, withBase ? h('b', {}, String(spec.base)) : null, withBase ? h('span', { class: 'pl' }, '+') : null,
       h('span', { class: 'dice' }, ...Array.from({ length: Math.min(n, 7) }, () => h('i'))), n > 7 ? h('b', {}, `×${n}`) : null),
-    src ? h('em', {}, src) : null);
+    src ? h('em', {}, src === 'Str' ? `= Strength ${str}` : src.startsWith('Str') ? `= Strength ${str}${src.slice(3)}` : src) : null);
   return h('span', { class: 'hc-boxes' }, dmg, rangeBox(spec));
 }
 // Range as a strip of rooms: the dark one is yours, lit ones can be targeted
@@ -1120,9 +1130,10 @@ function deckView(st, sh) {
   const shown = filter ? cards.filter((c) => typeOf(c) === filter) : cards;
   const groups = stacked ? deckGroups(shown) : deckGroups(shown).flatMap((g) => Array.from({ length: g.n }, () => ({ ...g, n: 1 })));
   const face = (g) => h('div', { class: `hcard deck-tile ${(g.def.type || '').toLowerCase()}` },
-    h('span', { class: 'hc-cost' }, g.def.cost ?? ''),
+    g.def.cost != null ? h('span', { class: 'hc-buy', title: 'Market price in kills' }, `⚔ ${g.def.cost}`) : null,
     h('b', { class: 'hc-name' }, g.def.name),
-    h('span', { class: 'hc-type' }, `${g.def.type}${g.def.level ? ' · Lvl ' + g.def.level : ''}`),
+    typeBadge(g.def, E.statsOf(st, hero).str),
+    g.def.level ? h('span', { class: 'hc-type' }, `Lvl ${g.def.level}`) : null,
     damageLine(st, attackSpecOf(g.def.impl), E.statsOf(st, hero).str),
     h('span', { class: 'hc-text' }, cardText(st, g.def.text)));
   // duplicates sit on a little pile of their copies (up to 3 edges show), with the count on the corner
@@ -1174,9 +1185,8 @@ function dock(st) {
     const cls = payers ? (chosen ? ' paying' : payers.has(c.uid) ? ' can-pay' : ' dim') : '';
     const btn = h('button', { 'data-uid': c.uid, class: `hcard ${(def.type || '').toLowerCase()}${ui.armed === c.uid || (ui.radial && ui.radial.uid === c.uid) ? ' armed' : ''}${ui.endDiscards.has(c.uid) ? ' marked' : ''}${cls}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; return; } if (payers && payers.has(c.uid)) { pickPayer(st, c.uid); return; } ui.pending = null; ui.radial = null; ui.sheet = { kind: 'card', uid: c.uid }; render(); } },
       chosen ? h('span', { class: 'hc-pay' }, ps.choice.group === 'play' ? 'PLAY' : 'DISCARD') : null,
-      h('span', { class: 'hc-cost' }, def.cost ?? ''),
+      typeBadge(def, E.statsOf(st, hero).str),
       h('b', { class: 'hc-name' }, def.name),
-      h('span', { class: 'hc-type' }, def.type),
       damageLine(st, attackSpecOf(def.impl), E.statsOf(st, hero).str),
       h('span', { class: 'hc-text' }, cardText(st, def.text)),
       def.impl.kind === 'manual' ? h('span', { class: 'hc-tag' }, 'manual') : null,
@@ -1445,7 +1455,7 @@ function floatingCard(st, uid) {
   const left = E.playLimit(st, hero) - hero.played;
   return h('div', { class: `float-card ${(def.type || '').toLowerCase()}`, role: 'dialog', 'aria-label': def.name },
     h('div', { class: 'fc-head' }, h('div', {}, h('b', {}, def.name), h('small', {}, `${def.type}${def.level ? ' · Lvl ' + def.level : ''}`)),
-      def.cost != null ? h('span', { class: 'fc-cost', title: 'Cost in kills' }, def.cost) : null,
+      null,
       h('button', { class: 'fc-close', title: 'Put the card back', onclick: close }, '×')),
     h('div', { class: 'fc-body' },
       damageLine(st, attackSpecOf(def.impl), E.statsOf(st, hero).str),
@@ -1678,7 +1688,8 @@ function dmHandFan(st, live) {
     const def = DM_CARDS[c.key]; const t = dmCardText(st, c);
     const btn = h('button', { 'data-uid': c.uid, class: `hcard dmcard ${(def.type || '').toLowerCase()}${ui.radial && ui.radial.uid === c.uid ? ' armed' : ''}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; } } },
       h('b', { class: 'hc-name' }, t.name),
-      h('span', { class: 'hc-type' }, t.name !== def.name ? `${def.name} · ${def.type}` : def.type),
+      st.dm.active && st.creatures[st.dm.active] ? typeBadge({ type: def.type, impl: t.attack || def.impl }, E.statsOf(st, st.creatures[st.dm.active]).str) : null,
+      t.name !== def.name ? h('span', { class: 'hc-type' }, def.name) : null,
       st.dm.active && st.creatures[st.dm.active] ? damageLine(st, t.attack, E.statsOf(st, st.creatures[st.dm.active]).str) : null,
       h('span', { class: 'hc-text' }, t.text));
     const n = st.dm.hand.length, off = i - (n - 1) / 2;

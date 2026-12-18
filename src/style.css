@@ -626,3 +626,19 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .hand-fan .hc-dmg.hc-box{flex:3 1 0}.hand-fan .hc-rng.hc-box{flex:2 1 0}
 .hand-fan .hc-box .dice i{width:8px;height:8px}
 .hc-box{overflow:hidden}
+/* the buy cost only matters when shopping: quiet in the deck review, absent in the hand */
+.hc-buy{position:absolute;right:7px;bottom:5px;font-size:10px;opacity:.5}
+.hc-name{padding-right:0}
+.deck-tile .hc-name{padding-right:0}
+/* type badge in the card's top-right corner */
+.hc-badge{position:absolute;right:5px;top:5px;display:flex;align-items:center;gap:2px;height:24px;min-width:24px;padding:0 6px;border-radius:12px;color:#fff;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.4);background:#7a6a55}
+.hc-badge .ic{font-size:12px;line-height:1}
+.hc-badge b{font-size:14px;line-height:1}
+.hc-badge.t-attack{background:#9b2c22}.hc-badge.t-spell{background:#2f5f8f}.hc-badge.t-move{background:#2f6b3a}.hc-badge.t-skill{background:#6a4a8a}
+.hc-badge.t-instant{background:#b8741a}.hc-badge.t-revive{background:#b0485f}.hc-badge.t-basic{background:#7a6a55}
+.hcard .hc-name{padding-right:44px}
+.deck-tile .hc-name{padding-right:40px}
+.hc-box em{white-space:normal;line-height:1.1}
+.deck-grid,.deck-grid.stacked{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.hcard.deck-tile{height:170px}
+.ds-seg.revive{background:#b0485f}.ds-seg.instant{background:#b8741a}
