@@ -563,3 +563,30 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .dm-spent{margin:0 12px 6px;padding:8px 12px;border-radius:10px;background:#3a2c18;border:1px solid #e0b040;color:#f8ecd2;font-size:14px;display:flex;flex-direction:column;gap:2px}
 .dm-spent span{font-size:12px;opacity:.8}
 .dm-prompt.done{border-color:#ffd54a;background:rgba(90,60,20,.92);color:#fff2a8}
+.drag-why{position:fixed;top:64px;left:50%;transform:translateX(-50%);max-width:88vw;padding:8px 14px;border-radius:14px;background:rgba(58,24,18,.94);border:1px solid #e0453a;color:#f8ecd2;font-size:14px;text-align:center;pointer-events:none;z-index:30;animation:dmpIn .2s ease-out}
+/* rune die check: both sides */
+.cs-runes{margin:6px 0;padding:8px 10px;border-radius:12px;border:1px solid #5a4630;background:rgba(30,24,18,.8);display:flex;flex-direction:column;gap:6px}
+.cs-runes.fired{border-color:#e0b040;box-shadow:0 0 0 1px rgba(224,176,64,.35),0 0 18px rgba(224,176,64,.2)}
+.rc-head{display:flex;align-items:center;gap:8px;font-size:13px}
+.rc-head small{opacity:.75}
+.rc-die{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font-size:22px;background:#2c2140;border:2px solid #9d7bd8;color:#f3e9ff}
+.rc-row{display:flex;flex-direction:column;gap:3px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.03)}
+.rc-who{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.rc-who small{opacity:.7}
+.rc-runes{margin-left:auto;display:flex;gap:4px;font-size:13px;opacity:.85}
+.rc-runes i{font-style:normal;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;background:#2a2118;border:1px solid #5a4630;opacity:.6}
+.rc-runes i.m{opacity:1;background:#e0b040;color:#1a1410;border-color:#ffd54a;box-shadow:0 0 10px rgba(255,213,74,.7)}
+.rc-row.def .rc-runes i.m{background:#8fd3ff;border-color:#c8ecff;box-shadow:0 0 10px rgba(143,211,255,.7)}
+.rc-none{font-size:12px;opacity:.55}
+.rc-row.hit.atk{background:rgba(224,176,64,.14);border:1px solid rgba(224,176,64,.6)}
+.rc-row.hit.def{background:rgba(143,211,255,.12);border:1px solid rgba(143,211,255,.55)}
+.rc-fire{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.rc-badge{font:400 18px/1 'Uncial Antiqua',serif;color:#ffd54a;animation:rcBurst .5s cubic-bezier(.2,1.6,.4,1) both;animation-delay:var(--rcd,1.15s)}
+.rc-row.def .rc-badge{color:#8fd3ff}
+.rc-what{font-size:12px;opacity:.9}
+.rc-what em{opacity:.8}
+.cstage.settled .rc-badge{animation:none}
+@keyframes rcBurst{0%{transform:scale(.3);opacity:0}100%{transform:none;opacity:1}}
+.chip.sp{box-shadow:0 0 0 2px #8fd3ff;border-color:#8fd3ff}
+.cstage:not(.settled) .cs-runes{animation:rcIn .35s ease-out both;animation-delay:.8s}
+@keyframes rcIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}

@@ -452,6 +452,9 @@ function createMap3d() {
         const att = P.attacker.kind === 'hero' ? st.heroes[P.attacker.id] : st.creatures[P.attacker.id];
         const tu = t0.kind === 'hero' ? st.heroes[t0.id] : st.creatures[t0.id];
         strike(P.attacker.id, to, att && tu && att.area !== tu.area);
+        // specials triggered by the rune die get called out over each side's head
+        if (P.atkSpecial) { const a = unitXY(P.attacker.kind, P.attacker.id); if (a) floatText(`★ ${P.atkSpecial.name}!`, '#ffd54a', W3(a[0], a[1], 0.95)); }
+        for (const t of P.targets) if (t.defSpecial) { const b = unitXY(t.kind, t.id); if (b) floatText(`★ ${t.defSpecial.name}!`, '#8fd3ff', W3(b[0], b[1], 0.95), 250); }
       }
       // furniture smashed, doors battered
       for (const [id, gone] of Object.entries(props)) if (gone && prev.props[id] === false) {

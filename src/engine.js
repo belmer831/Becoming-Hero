@@ -86,13 +86,13 @@ export function heroSpecials(s, id) {
   return { atk: d.atkSpecial[s.variants.stats], def: d.defSpecial[s.variants.stats] };
 }
 
-function runesFor(s, unit) {
+export function runesFor(s, unit) {
   if (unit.type) return CREATURE_RUNES;
   const r = HEROES[unit.id].runes;
   return Array.isArray(r) ? r : r[s.variants.thiefRunes];
 }
 
-function specialSucceeds(s, unit, face, extraSpecial = false) {
+export function specialSucceeds(s, unit, face, extraSpecial = false) {
   const v = s.variants.special;
   if (v === 'off' || face === 'blank' || face == null) return false;
   if (v === 'runes') return runesFor(s, unit).includes(face) || (extraSpecial && face === 'star');
@@ -765,7 +765,7 @@ function reviveHero(s, h, allyId, viaItem) {
   const ally = s.heroes[allyId];
   if (!ally || !ally.downed) fail('Pick a downed ally.');
   if (ally.area !== h.area) fail('The ally must be in your area.');
-  if (!viaItem && inFight(s, h)) fail("You can't revive an ally while in a fight.");
+  if (!viaItem && inFight(s, h)) fail("you can't revive an ally while in a fight, and there's an awake enemy in your area (V1 Rules). Defeat it or move the fight first.");
   if (s.dm.powers.includes('blackSpot')) fail('The Black Spot: heroes cannot be revived.');
   ally.downed = false; ally.wounds = woundCap(s, ally) - 1;
   log(s, `${HEROES[ally.id].short} is revived, with one wound to spare.`, 'story');
@@ -901,7 +901,7 @@ function rollAttack(s, attacker, targets, opts) {
 }
 const faceShort = (f) => (f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : '·');
 
-function specialOf(s, u, which) {
+export function specialOf(s, u, which) {
   if (u.type) { const d = CREATURES[u.type]; const sp = which === 'atk' ? d.atkSpecial : d.defSpecial; return sp ? sp[s.variants.stats] : null; }
   return heroSpecials(s, u.id)[which];
 }

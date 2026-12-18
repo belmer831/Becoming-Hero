@@ -709,6 +709,30 @@ function attackPanel(st) {
 const dieFace = (f) => (f.skull ? h('span', { class: 'df' }, '☠', f.skull > 1 ? h('sub', {}, String(f.skull)) : null) : f.shield ? h('span', { class: 'df' }, '⛨', f.shield > 1 ? h('sub', {}, String(f.shield)) : null) : h('span', { class: 'df' }, ''));
 const dieCls = (f) => 'die3 ' + (f.skull ? 'skull' : f.shield ? 'shield' : 'blank');
 const RUNE = { triangle: '▲', square: '■', star: '★', crescent: '☾', sun: '☀', blank: '·' };
+// The one rune die is checked against BOTH sides: the attacker's attack special and each defender's defence special
+// can trigger off the same face. Show each side's runes, whether the face matches, and what the special does.
+function runeCheck(st, P, att, attName) {
+  const face = P.specialFace; const glyph = RUNE[face] ?? String(face);
+  const mode = st.variants.special;
+  const sideRow = (u, name, which, sp, extra) => {
+    const def = E.specialOf(st, u, which);
+    const hit = !!sp;
+    const req = mode === 'runes'
+      ? h('span', { class: 'rc-runes' }, ...E.runesFor(st, u).map((r) => h('i', { class: r === face && def ? 'm' : '' }, RUNE[r] ?? r)))
+      : h('span', { class: 'rc-runes' }, `Int ${E.statsOf(st, u).int} ≥ ${face}?`);
+    return h('div', { class: 'rc-row ' + (hit ? 'hit' : 'miss') + (which === 'def' ? ' def' : ' atk') },
+      h('div', { class: 'rc-who' }, h('b', {}, name), h('small', {}, which === 'atk' ? ' attack special' : ' defence special'), req),
+      hit ? h('div', { class: 'rc-fire' }, h('span', { class: 'rc-badge' }, `${sp.name}!`), h('span', { class: 'rc-what' }, sp.text, extra ? h('em', {}, ` ${extra}`) : null))
+        : h('div', { class: 'rc-none' }, def ? `${def.name} · no match` : `has no ${which === 'atk' ? 'attack' : 'defence'} special`));
+  };
+  const rows = [];
+  if (att) rows.push(sideRow(att, attName, 'atk', P.atkSpecial, P.notes.length ? `(${P.notes.join('; ')})` : ''));
+  P.targets.forEach((t) => { const u = t.kind === 'hero' ? st.heroes[t.id] : st.creatures[t.id]; if (u) rows.push(sideRow(u, unitName(u), 'def', t.defSpecial)); });
+  const any = !!P.atkSpecial || P.targets.some((t) => t.defSpecial);
+  return h('div', { class: 'cs-runes' + (any ? ' fired' : '') },
+    h('div', { class: 'rc-head' }, h('span', { class: 'rc-die' }, glyph), h('span', {}, h('b', {}, 'Rune die'), h('small', {}, any ? ' · checked against both sides' : ' · no one matched, no specials'))),
+    ...rows);
+}
 function combatStage(st, P, preview) {
   const key = JSON.stringify([P.attacker, P.roll, P.opts && P.opts.cardName, P.targets.map((t) => t.id)]);
   const settled = ui.rollSeen === key; ui.rollSeen = key;
@@ -722,8 +746,8 @@ function combatStage(st, P, preview) {
   box.append(h('div', { class: 'cs-line cs-say' }, `${attName} rolls ${P.roll.length} ${P.roll.length === 1 ? 'die' : 'dice'}`, h('small', {}, healthModel ? ' · each ☠ adds 1' : ' · ☠ hits, ⛨ blocks')));
   box.append(h('div', { class: 'cs-dice' }, P.roll.map((f, i) => h('span', { class: dieCls(f), ...D(i) }, dieFace(f))),
     P.specialFace != null ? h('span', { class: 'die3 rune', ...D(P.roll.length), title: 'Special die' }, h('span', { class: 'df' }, RUNE[P.specialFace] ?? String(P.specialFace))) : null));
-  if (P.atkSpecial || P.notes.length) box.append(h('div', { class: 'cs-note' }, P.atkSpecial ? `${P.atkSpecial.name}: ${P.atkSpecial.text}` : '', P.notes.length ? ` ${P.notes.join('; ')}` : ''));
-  else if (P.specialFace != null && !P.targets.some((t) => t.defSpecial)) box.append(h('div', { class: 'cs-note dim' }, `Special die ${RUNE[P.specialFace] ?? P.specialFace}: no one's rune, no special this time`));
+  if (P.specialFace != null) box.append(runeCheck(st, P, att, attName));
+  else if (P.notes.length) box.append(h('div', { class: 'cs-note' }, P.notes.join('; ')));
   // 2. damage = base + skulls
   const base = healthModel && P.base != null ? P.base : 0;
   box.append(h('div', { class: 'cs-line cs-eq' },
@@ -737,11 +761,12 @@ function combatStage(st, P, preview) {
     if (t.defenseRoll && t.defenseRoll.length) row.append(h('div', { class: 'cs-dice def' }, t.defenseRoll.map((f, j) => h('span', { class: dieCls(f), style: `--d:${j}` }, dieFace(f)))));
     const minus = r.parts.slice(1).map((p) => {
       const m = /^([+-])\s*(\d+)\s*(.*)$/.exec(p);
-      return m ? h('span', { class: 'chip ' + (m[1] === '-' ? 'soak' : 'plus') }, h('small', {}, m[3] || ''), (m[1] === '-' ? '−' : '+') + m[2]) : h('span', { class: 'chip soak' }, h('small', {}, ''), p);
+      const spName = [t.defSpecial && t.defSpecial.name, P.atkSpecial && P.atkSpecial.name].filter(Boolean);
+      const isSp = spName.some((n) => p.includes(n.split(' ')[0]));
+      return m ? h('span', { class: 'chip ' + (m[1] === '-' ? 'soak' : 'plus') + (isSp ? ' sp' : '') }, h('small', {}, (isSp ? '★ ' : '') + (m[3] || '')), (m[1] === '-' ? '−' : '+') + m[2]) : h('span', { class: 'chip soak' + (isSp ? ' sp' : '') }, h('small', {}, isSp ? '★ special' : ''), p);
     });
     const res = r.wounds > 0 ? h('span', { class: 'chip wound' }, h('small', {}, r.wounds === 1 ? 'wound' : 'wounds'), String(r.wounds)) : h('span', { class: 'chip blocked' }, h('small', {}, '0 wounds'), 'Blocked');
     row.append(h('div', { class: 'cs-line cs-eq' }, h('span', { class: 'chip dmg' }, h('small', {}, 'damage'), r.parts[0].replace(/\D+/g, '') || '0'), ...minus.flatMap((m) => [m]), h('span', { class: 'op' }, '='), res));
-    if (t.defSpecial) row.append(h('div', { class: 'cs-note' }, `${t.defSpecial.name}: ${t.defSpecial.text}`));
     box.append(row);
   });
   return box;
@@ -1403,6 +1428,19 @@ function cardWhy(st, uid) {
 
 // ---- drag a card onto the map: a line and reticle snap to what the card can reach,
 // the actions preview there while you hover, and turn solid when you let go.
+function dragBlockedReason(st, uid, targets) {
+  if (st.phase !== 'hero' || !st.activeHero) return '';
+  const c = st.heroes[st.activeHero].hand.find((x) => x.uid === uid); if (!c) return '';
+  const def = HERO_CARDS[c.key];
+  if (def.impl.kind === 'revive') {
+    const down = Object.values(st.heroes).filter((x) => x.downed && x.id !== st.activeHero);
+    if (!down.length) return 'No one is down. Revive brings back a downed ally in your area.';
+    if (down.some((x) => targets.has('hero:' + x.id))) return '';
+    const r = contextOptions(st, { kind: 'hero', id: down[0].id }, uid).why;
+    return r ? `Can't revive ${HEROES[down[0].id].short}: ${r}` : '';
+  }
+  return '';
+}
 function dragTargets(st, uid) {
   if (st.phase === 'dm') return dmDragTargets(st, uid);
   const hero = st.heroes[st.activeHero]; const map = new Map();
@@ -1647,9 +1685,12 @@ function enableCardDrag(card, uid) {
       const dot = svg('circle', { r: 7, class: 'drag-dot' });
       layer.append(line, ret, dot);
       const holder = h('div', { class: 'drag-wrap' }, layer);
+      // say why a card can't be used where you'd expect (e.g. Revive while in a fight)
+      const why = dragBlockedReason(st, uid, targets);
+      if (why) holder.append(h('div', { class: 'drag-why' }, why));
       document.body.append(holder);
       try { card.setPointerCapture(e.pointerId); } catch (_) {}
-      return { board, targets, cands, layer, line, ret, dot, holder, snap: null, preview: null };
+      return { board, targets, cands, layer, line, ret, dot, holder, snap: null, preview: null, why };
     };
     const snapAt = (d, x, y) => {
       const inArea = d.board.areaAt(x, y);
@@ -1711,7 +1752,7 @@ function enableCardDrag(card, uid) {
         const plan = releasePlan(contextOptions(s(), t.tap, uid).options);
         if (plan.kind === 'auto') { ui.radial = null; ui.sheet = null; runOption(plan.option); return; }
         if (plan.kind === 'menu') ui.radial = { uid, tap: t.tap, at: [sp.x, sp.y] };
-      } else ui.error = 'Drop the card on a glowing spot to use it.';
+      } else ui.error = d.why || 'Drop the card on a glowing spot to use it.';
       render();
     };
     function cleanup() { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); }

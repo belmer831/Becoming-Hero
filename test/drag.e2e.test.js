@@ -597,3 +597,34 @@ test('DM: once a creature has used its actions, the dock and the prompt say it i
   assert.equal(await g.p.locator('.dm-spent').count(), 0);
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
+
+test('dragging Revive when it cannot be used says why (in a fight, V1 Rules); with no enemy it revives the ally', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  const edit = async (fn) => { await g.p.evaluate(fn); await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hcard'); await g.p.waitForTimeout(1200); };
+  await edit(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.heroes.thief.downed = true; s.heroes.thief.wounds = 3; s.heroes.troll.hand[0] = { uid: 999, key: 'revive' };
+    s.creatures['bw-hall'].area = 'entrance'; s.creatures['bw-hall'].asleep = false; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  const card = () => g.p.locator('.hcard', { hasText: 'Revive' }).first();
+  await g.drag(card(), await at(g, 'hero:thief'), { release: false });
+  assert.match(await g.p.locator('.drag-why').innerText(), /in a fight/);
+  await g.touch('touchEnd'); await g.p.waitForTimeout(300);
+  if (await g.p.locator('.radial.solid .rx').count()) await g.p.locator('.radial.solid .rx').tap();
+  assert.equal(await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).heroes.thief.downed), true);
+  await g.p.waitForTimeout(2600);
+  await edit(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.creatures['bw-hall'].area = 'hallway'; s.heroes.troll.area = 'entrance'; s.heroes.thief.area = 'entrance'; s.heroes.thief.downed = true; s.heroes.troll.played = 0; s.heroes.troll.hand[0] = { uid: 998, key: 'revive' }; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.drag(card(), await at(g, 'hero:thief'));
+  await g.p.waitForTimeout(300);
+  assert.equal(await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).heroes.thief.downed), false, 'revived');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('the attack sheet checks the rune die against both sides and calls out a triggered special', { skip }, async () => {
+  const g = await openGame({ flat: false, seed: 10 });   // seed 10: Terrence's attack rolls ▲, his Bash rune
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  await g.drag(g.basic(), await at(g, 'creature:bw-hall'));
+  if (await g.p.locator('.radial.solid .rpill:not(.rx)').count()) await g.p.locator('.radial.solid .rpill:not(.rx)').first().tap();
+  await g.p.waitForSelector('.cs-runes');
+  assert.match(await g.p.locator('.rc-row.atk.hit .rc-badge').innerText(), /Bash!/);
+  assert.equal(await g.p.locator('.rc-row.atk .rc-runes i.m').count(), 1, 'the matching rune lights up');
+  assert.match(await g.p.locator('.rc-row.def').innerText(), /no defence special|no match|!/);
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
