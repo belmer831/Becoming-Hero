@@ -272,14 +272,24 @@ function activatable(s) {
 
 function beginDmPhase(s, count) {
   s.phase = 'dm'; s.dm.active = null; s.dm.drewThisPhase = false;
+  const handBefore = s.dm.hand.length;
   const act = activatable(s);
   s.dm.activationsLeft = count === 'all' ? act.length : count;
   if (s.variants.dmDraw === 'perCreature') { dmDraw(s, 2 * act.length + 1); s.dm.drewThisPhase = true; }
+  if (s.variants.dmDraw === 'limit' && act.length) {
+    // hand limit = 2 per creature in an active zone; refill up to it, keep cards between turns, discard down if over
+    const lim = 2 * act.length;
+    if (s.dm.hand.length < lim) dmDraw(s, lim - s.dm.hand.length);
+    else if (s.dm.hand.length > lim) { s.dm.discard.push(...s.dm.hand.splice(lim)); log(s, `The Dungeon Master discards down to the hand limit of ${lim}.`, 'dm'); }
+    s.dm.drewThisPhase = true;
+  }
   if (!act.length) {
     dmDraw(s, 1);
     log(s, 'The Dungeon Master has no active creatures and draws a card.', 'dm');
     s.dm.activationsLeft = 0;
   }
+  // for the "DM draws N" callout at the start of the turn
+  s.dm.drawSeq = (s.dm.drawSeq || 0) + 1; s.dm.drawn = s.dm.hand.length - handBefore;
   log(s, `Dungeon Master's turn.`, 'turn');
 }
 
@@ -289,9 +299,9 @@ export function dmActivate(s, creatureId) {
   if (s.dm.activationsLeft <= 0) fail('No activations left this turn.');
   const c = s.creatures[creatureId];
   if (!c || !creatureCanAct(s, c)) fail('That creature cannot be activated.');
-  if (s.variants.turnOrder !== 'round' && s.dm.last === creatureId && activatable(s).length > 1) fail('The same creature cannot be activated two turns in a row.');
+  if (s.variants.turnOrder !== 'round' && s.dm.last === creatureId) fail('The same creature cannot be activated two turns in a row. It is resting this cycle.');
   if (s.variants.turnOrder === 'round' && (s.dm.activatedThisPhase || []).includes(creatureId)) fail('That creature already acted this turn.');
-  if (c.stunned) { c.stunned = false; log(s, `${CREATURES[c.type].name} is stunned and cannot act.`, 'dm'); s.dm.activationsLeft--; s.dm.last = creatureId; return s; }
+  if (c.stunned) { c.stunned = false; log(s, `${CREATURES[c.type].name} is stunned and cannot act.`, 'dm'); s.dm.activationsLeft--; s.dm.last = creatureId; s.dm.activatedThisPhase = [...(s.dm.activatedThisPhase || []), creatureId]; return s; }
   const d = CREATURES[c.type];
   s.dm.active = creatureId; s.dm.playsLeft = d.playLimit || 2;
   s.dm.activatedThisPhase = [...(s.dm.activatedThisPhase || []), creatureId];
@@ -319,6 +329,8 @@ export function dmEndPhase(s) {
   if (s.phase !== 'dm') fail('It is not the Dungeon Master\'s turn.');
   if (s.pending) fail('Resolve the open roll first.');
   if (s.dm.active) { const id = s.dm.active; s.dm.active = null; s.dm.last = id; }
+  // a DM turn with no activation means the resting creature has sat out its cycle (Brent, Dec 18)
+  if (!(s.dm.activatedThisPhase || []).length) s.dm.last = null;
   s.dm.activatedThisPhase = [];
   s.phase = 'hero';
   if (s.acted.length >= HERO_ORDER.length) newRound(s);

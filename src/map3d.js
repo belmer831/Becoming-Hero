@@ -166,7 +166,19 @@ function makePawn(u) {
   face.scale.set(0.26, 0.26, 1); face.position.y = 0.66;
   const ring = ringMesh(0.2, 0.25);
   g.add(body, head, face, ring);
-  g.userData = { id: u.id, hero, body, head, face, ring, tap: hero ? { kind: 'hero', id: u.id } : { kind: 'creature', id: u.id }, key: (hero ? 'hero:' : 'creature:') + u.id };
+  // DM turn cue under a creature: a turning dashed gold ring = can activate; the same ring, cold and still, with an hourglass = resting
+  let cue = null;
+  if (!hero) {
+    cue = new THREE.Group(); cue.position.y = 0.014; cue.visible = false;
+    const cm = new THREE.MeshBasicMaterial({ color: '#ffd54a', transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false });
+    const arcs = new THREE.Group(); arcs.rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 6; i++) arcs.add(new THREE.Mesh(new THREE.RingGeometry(0.255, 0.31, 10, 1, (i * Math.PI) / 3, Math.PI / 4.2), cm));
+    const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture('⏳', { font: '700 84px sans-serif', color: '#dbe6f2', bg: '#2b3440', round: true, w: 128, h: 128 }).tex, transparent: true }));
+    badge.scale.set(0.15, 0.15, 1); badge.position.set(0.2, 0.2, 0); badge.visible = false;
+    cue.add(arcs, badge); cue.userData = { arcs, badge, mat: cm };
+    g.add(cue);
+  }
+  g.userData = { id: u.id, hero, body, head, face, ring, cue, tap: hero ? { kind: 'hero', id: u.id } : { kind: 'creature', id: u.id }, key: (hero ? 'hero:' : 'creature:') + u.id };
   body.userData = { tapOwner: g }; head.userData = { tapOwner: g };
   return g;
 }
@@ -603,6 +615,19 @@ function createMap3d() {
       p.userData.ring.visible = on || (p.userData.baseRing && !snap.has(k));
       p.userData.ring.material.color.set(on ? '#ffd54a' : p.userData.baseColor || '#ffffff');
       p.userData.ring.material.opacity = on ? (snap.has(k) ? 1 : 0.5 + 0.4 * pulse) : 0.9;
+      const cue = p.userData.cue;
+      if (cue) {
+        const dc = ui.dmCue; const id = p.userData.id;
+        const mode = dc && dc.ready.has(id) ? 'ready' : dc && dc.resting.has(id) ? 'rest' : null;
+        cue.visible = !!mode; cue.userData.mode = mode;
+        if (mode) {
+          p.userData.ring.visible = false;
+          cue.userData.badge.visible = mode === 'rest';
+          cue.userData.mat.color.set(mode === 'ready' ? '#ffd54a' : '#8fa3b8');
+          cue.userData.mat.opacity = mode === 'ready' ? 0.65 + 0.35 * pulse : 0.7;
+          if (mode === 'ready') { cue.userData.arcs.rotation.z = now / 900; const sc = 1 + 0.06 * pulse; cue.scale.set(sc, 1, sc); } else cue.scale.set(1, 1, 1);
+        }
+      }
     }
     // whole level: painted floor names give way to fixed-size labels on top
     const flat = camera === ortho; tagsEl.style.display = flat ? '' : 'none';
@@ -716,6 +741,7 @@ function createMap3d() {
   };
   // hooks for the browser tests (and for poking at it from the console)
   window.bhMap = {
+    cue: (id) => { const p = pawns[id]; return p && p.userData.cue && p.userData.cue.visible ? p.userData.cue.userData.mode : null; },
     mode: '3d',
     screenOf: (key) => {
       const [kind, id] = key.split(':');

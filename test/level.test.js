@@ -298,3 +298,23 @@ test('Charge into one room, then keep going into a second room; any other action
   E.act(s3, { type: 'discardFor', hero: 'troll', uid: give(s3, 'troll', 'basic'), purpose: 'investigate', params: {} });
   assert.equal(s3.heroes.troll.moveLeft, null);
 });
+
+test('DM draw (default, Brent Dec 18): hand limit is 2 per creature in an active zone; refill to it and keep cards', () => {
+  const s = game();
+  assert.equal(s.variants.dmDraw, 'limit');
+  only(s, ['bw-hall', 'h-mn']);
+  for (const c of ['bw-hall', 'h-mn']) { const cr = s.creatures[c]; cr.asleep = false; }
+  // wake every zone so both creatures are active
+  for (const z of Object.values(s.zones)) z.active = true;
+  s.dm.hand = s.dm.hand.slice(0, 1);
+  startTurn(s, 'troll'); E.endHeroTurn(s, 'troll', []);
+  assert.equal(s.dm.hand.length, 4, 'refilled to 2 x 2 active creatures');
+  // the activated creature still plays at most 2; unplayed cards stay for the next DM turn
+  E.dmActivate(s, 'bw-hall'); assert.equal(s.dm.playsLeft, 2);
+  assert.equal(s.dm.hand.length, 4, 'no extra draw on activation');
+  E.dmEndPhase(s);
+  // one creature dies: the limit drops to 2 and the DM discards down
+  s.creatures['h-mn'].dead = true;
+  startTurn(s, 'thief'); E.endHeroTurn(s, 'thief', []);
+  assert.equal(s.dm.hand.length, 2);
+});

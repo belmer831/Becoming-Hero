@@ -337,7 +337,7 @@ test('DM turn: the whole level shows, with unfound rooms and sleeping creatures 
   assert.equal(v.floors, 16, 'every room is on the board');
   assert.ok(!v.unexplored.includes('hallway') && !v.unexplored.includes('entrance') && v.unexplored.includes('treasury'), 'rooms the heroes have not found are marked');
   assert.ok(v.dormant.includes('h-mn') && !v.dormant.includes('bw-hall'), 'creatures in sleeping zones are greyed');
-  assert.match(await g.p.locator('.dm-tip').first().innerText(), /Choose a creature to activate/);
+  assert.match(await g.p.locator('.dm-prompt').innerText(), /Choose a creature to activate/);
   assert.deepEqual(await g.p.locator('.dm-pick-c b').allInnerTexts(), ['Brew-zur'], 'the creatures that can act are offered first');
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
@@ -506,5 +506,29 @@ test('the discard pile opens a deck review: draw pile composition (no order), ha
   const tiles = await g.p.locator('.deck-tile .hc-name').allInnerTexts();
   assert.deepEqual(tiles, [...tiles].sort((a, b) => (a === 'Basic' ? -1 : b === 'Basic' ? 1 : 0)), 'grouped by type, Basic first');
   assert.ok(await g.p.locator('.deck-upgrades').isVisible());
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('DM turn: a turning ring marks creatures that can activate, a prompt sits at the top, and the draw is called out; the last one to act rests a cycle', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  await g.p.locator('.end-turn').tap(); await g.p.waitForTimeout(400);
+  if (await g.p.locator('.stage-bg').count()) { await g.p.locator('.stage-bg').tap(); await g.p.waitForSelector('.stage-bg', { state: 'detached' }); }
+  await g.p.waitForSelector('.dm-chip');
+  assert.equal(await g.p.locator('.draw-call').count(), 1, 'the draw is called out');
+  await settle(g);
+  assert.equal(await g.p.locator('.draw-call').count(), 0, 'and it clears by itself');
+  assert.equal(await g.p.evaluate(() => bhMap.cue('bw-hall')), 'ready');
+  assert.match(await g.p.locator('.dm-prompt').innerText(), /Choose a creature to activate/);
+  const bw = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw.x, bw.y); await settle(g);
+  assert.equal(await g.p.evaluate(() => bhMap.cue('bw-hall')), null, 'no cue once active');
+  await g.p.locator('.end-turn').tap(); await g.p.waitForTimeout(600);
+  await g.p.locator('.hero-pick').first().tap(); await g.p.waitForTimeout(300);
+  if (await g.p.locator('.stage-bg').count()) await g.p.locator('.stage-bg').tap();
+  await g.p.waitForTimeout(500); await g.p.locator('.end-turn').tap(); await g.p.waitForTimeout(300);
+  if (await g.p.locator('.stage-bg').count()) await g.p.locator('.stage-bg').tap();
+  await g.p.waitForSelector('.dm-chip'); await g.p.waitForTimeout(500);
+  assert.equal(await g.p.evaluate(() => bhMap.cue('bw-hall')), 'rest', 'the Brew-zur rests this cycle');
+  assert.match(await g.p.locator('.dm-prompt').innerText(), /resting/);
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });

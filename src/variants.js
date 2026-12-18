@@ -71,8 +71,9 @@ export const VARIANTS = {
   },
   dmDraw: {
     label: 'DM card draw',
-    default: 'v1',
+    default: 'limit',
     options: {
+      limit:     { label: 'Hand limit 2 per active creature: refill to it at the start of the DM turn, keep cards; the activated creature plays up to 2 (boss 3)', source: "Brent's call, Dec 18 2026 (from Decks_V1B Proposed Rules)" },
       v1:        { label: 'Refill hand to 3 per activation (+1 for a boss); creature plays up to 2', source: 'V1 Rules.docx' },
       oct:       { label: 'Draw 3 per activation, play 2, discard the rest', source: 'No Grid Notes.docx, 10/10 plan' },
       perCreature: { label: 'Draw 2 per active creature +1 at the start of the DM turn; keep cards', source: 'Decks_V1B.xlsx Proposed Rules' },

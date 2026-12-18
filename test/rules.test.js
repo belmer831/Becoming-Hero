@@ -239,3 +239,24 @@ test('KO flips: VP value by default (Oct notes), one card under the V1 Rules var
   const ev = s.sunFeed.at(-1);
   assert.equal(ev.kind, 'turn'); assert.equal(ev.hero, 'thief'); assert.equal(ev.n, 1); assert.equal(ev.flipped, 1);
 });
+
+test('a lone active creature still rests a cycle after it acts (Brent, Dec 18), then may act again', () => {
+  const s = game(); only(s, ['bw-hall']);
+  s.zones.green.active = true; s.zones.yellow.active = true;
+  startTurn(s, 'troll'); E.endHeroTurn(s, 'troll', []);
+  E.dmActivate(s, 'bw-hall'); E.dmEndActivation(s);
+  startTurn(s, 'thief'); E.endHeroTurn(s, 'thief', []);
+  assert.throws(() => E.dmActivate(s, 'bw-hall'), /resting this cycle/);
+  E.dmEndPhase(s);
+  startTurn(s, 'wizard'); E.endHeroTurn(s, 'wizard', []);
+  E.dmActivate(s, 'bw-hall');
+  assert.equal(s.dm.active, 'bw-hall');
+});
+
+test('the DM turn records how many cards were drawn, for the on-screen callout', () => {
+  const s = game(); only(s, ['bw-hall', 'bw-rec']);
+  s.zones.green.active = true; s.zones.yellow.active = true;
+  s.dm.hand = s.dm.hand.slice(0, 1);
+  startTurn(s, 'troll'); E.endHeroTurn(s, 'troll', []);
+  assert.equal(s.dm.drawn, 3); assert.equal(s.dm.drawSeq, 1);
+});

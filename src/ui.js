@@ -149,6 +149,7 @@ function render() {
   dmCamera(st);
   ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets
     : st.phase === 'dm' ? dmActivateTargets(st) : moveOnTargets(st);
+  ui.dmCue = dmCue(st);
   const mv = ui.map3d && typeof THREE !== 'undefined' && map3dSupported() ? map3dView(st) : mapView(st);
   root.append(mv);
   root.append(dock(st));
@@ -426,7 +427,7 @@ function mapChrome(st, mapEl, extraClass = '') {
     h('button', { title: ui.view.mode === 'close' ? 'Show the whole level' : 'Close-up on the active hero', onclick: () => { ui.view.mode = ui.view.mode === 'close' ? 'level' : 'close'; render(); } }, ui.view.mode === 'close' ? '⤢' : '⌖'),
     h('button', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
     h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'));
-  const wrap = h('div', { class: 'map-wrap' + extraClass }, mapEl, fab, toastView(st), discoveredBanner(), moveOnBar(st));
+  const wrap = h('div', { class: 'map-wrap' + extraClass }, mapEl, fab, toastView(st), discoveredBanner(), moveOnBar(st), dmPrompt(st), drawCallout(st));
   const rad = radialMenu(st, null, wrap); if (rad) wrap.append(rad);
   const ci = creatureInfo(st); if (ci) wrap.append(ci);
   else { const ri = roomInfo(st); if (ri) wrap.append(ri); }
@@ -1470,6 +1471,39 @@ function dragTurn(st) { return (st.phase === 'hero' && !!st.activeHero) || (st.p
 function handOf(st) { return st.phase === 'dm' ? st.dm.hand : st.activeHero ? st.heroes[st.activeHero].hand : []; }
 
 // ---- the Dungeon Master's turn
+// DM turn cues on the board: who can activate now, and who is resting after acting last cycle
+function dmCue(st) {
+  if (st.phase !== 'dm' || st.dm.active || st.result) return null;
+  const t = dmActivateTargets(st);
+  const ready = new Set(t ? [...t].map((k) => k.split(':')[1]) : []);
+  const resting = new Set();
+  const last = st.dm.last && st.creatures[st.dm.last];
+  if (last && st.variants.turnOrder !== 'round' && E.creatureCanAct(st, last) && !ready.has(last.id)) resting.add(last.id);
+  return { ready, resting };
+}
+function dmPrompt(st) {
+  const c = ui.dmCue; if (!c) return null;
+  const rest = [...c.resting].map((id) => CREATURES[st.creatures[id].type].name);
+  const text = c.ready.size && st.dm.activationsLeft > 0 ? 'Choose a creature to activate'
+    : rest.length ? `${rest[0]} is resting this cycle` : st.dm.activationsLeft > 0 ? 'No creature can act' : '';
+  if (!text) return null;
+  return h('div', { class: 'dm-prompt' + (c.ready.size ? '' : ' rest') }, text);
+}
+// "The DM draws N" at the start of the DM turn, so the hand change is noticed
+function drawCallout(st) {
+  if (st.phase !== 'dm' || !st.dm.drawSeq) return null;
+  const now = Date.now();
+  if (st.dm.drawSeq > (ui.drawSeen || 0)) { ui.drawSeen = st.dm.drawSeq; ui.drawAt = now; setTimeout(() => render(), 2500); }
+  const age = now - (ui.drawAt || 0); if (age > 2400) return null;
+  const n = st.dm.drawn || 0;
+  const lim = st.variants.dmDraw === 'limit' ? 2 * Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active).length : null;
+  const backs = n <= 0 ? null : h('div', { class: 'dc-backs' }, ...Array.from({ length: Math.min(n, 8) }, (_, i) => h('span', { class: 'dc-back', style: `--i:${i};--n:${Math.min(n, 8)};animation-delay:${i * 90 - age}ms` })));
+  return h('div', { class: 'draw-call', style: `animation-delay:${-age}ms` },
+    backs,
+    h('b', {}, n > 0 ? `+${n} card${n === 1 ? '' : 's'}` : n < 0 ? `−${-n} card${n === -1 ? '' : 's'}` : 'No cards drawn'),
+    n < 0 ? h('small', {}, 'Discarded down to the hand limit') : null,
+    h('small', {}, `Dungeon Master's hand ${st.dm.hand.length}${lim != null ? ` / limit ${lim}` : ''}`));
+}
 function dmActivateTargets(st) {
   if (st.phase !== 'dm' || st.dm.active || st.dm.activationsLeft <= 0 || blockingPanel(st)) return null;
   const out = new Set();
@@ -1507,11 +1541,12 @@ function dmDock(st, box) {
     const targets = dmActivateTargets(st);
     box.append(h('div', { class: 'chip-row' },
       h('div', { class: 'hero-chip dm-chip' }, h('span', { class: 'dm-badge' }, 'DM'),
-        h('span', { class: 'chip-text' }, h('b', {}, 'Dungeon Master'), h('small', {}, `activations left ${st.dm.activationsLeft} · ${st.dm.hand.length} cards`))),
+        h('span', { class: 'chip-text' }, h('b', {}, 'Dungeon Master'), h('small', {}, `activations left ${st.dm.activationsLeft} · ${st.dm.hand.length} cards${st.variants.dmDraw === 'limit' ? ` (limit ${2 * Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active).length})` : ''}`))),
       discardPile(st.dm.discard.length),
       h('button', { class: 'end-turn', onclick: () => dispatch({ type: 'dmEndPhase' }) }, 'End DM turn')));
-    const tip = st.dm.activationsLeft <= 0 ? 'No activations left. End the DM turn.' : targets ? 'Choose a creature to activate' : 'No creature can act right now.';
-    box.append(h('div', { class: 'dm-tip' + (targets ? ' ask' : '') }, tip, h('span', { class: 'dm-legend' }, h('i', { class: 'lg-dim' }), 'in shadow: not found yet', h('i', { class: 'lg-grey' }), 'grey: zone not active')));
+    const resting = ui.dmCue && [...ui.dmCue.resting][0];
+    const tip = st.dm.activationsLeft <= 0 ? 'No activations left. End the DM turn.' : targets ? '' : resting ? `${CREATURES[st.creatures[resting].type].name} acted last cycle and is resting. End the DM turn.` : 'No creature can act right now.';
+    box.append(h('div', { class: 'dm-tip' }, tip, h('span', { class: 'dm-legend' }, h('i', { class: 'lg-ready' }), 'can activate', h('i', { class: 'lg-rest' }), 'resting', h('i', { class: 'lg-dim' }), 'not found', h('i', { class: 'lg-grey' }), 'inactive zone')));
     if (targets) {
       const last = st.dm.last && st.creatures[st.dm.last];
       box.append(h('div', { class: 'dm-pick' }, [...targets].map((k) => st.creatures[k.split(':')[1]]).map((c) => {
@@ -1519,9 +1554,9 @@ function dmDock(st, box) {
         pressable(b, () => { ui.inspect = null; dispatch({ type: 'dmActivate', creature: c.id }); });
         return b;
       })));
-      if (last && !targets.has('creature:' + last.id) && !last.dead) box.append(h('div', { class: 'dm-legend dm-cool' }, `${CREATURES[last.type].name} (${AREAS[last.area].name}) acted last turn and must rest.`));
+      if (last && !targets.has('creature:' + last.id) && !last.dead) box.append(h('div', { class: 'dm-legend dm-cool' }, `${CREATURES[last.type].name} (${AREAS[last.area].name}) acted last cycle and is resting.`));
     }
-    if (!targets && st.dm.activationsLeft > 0 && st.dm.hand.length >= 3) {
+    if (!targets && !resting && st.dm.activationsLeft > 0 && st.dm.hand.length >= 3) {
       box.append(h('div', { class: 'dm-tip' }, 'Summon a Wolf Hound (discards 3 cards): ', select('summonArea', areaOptions((a) => st.zones[AREAS[a].zone].active)),
         h('button', { onclick: () => dispatch({ type: 'dmSummon', area: val('summonArea') }) }, 'Summon')));
     }

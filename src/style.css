@@ -521,3 +521,16 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .deck-upgrades{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px dashed #7a6040;border-radius:12px;background:#261e15}
 .deck-upgrades small{opacity:.7}
 .deck-open{margin-top:6px}
+/* DM turn: small prompt at the top of the board, ring legend, draw callout */
+.dm-prompt{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;padding:5px 14px;border-radius:16px;background:rgba(20,16,12,.78);border:1px solid #e0b040;color:#f8ecd2;font-size:14px;white-space:nowrap;animation:dmpIn .3s ease-out}
+.dm-prompt.rest{border-color:#8fa3b8;color:#dbe6f2}
+@keyframes dmpIn{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
+.lg-ready{background:none;border:2px dashed #ffd54a;border-radius:50%!important}
+.lg-rest{background:none;border:2px dashed #8fa3b8;border-radius:50%!important}
+.draw-call{position:absolute;left:50%;top:42%;z-index:5;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 22px 10px;border-radius:16px;background:rgba(20,16,12,.85);border:1px solid #7a6040;color:#f8ecd2;animation:dcLife 2.4s ease-out both;transform:translate(-50%,-50%)}
+.draw-call b{white-space:nowrap;font:400 28px/1 'Uncial Antiqua',serif;color:#ffd54a}
+.draw-call small{font-size:12px;opacity:.8;white-space:nowrap}
+.dc-backs{position:relative;height:58px;width:150px}
+.dc-back{position:absolute;left:50%;top:0;width:38px;height:54px;margin-left:-19px;border-radius:5px;border:2px solid #c9a24a;background:repeating-linear-gradient(45deg,#5a1f19 0 6px,#6e2a21 6px 12px);box-shadow:0 2px 6px rgba(0,0,0,.6);animation:dcDeal .5s cubic-bezier(.2,.8,.3,1.2) both}
+@keyframes dcDeal{from{opacity:0;transform:translateY(-60px) rotate(-20deg) scale(.6)}to{opacity:1;transform:translateX(calc((var(--i) - (var(--n) - 1) / 2) * 18px)) rotate(calc((var(--i) - (var(--n) - 1) / 2) * 6deg))}}
+@keyframes dcLife{0%{opacity:0;transform:translate(-50%,-50%) scale(.9)}10%{opacity:1;transform:translate(-50%,-50%) scale(1)}78%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,40%) scale(.85)}}

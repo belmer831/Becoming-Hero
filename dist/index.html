@@ -525,6 +525,19 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .deck-upgrades{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px dashed #7a6040;border-radius:12px;background:#261e15}
 .deck-upgrades small{opacity:.7}
 .deck-open{margin-top:6px}
+/* DM turn: small prompt at the top of the board, ring legend, draw callout */
+.dm-prompt{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;padding:5px 14px;border-radius:16px;background:rgba(20,16,12,.78);border:1px solid #e0b040;color:#f8ecd2;font-size:14px;white-space:nowrap;animation:dmpIn .3s ease-out}
+.dm-prompt.rest{border-color:#8fa3b8;color:#dbe6f2}
+@keyframes dmpIn{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
+.lg-ready{background:none;border:2px dashed #ffd54a;border-radius:50%!important}
+.lg-rest{background:none;border:2px dashed #8fa3b8;border-radius:50%!important}
+.draw-call{position:absolute;left:50%;top:42%;z-index:5;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 22px 10px;border-radius:16px;background:rgba(20,16,12,.85);border:1px solid #7a6040;color:#f8ecd2;animation:dcLife 2.4s ease-out both;transform:translate(-50%,-50%)}
+.draw-call b{white-space:nowrap;font:400 28px/1 'Uncial Antiqua',serif;color:#ffd54a}
+.draw-call small{font-size:12px;opacity:.8;white-space:nowrap}
+.dc-backs{position:relative;height:58px;width:150px}
+.dc-back{position:absolute;left:50%;top:0;width:38px;height:54px;margin-left:-19px;border-radius:5px;border:2px solid #c9a24a;background:repeating-linear-gradient(45deg,#5a1f19 0 6px,#6e2a21 6px 12px);box-shadow:0 2px 6px rgba(0,0,0,.6);animation:dcDeal .5s cubic-bezier(.2,.8,.3,1.2) both}
+@keyframes dcDeal{from{opacity:0;transform:translateY(-60px) rotate(-20deg) scale(.6)}to{opacity:1;transform:translateX(calc((var(--i) - (var(--n) - 1) / 2) * 18px)) rotate(calc((var(--i) - (var(--n) - 1) / 2) * 6deg))}}
+@keyframes dcLife{0%{opacity:0;transform:translate(-50%,-50%) scale(.9)}10%{opacity:1;transform:translate(-50%,-50%) scale(1)}78%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,40%) scale(.85)}}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -4853,8 +4866,9 @@ const VARIANTS = {
   },
   dmDraw: {
     label: 'DM card draw',
-    default: 'v1',
+    default: 'limit',
     options: {
+      limit:     { label: 'Hand limit 2 per active creature: refill to it at the start of the DM turn, keep cards; the activated creature plays up to 2 (boss 3)', source: "Brent's call, Dec 18 2026 (from Decks_V1B Proposed Rules)" },
       v1:        { label: 'Refill hand to 3 per activation (+1 for a boss); creature plays up to 2', source: 'V1 Rules.docx' },
       oct:       { label: 'Draw 3 per activation, play 2, discard the rest', source: 'No Grid Notes.docx, 10/10 plan' },
       perCreature: { label: 'Draw 2 per active creature +1 at the start of the DM turn; keep cards', source: 'Decks_V1B.xlsx Proposed Rules' },
@@ -5878,14 +5892,24 @@ function activatable(s) {
 
 function beginDmPhase(s, count) {
   s.phase = 'dm'; s.dm.active = null; s.dm.drewThisPhase = false;
+  const handBefore = s.dm.hand.length;
   const act = activatable(s);
   s.dm.activationsLeft = count === 'all' ? act.length : count;
   if (s.variants.dmDraw === 'perCreature') { dmDraw(s, 2 * act.length + 1); s.dm.drewThisPhase = true; }
+  if (s.variants.dmDraw === 'limit' && act.length) {
+    // hand limit = 2 per creature in an active zone; refill up to it, keep cards between turns, discard down if over
+    const lim = 2 * act.length;
+    if (s.dm.hand.length < lim) dmDraw(s, lim - s.dm.hand.length);
+    else if (s.dm.hand.length > lim) { s.dm.discard.push(...s.dm.hand.splice(lim)); log(s, `The Dungeon Master discards down to the hand limit of ${lim}.`, 'dm'); }
+    s.dm.drewThisPhase = true;
+  }
   if (!act.length) {
     dmDraw(s, 1);
     log(s, 'The Dungeon Master has no active creatures and draws a card.', 'dm');
     s.dm.activationsLeft = 0;
   }
+  // for the "DM draws N" callout at the start of the turn
+  s.dm.drawSeq = (s.dm.drawSeq || 0) + 1; s.dm.drawn = s.dm.hand.length - handBefore;
   log(s, `Dungeon Master's turn.`, 'turn');
 }
 
@@ -5895,9 +5919,9 @@ function dmActivate(s, creatureId) {
   if (s.dm.activationsLeft <= 0) fail('No activations left this turn.');
   const c = s.creatures[creatureId];
   if (!c || !creatureCanAct(s, c)) fail('That creature cannot be activated.');
-  if (s.variants.turnOrder !== 'round' && s.dm.last === creatureId && activatable(s).length > 1) fail('The same creature cannot be activated two turns in a row.');
+  if (s.variants.turnOrder !== 'round' && s.dm.last === creatureId) fail('The same creature cannot be activated two turns in a row. It is resting this cycle.');
   if (s.variants.turnOrder === 'round' && (s.dm.activatedThisPhase || []).includes(creatureId)) fail('That creature already acted this turn.');
-  if (c.stunned) { c.stunned = false; log(s, `${CREATURES[c.type].name} is stunned and cannot act.`, 'dm'); s.dm.activationsLeft--; s.dm.last = creatureId; return s; }
+  if (c.stunned) { c.stunned = false; log(s, `${CREATURES[c.type].name} is stunned and cannot act.`, 'dm'); s.dm.activationsLeft--; s.dm.last = creatureId; s.dm.activatedThisPhase = [...(s.dm.activatedThisPhase || []), creatureId]; return s; }
   const d = CREATURES[c.type];
   s.dm.active = creatureId; s.dm.playsLeft = d.playLimit || 2;
   s.dm.activatedThisPhase = [...(s.dm.activatedThisPhase || []), creatureId];
@@ -5925,6 +5949,8 @@ function dmEndPhase(s) {
   if (s.phase !== 'dm') fail('It is not the Dungeon Master\'s turn.');
   if (s.pending) fail('Resolve the open roll first.');
   if (s.dm.active) { const id = s.dm.active; s.dm.active = null; s.dm.last = id; }
+  // a DM turn with no activation means the resting creature has sat out its cycle (Brent, Dec 18)
+  if (!(s.dm.activatedThisPhase || []).length) s.dm.last = null;
   s.dm.activatedThisPhase = [];
   s.phase = 'hero';
   if (s.acted.length >= HERO_ORDER.length) newRound(s);
@@ -7217,6 +7243,7 @@ function render() {
   dmCamera(st);
   ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets
     : st.phase === 'dm' ? dmActivateTargets(st) : moveOnTargets(st);
+  ui.dmCue = dmCue(st);
   const mv = ui.map3d && typeof THREE !== 'undefined' && map3dSupported() ? map3dView(st) : mapView(st);
   root.append(mv);
   root.append(dock(st));
@@ -7494,7 +7521,7 @@ function mapChrome(st, mapEl, extraClass = '') {
     h('button', { title: ui.view.mode === 'close' ? 'Show the whole level' : 'Close-up on the active hero', onclick: () => { ui.view.mode = ui.view.mode === 'close' ? 'level' : 'close'; render(); } }, ui.view.mode === 'close' ? '⤢' : '⌖'),
     h('button', { title: 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
     h('button', { title: 'Zoom out', onclick: () => zoomBy(1 / 1.25) }, '−'));
-  const wrap = h('div', { class: 'map-wrap' + extraClass }, mapEl, fab, toastView(st), discoveredBanner(), moveOnBar(st));
+  const wrap = h('div', { class: 'map-wrap' + extraClass }, mapEl, fab, toastView(st), discoveredBanner(), moveOnBar(st), dmPrompt(st), drawCallout(st));
   const rad = radialMenu(st, null, wrap); if (rad) wrap.append(rad);
   const ci = creatureInfo(st); if (ci) wrap.append(ci);
   else { const ri = roomInfo(st); if (ri) wrap.append(ri); }
@@ -8538,6 +8565,39 @@ function dragTurn(st) { return (st.phase === 'hero' && !!st.activeHero) || (st.p
 function handOf(st) { return st.phase === 'dm' ? st.dm.hand : st.activeHero ? st.heroes[st.activeHero].hand : []; }
 
 // ---- the Dungeon Master's turn
+// DM turn cues on the board: who can activate now, and who is resting after acting last cycle
+function dmCue(st) {
+  if (st.phase !== 'dm' || st.dm.active || st.result) return null;
+  const t = dmActivateTargets(st);
+  const ready = new Set(t ? [...t].map((k) => k.split(':')[1]) : []);
+  const resting = new Set();
+  const last = st.dm.last && st.creatures[st.dm.last];
+  if (last && st.variants.turnOrder !== 'round' && E.creatureCanAct(st, last) && !ready.has(last.id)) resting.add(last.id);
+  return { ready, resting };
+}
+function dmPrompt(st) {
+  const c = ui.dmCue; if (!c) return null;
+  const rest = [...c.resting].map((id) => CREATURES[st.creatures[id].type].name);
+  const text = c.ready.size && st.dm.activationsLeft > 0 ? 'Choose a creature to activate'
+    : rest.length ? `${rest[0]} is resting this cycle` : st.dm.activationsLeft > 0 ? 'No creature can act' : '';
+  if (!text) return null;
+  return h('div', { class: 'dm-prompt' + (c.ready.size ? '' : ' rest') }, text);
+}
+// "The DM draws N" at the start of the DM turn, so the hand change is noticed
+function drawCallout(st) {
+  if (st.phase !== 'dm' || !st.dm.drawSeq) return null;
+  const now = Date.now();
+  if (st.dm.drawSeq > (ui.drawSeen || 0)) { ui.drawSeen = st.dm.drawSeq; ui.drawAt = now; setTimeout(() => render(), 2500); }
+  const age = now - (ui.drawAt || 0); if (age > 2400) return null;
+  const n = st.dm.drawn || 0;
+  const lim = st.variants.dmDraw === 'limit' ? 2 * Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active).length : null;
+  const backs = n <= 0 ? null : h('div', { class: 'dc-backs' }, ...Array.from({ length: Math.min(n, 8) }, (_, i) => h('span', { class: 'dc-back', style: `--i:${i};--n:${Math.min(n, 8)};animation-delay:${i * 90 - age}ms` })));
+  return h('div', { class: 'draw-call', style: `animation-delay:${-age}ms` },
+    backs,
+    h('b', {}, n > 0 ? `+${n} card${n === 1 ? '' : 's'}` : n < 0 ? `−${-n} card${n === -1 ? '' : 's'}` : 'No cards drawn'),
+    n < 0 ? h('small', {}, 'Discarded down to the hand limit') : null,
+    h('small', {}, `Dungeon Master's hand ${st.dm.hand.length}${lim != null ? ` / limit ${lim}` : ''}`));
+}
 function dmActivateTargets(st) {
   if (st.phase !== 'dm' || st.dm.active || st.dm.activationsLeft <= 0 || blockingPanel(st)) return null;
   const out = new Set();
@@ -8575,11 +8635,12 @@ function dmDock(st, box) {
     const targets = dmActivateTargets(st);
     box.append(h('div', { class: 'chip-row' },
       h('div', { class: 'hero-chip dm-chip' }, h('span', { class: 'dm-badge' }, 'DM'),
-        h('span', { class: 'chip-text' }, h('b', {}, 'Dungeon Master'), h('small', {}, `activations left ${st.dm.activationsLeft} · ${st.dm.hand.length} cards`))),
+        h('span', { class: 'chip-text' }, h('b', {}, 'Dungeon Master'), h('small', {}, `activations left ${st.dm.activationsLeft} · ${st.dm.hand.length} cards${st.variants.dmDraw === 'limit' ? ` (limit ${2 * Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active).length})` : ''}`))),
       discardPile(st.dm.discard.length),
       h('button', { class: 'end-turn', onclick: () => dispatch({ type: 'dmEndPhase' }) }, 'End DM turn')));
-    const tip = st.dm.activationsLeft <= 0 ? 'No activations left. End the DM turn.' : targets ? 'Choose a creature to activate' : 'No creature can act right now.';
-    box.append(h('div', { class: 'dm-tip' + (targets ? ' ask' : '') }, tip, h('span', { class: 'dm-legend' }, h('i', { class: 'lg-dim' }), 'in shadow: not found yet', h('i', { class: 'lg-grey' }), 'grey: zone not active')));
+    const resting = ui.dmCue && [...ui.dmCue.resting][0];
+    const tip = st.dm.activationsLeft <= 0 ? 'No activations left. End the DM turn.' : targets ? '' : resting ? `${CREATURES[st.creatures[resting].type].name} acted last cycle and is resting. End the DM turn.` : 'No creature can act right now.';
+    box.append(h('div', { class: 'dm-tip' }, tip, h('span', { class: 'dm-legend' }, h('i', { class: 'lg-ready' }), 'can activate', h('i', { class: 'lg-rest' }), 'resting', h('i', { class: 'lg-dim' }), 'not found', h('i', { class: 'lg-grey' }), 'inactive zone')));
     if (targets) {
       const last = st.dm.last && st.creatures[st.dm.last];
       box.append(h('div', { class: 'dm-pick' }, [...targets].map((k) => st.creatures[k.split(':')[1]]).map((c) => {
@@ -8587,9 +8648,9 @@ function dmDock(st, box) {
         pressable(b, () => { ui.inspect = null; dispatch({ type: 'dmActivate', creature: c.id }); });
         return b;
       })));
-      if (last && !targets.has('creature:' + last.id) && !last.dead) box.append(h('div', { class: 'dm-legend dm-cool' }, `${CREATURES[last.type].name} (${AREAS[last.area].name}) acted last turn and must rest.`));
+      if (last && !targets.has('creature:' + last.id) && !last.dead) box.append(h('div', { class: 'dm-legend dm-cool' }, `${CREATURES[last.type].name} (${AREAS[last.area].name}) acted last cycle and is resting.`));
     }
-    if (!targets && st.dm.activationsLeft > 0 && st.dm.hand.length >= 3) {
+    if (!targets && !resting && st.dm.activationsLeft > 0 && st.dm.hand.length >= 3) {
       box.append(h('div', { class: 'dm-tip' }, 'Summon a Wolf Hound (discards 3 cards): ', select('summonArea', areaOptions((a) => st.zones[AREAS[a].zone].active)),
         h('button', { onclick: () => dispatch({ type: 'dmSummon', area: val('summonArea') }) }, 'Summon')));
     }
@@ -9043,7 +9104,19 @@ function makePawn(u) {
   face.scale.set(0.26, 0.26, 1); face.position.y = 0.66;
   const ring = ringMesh(0.2, 0.25);
   g.add(body, head, face, ring);
-  g.userData = { id: u.id, hero, body, head, face, ring, tap: hero ? { kind: 'hero', id: u.id } : { kind: 'creature', id: u.id }, key: (hero ? 'hero:' : 'creature:') + u.id };
+  // DM turn cue under a creature: a turning dashed gold ring = can activate; the same ring, cold and still, with an hourglass = resting
+  let cue = null;
+  if (!hero) {
+    cue = new THREE.Group(); cue.position.y = 0.014; cue.visible = false;
+    const cm = new THREE.MeshBasicMaterial({ color: '#ffd54a', transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false });
+    const arcs = new THREE.Group(); arcs.rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 6; i++) arcs.add(new THREE.Mesh(new THREE.RingGeometry(0.255, 0.31, 10, 1, (i * Math.PI) / 3, Math.PI / 4.2), cm));
+    const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture('⏳', { font: '700 84px sans-serif', color: '#dbe6f2', bg: '#2b3440', round: true, w: 128, h: 128 }).tex, transparent: true }));
+    badge.scale.set(0.15, 0.15, 1); badge.position.set(0.2, 0.2, 0); badge.visible = false;
+    cue.add(arcs, badge); cue.userData = { arcs, badge, mat: cm };
+    g.add(cue);
+  }
+  g.userData = { id: u.id, hero, body, head, face, ring, cue, tap: hero ? { kind: 'hero', id: u.id } : { kind: 'creature', id: u.id }, key: (hero ? 'hero:' : 'creature:') + u.id };
   body.userData = { tapOwner: g }; head.userData = { tapOwner: g };
   return g;
 }
@@ -9480,6 +9553,19 @@ function createMap3d() {
       p.userData.ring.visible = on || (p.userData.baseRing && !snap.has(k));
       p.userData.ring.material.color.set(on ? '#ffd54a' : p.userData.baseColor || '#ffffff');
       p.userData.ring.material.opacity = on ? (snap.has(k) ? 1 : 0.5 + 0.4 * pulse) : 0.9;
+      const cue = p.userData.cue;
+      if (cue) {
+        const dc = ui.dmCue; const id = p.userData.id;
+        const mode = dc && dc.ready.has(id) ? 'ready' : dc && dc.resting.has(id) ? 'rest' : null;
+        cue.visible = !!mode; cue.userData.mode = mode;
+        if (mode) {
+          p.userData.ring.visible = false;
+          cue.userData.badge.visible = mode === 'rest';
+          cue.userData.mat.color.set(mode === 'ready' ? '#ffd54a' : '#8fa3b8');
+          cue.userData.mat.opacity = mode === 'ready' ? 0.65 + 0.35 * pulse : 0.7;
+          if (mode === 'ready') { cue.userData.arcs.rotation.z = now / 900; const sc = 1 + 0.06 * pulse; cue.scale.set(sc, 1, sc); } else cue.scale.set(1, 1, 1);
+        }
+      }
     }
     // whole level: painted floor names give way to fixed-size labels on top
     const flat = camera === ortho; tagsEl.style.display = flat ? '' : 'none';
@@ -9593,6 +9679,7 @@ function createMap3d() {
   };
   // hooks for the browser tests (and for poking at it from the console)
   window.bhMap = {
+    cue: (id) => { const p = pawns[id]; return p && p.userData.cue && p.userData.cue.visible ? p.userData.cue.userData.mode : null; },
     mode: '3d',
     screenOf: (key) => {
       const [kind, id] = key.split(':');
