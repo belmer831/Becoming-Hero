@@ -256,7 +256,15 @@ test('a lone active creature still rests a cycle after it acts (Brent, Dec 18), 
 test('the DM turn records how many cards were drawn, for the on-screen callout', () => {
   const s = game(); only(s, ['bw-hall', 'bw-rec']);
   s.zones.green.active = true; s.zones.yellow.active = true;
-  s.dm.hand = s.dm.hand.slice(0, 1);
+  assert.equal(s.dm.hand.length, 0, 'the DM starts with no cards');
   startTurn(s, 'troll'); E.endHeroTurn(s, 'troll', []);
-  assert.equal(s.dm.drawn, 3); assert.equal(s.dm.drawSeq, 1);
+  assert.equal(s.dm.drawn, 4); assert.equal(s.dm.drawSeq, 1);
+});
+
+test('an activated creature gets 2 actions (plays or discard-moves), a boss 3', () => {
+  const s = game(); only(s, ['bw-hall']);
+  s.zones.green.active = true; s.zones.yellow.active = true;
+  startTurn(s, 'troll'); E.endHeroTurn(s, 'troll', []);
+  E.dmActivate(s, 'bw-hall');
+  assert.equal(s.dm.playsLeft, 2);
 });

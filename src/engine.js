@@ -45,7 +45,8 @@ export function createGame({ seed = 1, variants = {} } = {}) {
   s.rng = rng.state();
   log(s, LEVEL.intro, 'story');
   enterArea(s, null, LEVEL.heroStart);
-  dmDraw(s, 3);
+  // hand-limit rule (Brent, Dec 18): the DM starts empty-handed and first draws on its first turn
+  if (s.variants.dmDraw !== 'limit') dmDraw(s, 3);
   return s;
 }
 
