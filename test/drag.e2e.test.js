@@ -440,14 +440,14 @@ test('3D: smashing furniture breaks it apart before it is gone', { skip }, async
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
 
-test('the attack sheet rolls the dice, then lines up base + skulls against the defence', { skip }, async () => {
+test('the attack sheet rolls the dice, then lines up skulls against the defence', { skip }, async () => {
   const g = await openGame({ flat: false });
   await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
   await g.drag(g.basic(), await at(g, 'creature:bw-hall')); await g.p.waitForTimeout(300);
   await g.p.locator('.radial.solid .rpill', { hasText: 'Attack' }).tap(); await g.p.waitForTimeout(200);
   assert.equal(await g.p.locator('.cstage .cs-dice:not(.def) .die3:not(.rune)').count(), 4, 'Terrence (Str 4) rolls 4 dice');
-  assert.match(await g.p.locator('.cstage').innerText(), /CARD[\s\S]*2[\s\S]*DAMAGE/i, 'base + skulls = damage');
-  assert.match(await g.p.locator('.cs-target').innerText(), /Brew-zur[\s\S]*HEALTH[\s\S]*−4/i, 'the Brew-zur takes off its Health');
+  assert.match(await g.p.locator('.cstage').innerText(), /each ☠ is a wound/, 'every skull is a wound (default)');
+  assert.match(await g.p.locator('.cs-target').innerText(), /Brew-zur[\s\S]*SKULLS[\s\S]*ARMOUR[\s\S]*−1/i, 'Brew-zur Armour cancels one');
   assert.equal(await g.p.locator('.cs-target .chip.wound, .cs-target .chip.blocked').count(), 1, 'and the result shows');
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
@@ -626,5 +626,19 @@ test('the attack sheet checks the rune die against both sides and calls out a tr
   assert.match(await g.p.locator('.rc-row.atk.hit .rc-badge').innerText(), /Bash!/);
   assert.equal(await g.p.locator('.rc-row.atk .rc-runes i.m').count(), 1, 'the matching rune lights up');
   assert.match(await g.p.locator('.rc-row.def').innerText(), /no defence special|no match|!/);
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('attack cards show their damage for the active rule: dice only by default, "base + dice" under the Oct Health rule', { skip }, async () => {
+  const g = await openGame({ seed: 10 });
+  const basic = g.p.locator('.hand-fan .hcard', { hasText: 'Basic' }).first();
+  assert.equal(await basic.locator('.hc-dmg .dice i').count(), 4, "Terrence's Str 4 = four dice");
+  assert.equal(await basic.locator('.hc-dmg b').count(), 0, 'no base damage under "every skull is a wound"');
+  assert.doesNotMatch(await basic.locator('.hc-text').innerText(), /base 2/);
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.variants.defense = 'health'; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hcard');
+  const b2 = g.p.locator('.hand-fan .hcard', { hasText: 'Basic' }).first();
+  assert.equal(await b2.locator('.hc-dmg b').innerText(), '2');
+  assert.equal(await b2.locator('.hc-dmg .dice i').count(), 4);
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });

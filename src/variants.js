@@ -12,8 +12,9 @@ export const VARIANTS = {
   },
   defense: {
     label: 'Defense model',
-    default: 'health',
+    default: 'skulls',
     options: {
+      skulls:      { label: 'Every skull is a wound; Armour cancels that many skulls per hit (spells ignore Armour)', source: "Brent's call, Dec 18 2026" },
       health:      { label: 'Oct: card base damage + skulls; wounds = damage above Health', source: 'No Grid Notes.docx, 10/10 plan' },
       block_dodge: { label: 'Sep: block 1 per Fortitude, then dodge with Speed dice', source: 'Notes.docx RULES section; character cards' },
       fort_roll:   { label: 'Aug 17: defender rolls dice equal to Fortitude, shields cancel skulls', source: 'Notes.docx, 8/17 "Solution 1"' },

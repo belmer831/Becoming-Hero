@@ -127,12 +127,45 @@ function select(name, options, { blank = '—', onchange } = {}) {
   return el;
 }
 const val = (name) => ui.sel[name] || undefined;
+// The damage line on a card follows the active defence rule:
+// "every skull is a wound" (and the Sep/Aug models) show only the dice; the Oct Health model shows "base + dice".
+function attackSpecOf(impl) { return !impl ? null : impl.kind === 'attack' ? impl : impl.attack || null; }
+function diceSource(d) { return typeof d === 'number' ? '' : d === 'str' ? 'Str' : String(d).replace('str', 'Str'); }
+function damageLine(st, spec, str) {
+  if (!st || !spec || spec.dice == null) return null;
+  const n = Math.max(0, E.diceCount(spec.dice, str));
+  const withBase = st.variants.defense === 'health' && spec.base != null;
+  const src = diceSource(spec.dice);
+  const dmg = h('span', { class: 'hc-box hc-dmg', title: withBase ? `${spec.base} damage plus ${n} dice` : `Roll ${n} dice: each skull is a wound` },
+    h('small', {}, 'Damage'),
+    h('span', { class: 'hb-val' }, withBase ? h('b', {}, String(spec.base)) : null, withBase ? h('span', { class: 'pl' }, '+') : null,
+      h('span', { class: 'dice' }, ...Array.from({ length: Math.min(n, 7) }, () => h('i'))), n > 7 ? h('b', {}, `×${n}`) : null),
+    src ? h('em', {}, src) : null);
+  return h('span', { class: 'hc-boxes' }, dmg, rangeBox(spec));
+}
+// Range as a strip of rooms: the dark one is yours, lit ones can be targeted
+function rangeBox(spec) {
+  const r = spec.range; const own = !spec.notOwnArea;
+  let reach = 0, cap = '';
+  if (r === 'los') { reach = 3; cap = 'in sight'; } else { reach = Number(r) || 0; cap = reach ? `${reach} area${reach === 1 ? '' : 's'}` : 'your area'; }
+  if (spec.onlyAdjacent) cap = 'next area';
+  if (/allIn/.test(spec.targets || '')) cap = spec.targets === 'allInArea' ? 'all here' : cap + ' · all';
+  if (spec.noLOS) cap += ' · no sight';
+  const n = Math.max(2, Math.min(3, reach || 2));
+  const rooms = [h('i', { class: 'you' + (own && !spec.onlyAdjacent ? ' lit' : '') })];
+  for (let i = 1; i <= n; i++) rooms.push(h('i', { class: (i <= reach && !(spec.onlyAdjacent && i > 1) ? 'lit' : '') + (r === 'los' ? ' los' : '') }));
+  return h('span', { class: 'hc-box hc-rng' }, h('small', {}, 'Range'), h('span', { class: 'hb-val rooms' }, ...rooms), h('em', {}, cap));
+}
+// rules text without the base damage when the active rule has none
+function cardText(st, text) { return st && st.variants.defense !== 'health' ? text.replace(/\s*\(base \d+\)/g, '') : text; }
+function heroStr(st, heroKey) { const id = heroKey || st.activeHero; return id && st.heroes[id] ? E.statsOf(st, st.heroes[id]).str : 0; }
 function cardFace(def, { bridged, extra } = {}) {
   const typeClass = (def.type || '').toLowerCase();
   return h('div', { class: `card ${typeClass}` },
     h('div', { class: 'card-head' }, h('b', {}, def.name), def.cost != null ? h('span', { class: 'cost', title: 'Cost in kills' }, def.cost) : null),
-    h('div', { class: 'card-type' }, `${def.type}${def.level ? ' · Lvl ' + def.level : ''}${def.impl && def.impl.base != null ? ` · ${def.impl.base} + roll` : ''}`),
-    h('div', { class: 'card-text' }, def.text),
+    h('div', { class: 'card-type' }, `${def.type}${def.level ? ' · Lvl ' + def.level : ''}`),
+    ui.s && def.hero ? damageLine(ui.s, attackSpecOf(def.impl), heroStr(ui.s, def.hero)) : null,
+    h('div', { class: 'card-text' }, cardText(ui.s, def.text)),
     def.keywords ? h('div', { class: 'card-kw' }, def.keywords.map((k) => h('span', { title: SUPPLEMENTAL[k] || '' }, k))) : null,
     def.impl && def.impl.kind === 'manual' ? h('div', { class: 'manual-tag', title: 'The prototype shows this card but you resolve it with the manual tools.' }, 'Manual resolve') : null,
     (bridged || def.bridged) ? bridgedBadge(bridged || def.bridged) : null,
@@ -736,24 +769,25 @@ function runeCheck(st, P, att, attName) {
 function combatStage(st, P, preview) {
   const key = JSON.stringify([P.attacker, P.roll, P.opts && P.opts.cardName, P.targets.map((t) => t.id)]);
   const settled = ui.rollSeen === key; ui.rollSeen = key;
-  const v = st.variants; const healthModel = v.defense === 'health';
+  const v = st.variants; const healthModel = v.defense === 'health'; const skullModel = v.defense === 'skulls';
   const att = P.attacker.kind === 'hero' ? st.heroes[P.attacker.id] : P.attacker.kind === 'creature' ? st.creatures[P.attacker.id] : null;
   const attName = att ? unitName(att) : 'The blast';
   const D = (i) => ({ style: `--d:${i}` });
   const box = h('div', { class: 'cstage' + (settled ? ' settled' : '') });
   // 1. the attacker's dice
   const skullN = P.roll.filter((f) => f.skull).length;
-  box.append(h('div', { class: 'cs-line cs-say' }, `${attName} rolls ${P.roll.length} ${P.roll.length === 1 ? 'die' : 'dice'}`, h('small', {}, healthModel ? ' · each ☠ adds 1' : ' · ☠ hits, ⛨ blocks')));
+  box.append(h('div', { class: 'cs-line cs-say' }, `${attName} rolls ${P.roll.length} ${P.roll.length === 1 ? 'die' : 'dice'}`, h('small', {}, skullModel ? ' · each ☠ is a wound' : healthModel ? ' · each ☠ adds 1' : ' · ☠ hits, ⛨ blocks')));
   box.append(h('div', { class: 'cs-dice' }, P.roll.map((f, i) => h('span', { class: dieCls(f), ...D(i) }, dieFace(f))),
     P.specialFace != null ? h('span', { class: 'die3 rune', ...D(P.roll.length), title: 'Special die' }, h('span', { class: 'df' }, RUNE[P.specialFace] ?? String(P.specialFace))) : null));
   if (P.specialFace != null) box.append(runeCheck(st, P, att, attName));
   else if (P.notes.length) box.append(h('div', { class: 'cs-note' }, P.notes.join('; ')));
   // 2. damage = base + skulls
   const base = healthModel && P.base != null ? P.base : 0;
-  box.append(h('div', { class: 'cs-line cs-eq' },
+  if (!skullModel) box.append(h('div', { class: 'cs-line cs-eq' },
     base ? h('span', { class: 'chip base' }, h('small', {}, 'card'), String(base)) : null, base ? h('span', { class: 'op' }, '+') : null,
-    h('span', { class: 'chip skulls' }, h('small', {}, `${skullN} ☠`), String(P.skulls)), h('span', { class: 'op' }, '='),
-    h('span', { class: 'chip dmg' }, h('small', {}, 'damage'), String(base + P.skulls))));
+    h('span', { class: 'chip skulls' }, h('small', {}, `${skullN} ☠`), String(P.skulls)),
+    skullModel ? null : h('span', { class: 'op' }, '='),
+    skullModel ? null : h('span', { class: 'chip dmg' }, h('small', {}, 'damage'), String(base + P.skulls))));
   // 3. each target: its own dice (if it rolls), what it takes off, the wounds
   P.targets.forEach((t, i) => {
     const u = t.kind === 'hero' ? st.heroes[t.id] : st.creatures[t.id]; const r = preview[i];
@@ -766,7 +800,7 @@ function combatStage(st, P, preview) {
       return m ? h('span', { class: 'chip ' + (m[1] === '-' ? 'soak' : 'plus') + (isSp ? ' sp' : '') }, h('small', {}, (isSp ? '★ ' : '') + (m[3] || '')), (m[1] === '-' ? '−' : '+') + m[2]) : h('span', { class: 'chip soak' + (isSp ? ' sp' : '') }, h('small', {}, isSp ? '★ special' : ''), p);
     });
     const res = r.wounds > 0 ? h('span', { class: 'chip wound' }, h('small', {}, r.wounds === 1 ? 'wound' : 'wounds'), String(r.wounds)) : h('span', { class: 'chip blocked' }, h('small', {}, '0 wounds'), 'Blocked');
-    row.append(h('div', { class: 'cs-line cs-eq' }, h('span', { class: 'chip dmg' }, h('small', {}, 'damage'), r.parts[0].replace(/\D+/g, '') || '0'), ...minus.flatMap((m) => [m]), h('span', { class: 'op' }, '='), res));
+    row.append(h('div', { class: 'cs-line cs-eq' }, h('span', { class: 'chip ' + (skullModel ? 'skulls' : 'dmg') }, h('small', {}, skullModel ? '☠ skulls' : 'damage'), r.parts[0].replace(/\D+/g, '') || '0'), ...minus.flatMap((m) => [m]), h('span', { class: 'op' }, '='), res));
     box.append(row);
   });
   return box;
@@ -1089,7 +1123,8 @@ function deckView(st, sh) {
     h('span', { class: 'hc-cost' }, g.def.cost ?? ''),
     h('b', { class: 'hc-name' }, g.def.name),
     h('span', { class: 'hc-type' }, `${g.def.type}${g.def.level ? ' · Lvl ' + g.def.level : ''}`),
-    h('span', { class: 'hc-text' }, g.def.text));
+    damageLine(st, attackSpecOf(g.def.impl), E.statsOf(st, hero).str),
+    h('span', { class: 'hc-text' }, cardText(st, g.def.text)));
   // duplicates sit on a little pile of their copies (up to 3 edges show), with the count on the corner
   const grid = h('div', { class: 'deck-grid' + (stacked ? ' stacked' : '') }, ...groups.map((g, i) => h('div', { class: 'deck-slot', style: `--d:${Math.min(i, 12) * 25}ms` },
     ...Array.from({ length: Math.min(g.n - 1, 3) }, (_, k) => h('div', { class: `deck-under ${(g.def.type || '').toLowerCase()}`, style: `--k:${k + 1}` })),
@@ -1142,7 +1177,8 @@ function dock(st) {
       h('span', { class: 'hc-cost' }, def.cost ?? ''),
       h('b', { class: 'hc-name' }, def.name),
       h('span', { class: 'hc-type' }, def.type),
-      h('span', { class: 'hc-text' }, def.text),
+      damageLine(st, attackSpecOf(def.impl), E.statsOf(st, hero).str),
+      h('span', { class: 'hc-text' }, cardText(st, def.text)),
       def.impl.kind === 'manual' ? h('span', { class: 'hc-tag' }, 'manual') : null,
       ui.endDiscards.has(c.uid) ? h('span', { class: 'hc-tag' }, 'discard at end') : null);
     const n = hero.hand.length, off = hero.hand.indexOf(c) - (n - 1) / 2;
@@ -1408,11 +1444,12 @@ function floatingCard(st, uid) {
   other.push(h('button', { class: 'fc-opt quiet', onclick: () => { ui.endDiscards.has(c.uid) ? ui.endDiscards.delete(c.uid) : ui.endDiscards.add(c.uid); render(); } }, ui.endDiscards.has(c.uid) ? '✓ Discard when the turn ends' : 'Discard when the turn ends'));
   const left = E.playLimit(st, hero) - hero.played;
   return h('div', { class: `float-card ${(def.type || '').toLowerCase()}`, role: 'dialog', 'aria-label': def.name },
-    h('div', { class: 'fc-head' }, h('div', {}, h('b', {}, def.name), h('small', {}, `${def.type}${def.level ? ' · Lvl ' + def.level : ''}${def.impl && def.impl.base != null ? ` · ${def.impl.base} + roll` : ''}`)),
+    h('div', { class: 'fc-head' }, h('div', {}, h('b', {}, def.name), h('small', {}, `${def.type}${def.level ? ' · Lvl ' + def.level : ''}`)),
       def.cost != null ? h('span', { class: 'fc-cost', title: 'Cost in kills' }, def.cost) : null,
       h('button', { class: 'fc-close', title: 'Put the card back', onclick: close }, '×')),
     h('div', { class: 'fc-body' },
-      h('p', { class: 'fc-text' }, def.text),
+      damageLine(st, attackSpecOf(def.impl), E.statsOf(st, hero).str),
+      h('p', { class: 'fc-text' }, cardText(st, def.text)),
       kw.length ? h('div', { class: 'card-kw' }, kw.map((k) => h('span', { title: SUPPLEMENTAL[k] || '' }, k))) : null,
       h('div', { class: 'fc-sec' }, h('h4', {}, 'Play it', h('small', {}, ` · ${left} of ${E.playLimit(st, hero)} plays left`)),
         play.length ? h('div', { class: 'fc-opts' }, play.map(chip)) : h('p', { class: 'fc-note' }, instant ? 'Played when someone is attacked: it appears on the attack screen.' : (cardWhy(st, c.uid) || 'Nothing in reach right now.')),
@@ -1642,6 +1679,7 @@ function dmHandFan(st, live) {
     const btn = h('button', { 'data-uid': c.uid, class: `hcard dmcard ${(def.type || '').toLowerCase()}${ui.radial && ui.radial.uid === c.uid ? ' armed' : ''}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; } } },
       h('b', { class: 'hc-name' }, t.name),
       h('span', { class: 'hc-type' }, t.name !== def.name ? `${def.name} · ${def.type}` : def.type),
+      st.dm.active && st.creatures[st.dm.active] ? damageLine(st, t.attack, E.statsOf(st, st.creatures[st.dm.active]).str) : null,
       h('span', { class: 'hc-text' }, t.text));
     const n = st.dm.hand.length, off = i - (n - 1) / 2;
     btn.style.setProperty('--rot', `${off * 5}deg`); btn.style.setProperty('--lift', `${Math.abs(off) ** 2 * 5}px`);

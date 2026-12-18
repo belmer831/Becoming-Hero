@@ -79,7 +79,9 @@ export function statsOf(s, unit) {
   return { str: base.str, health: set === 'oct' ? base.health : base.fort, fort: base.fort ?? base.health, speed: base.speed, int: base.int };
 }
 // Wounds a unit can take before going down.
-export const woundCap = (s, u) => (s.variants.defense === 'health' ? statsOf(s, u).health : statsOf(s, u).fort);
+export const woundCap = (s, u) => (['health', 'skulls'].includes(s.variants.defense) ? statsOf(s, u).health : statsOf(s, u).fort);
+// Armour ("every skull is a wound" rule): skulls cancelled per hit; spells ignore it. Heroes have none (gear adds its own).
+export const armourOf = (s, u) => (u && u.type ? CREATURES[u.type].armour || 0 : 0);
 
 export function heroSpecials(s, id) {
   const d = HEROES[id];
@@ -773,7 +775,7 @@ function reviveHero(s, h, allyId, viaItem) {
 
 // ------------------------------------------------------------------ combat
 
-function diceCount(spec, str) {
+export function diceCount(spec, str) {
   if (typeof spec === 'number') return spec;
   if (spec === 'str') return str;
   if (spec === 'str+1') return str + 1;
@@ -915,7 +917,7 @@ export function previewDamage(s, choices = {}) {
     const u = t.kind === 'hero' ? s.heroes[t.id] : s.creatures[t.id];
     const st = statsOf(s, u);
     let raw = (v.defense === 'health' ? P.base || 0 : 0) + P.skulls;
-    const parts = [`${raw} damage`];
+    const parts = [v.defense === 'skulls' ? `${raw} skulls` : `${raw} damage`];
     let reduce = 0; let negate = false; let healOne = false;
     const attacker = P.attacker.kind === 'creature' ? s.creatures[P.attacker.id] : null;
     if (attacker && attacker.weaken) { reduce += attacker.weaken; parts.push(`-${attacker.weaken} taunted`); }
@@ -943,6 +945,7 @@ export function previewDamage(s, choices = {}) {
     }
     let soak = 0;
     if (v.defense === 'health') soak = P.ignoreHealth ? 0 : st.health;
+    else if (v.defense === 'skulls') { soak = P.spell || P.ignoreHealth ? 0 : armourOf(s, u); if (soak) parts.push(`-${soak} Armour`); }
     else if (v.defense === 'block_dodge') {
       soak = P.spell ? st.int : st.fort;
       const dodge = t.defenseRoll ? t.defenseRoll.reduce((n, f) => n + (f.shield ? f.shield : (!f.skull && (COMBAT_DICE[v.dice].every((x) => !x.shield) || (u.gear && u.gear.includes('highTail'))) ? 1 : 0)), 0) : 0;

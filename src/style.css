@@ -590,3 +590,39 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .chip.sp{box-shadow:0 0 0 2px #8fd3ff;border-color:#8fd3ff}
 .cstage:not(.settled) .cs-runes{animation:rcIn .35s ease-out both;animation-delay:.8s}
 @keyframes rcIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* damage line on cards: "Damage ▪▪▪▪" or "Damage 2 + ▪▪" */
+.hc-dmg{display:flex;align-items:center;gap:4px;margin:2px 0 1px;font-size:13px}
+.hc-dmg small{font-size:9px;text-transform:uppercase;letter-spacing:.05em;opacity:.65;margin-right:1px}
+.hc-dmg b{font-size:15px;line-height:1}
+.hc-dmg .pl{font-weight:800;opacity:.6}
+.hc-dmg .dice{display:flex;gap:2px}
+.hc-dmg .dice i{position:relative;width:11px;height:11px;border-radius:3px;background:#fbf6ea;border:1.5px solid #2a1d10;box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.hc-dmg .dice i::after{content:'';position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:#2a1d10}
+.float-card .hc-dmg{font-size:15px;margin:4px 0}.float-card .hc-dmg .dice i{width:14px;height:14px}.float-card .hc-dmg .dice i::after{width:4px;height:4px;margin:-2px 0 0 -2px}
+.hc-dmg{white-space:nowrap;flex-wrap:nowrap}.hc-dmg .dice{flex:none}.hc-dmg small{flex:none}
+
+/* damage and range boxes on cards (same style) */
+.hc-boxes{display:flex;gap:4px;margin:3px 0 2px}
+.hc-box{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:2px 4px 3px;border-radius:6px;border:1.5px solid rgba(42,29,16,.35);background:rgba(255,255,255,.45)}
+.hc-box small{font-size:8px;text-transform:uppercase;letter-spacing:.05em;opacity:.65;margin:0}
+.hc-box em{font-style:normal;font-size:9px;opacity:.75;white-space:nowrap}
+.hc-box .hb-val{display:flex;align-items:center;gap:2px;min-height:12px}
+.hc-box .hb-val b{font-size:13px;line-height:1}
+.hc-dmg.hc-box{margin:0;font-size:12px}
+.hc-box .dice{display:flex;gap:1.5px;flex-wrap:nowrap}
+.hc-box .dice i{width:9px;height:9px;border-width:1.2px}
+.hc-box .dice i::after{width:2.5px;height:2.5px;margin:-1.25px 0 0 -1.25px}
+.hc-rng .rooms{gap:0}
+.hc-rng .rooms i{width:9px;height:7px;border-radius:2px;border:1.2px solid #b9a789;background:#f6efe1;margin-right:3px;position:relative}
+.hc-rng .rooms i:not(:last-child)::after{content:'';position:absolute;right:-4.5px;top:2px;width:3px;height:1.2px;background:#b9a789}
+.hc-rng .rooms i.lit{background:#c9a24a;border-color:#8a6a1a}
+.hc-rng .rooms i.you{background:#2a1d10;border-color:#2a1d10}
+.hc-rng .rooms i.you.lit{box-shadow:0 0 0 1.5px #c9a24a}
+.float-card .hc-boxes{gap:8px;margin:6px 0}
+.float-card .hc-box{padding:4px 8px;border-radius:8px}
+.float-card .hc-box small{font-size:10px}.float-card .hc-box em{font-size:11px}
+.float-card .hc-box .dice i{width:13px;height:13px}
+.float-card .hc-rng .rooms i{width:14px;height:10px}
+.hand-fan .hc-dmg.hc-box{flex:3 1 0}.hand-fan .hc-rng.hc-box{flex:2 1 0}
+.hand-fan .hc-box .dice i{width:8px;height:8px}
+.hc-box{overflow:hidden}

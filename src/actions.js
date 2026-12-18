@@ -189,8 +189,8 @@ export function dmOptionsAt(s, tap, { uid = null } = {}) {
 // The text a DM card shows for the activated creature: slot cards name that creature's skill.
 export function dmCardText(s, card) {
   const def = DM_CARDS[card.key]; const cr = s.dm && s.dm.active && s.creatures[s.dm.active];
-  if (def.impl.kind !== 'slot' || !cr) return { name: def.name, text: def.text };
+  if (def.impl.kind !== 'slot' || !cr) return { name: def.name, text: def.text, attack: def.impl.kind === 'attack' ? def.impl : null };
   const sk = CREATURES[cr.type].skills[def.impl.slot];
-  if (!sk) return { name: def.name, text: 'No skill in this slot: plays as a basic Attack.' };
-  return { name: sk.name, text: `${sk.base != null ? `${sk.base} + ${sk.dice} dice. ` : ''}${sk.text}` };
+  if (!sk) return { name: def.name, text: 'No skill in this slot: plays as a basic Attack.', attack: null };
+  return { name: sk.name, text: sk.text, attack: sk.kind === 'attack' ? sk : null };
 }

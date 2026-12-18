@@ -268,3 +268,15 @@ test('an activated creature gets 2 actions (plays or discard-moves), a boss 3', 
   E.dmActivate(s, 'bw-hall');
   assert.equal(s.dm.playsLeft, 2);
 });
+
+test('"every skull is a wound" (default): skulls minus Armour; spells ignore Armour; Health is just the wound cap', () => {
+  const s = game(); assert.equal(s.variants.defense, 'skulls');
+  only(s, ['bw-hall']); place(s, 'troll', 'hallway'); s.creatures['bw-hall'].asleep = false;
+  startTurn(s, 'troll');
+  E.playCard(s, 'troll', give(s, 'troll', 'basic'), { mode: 'attack', target: 'bw-hall', area: 'hallway' });
+  const P = s.pending; const r = E.previewDamage(s)[0];
+  assert.equal(r.wounds, Math.max(0, P.skulls - 1 + (r.parts.some((p) => /Guard/.test(p)) ? -1 : 0)), 'Brew-zur Armour 1');
+  assert.equal(E.woundCap(s, s.creatures['bw-hall']), E.statsOf(s, s.creatures['bw-hall']).health);
+  s.pending.spell = true;
+  assert.equal(E.previewDamage(s)[0].wounds, P.skulls, 'a spell ignores Armour');
+});

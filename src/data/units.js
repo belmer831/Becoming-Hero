@@ -60,7 +60,7 @@ export const HERO_ORDER = ['troll', 'thief', 'wizard'];
 // Creature skills list slot 1, 2, 3 in order. Values from Stats_V1 (oct) and Stats_V7 (sep).
 export const CREATURES = {
   brewzur: {
-    name: 'Brew-zur', abbr: 'BW', intelligence: 'moronic',
+    name: 'Brew-zur', abbr: 'BW', armour: 1, intelligence: 'moronic',
     stats: { oct: { str: 3, health: 4 }, sep: { str: 5, fort: 3, speed: 3, int: 1 } },
     skills: [
       { name: 'Mug Smash', kind: 'attack', base: 2, dice: 4, range: 0, onHit: 'discard', text: 'If this attack deals damage, target discards a card.' },
@@ -69,14 +69,14 @@ export const CREATURES = {
     description: 'Burly bar patron, fights with fists, holds a mug of ale in one hand, pounds you with the other.',
   },
   hound: {
-    name: 'Wolf Hound', abbr: 'WH', intelligence: 'moronic',
+    name: 'Wolf Hound', abbr: 'WH', armour: 0, intelligence: 'moronic',
     stats: { oct: { str: 2, health: 3 }, sep: { str: 4, fort: 2, speed: 4, int: 1 } },
     skills: [
       { name: 'Pursue', kind: 'pursue', text: "If hound has line of sight to an enemy, move to that target's area." },
     ],
   },
   packmaster: {
-    name: 'Dwarf Packmaster', abbr: 'DP', intelligence: 'dull', boss: 'midway', playLimit: 3, reach: 1,
+    name: 'Dwarf Packmaster', abbr: 'DP', armour: 1, intelligence: 'dull', boss: 'midway', playLimit: 3, reach: 1,
     stats: { oct: { str: 5, health: 4 }, sep: { str: 6, fort: 4, speed: 2, int: 2 } },
     skills: [
       { name: 'Whip Crack', kind: 'whip', text: "Target a Wolf Hound. Crack your whip menacingly over the Wolf Hound. Target's strength is permanently increased by 1." },
@@ -84,7 +84,7 @@ export const CREATURES = {
     notes: ['Can attack a target in his own area or an adjacent area.', 'Plays three cards per turn and draws four cards when activating.'],
   },
   meadeater: {
-    name: 'Mead Eater', abbr: 'ME', intelligence: 'dull',
+    name: 'Mead Eater', abbr: 'ME', armour: 1, intelligence: 'dull',
     stats: { oct: { str: 2, health: 2 }, sep: { str: 4, fort: 2, speed: 3, int: 2 } },
     skills: [
       { name: 'Buuuurp!', kind: 'attack', base: 3, dice: 4, range: 1, targets: 'allInTargetArea', text: 'Target an adjacent area. Belch a fantastic fiery blast into the target area. All enemies in the target area roll to defend.' },
@@ -92,7 +92,7 @@ export const CREATURES = {
     description: 'Wields a torch in one hand, mug in the other. Terrible belch blasts flame.',
   },
   trapper: {
-    name: 'Dwarf Trapper', abbr: 'DT', intelligence: 'clever',
+    name: 'Dwarf Trapper', abbr: 'DT', armour: 0, intelligence: 'clever',
     stats: { oct: { str: 3, health: 3 }, sep: { str: 4, fort: 2, speed: 3, int: 3 } },
     skills: [
       { name: 'Lasso', kind: 'lasso', range: 2, text: 'Target a creature up to two areas away. Move target one area closer to you. Requires line of sight.' },
@@ -101,7 +101,7 @@ export const CREATURES = {
     ],
   },
   hunter: {
-    name: 'Hunter', abbr: 'H', intelligence: 'clever',
+    name: 'Hunter', abbr: 'H', armour: 0, intelligence: 'clever',
     stats: { oct: { str: 3, health: 2 }, sep: { str: 4, fort: 2, speed: 3, int: 3 } },
     skills: [
       { name: 'Bow Shot', kind: 'attack', base: 2, dice: 3, range: 'los', notOwnArea: true, text: "Fire a deadly shot from a longbow at a target. You may not attack a target in your area. You must have line of sight with the target's area." },
@@ -109,7 +109,7 @@ export const CREATURES = {
     ],
   },
   honorguard: {
-    name: 'Drunken Honor Guard', abbr: 'DHG', intelligence: 'dull', boss: 'final', playLimit: 3,
+    name: 'Drunken Honor Guard', abbr: 'DHG', armour: 2, intelligence: 'dull', boss: 'final', playLimit: 3,
     stats: { oct: { str: 5, health: 4 }, sep: { str: 6, fort: 4, speed: 2, int: 2 } },
     skills: [
       { name: 'Whirling Strike', kind: 'attack', base: 2, dice: 5, range: 0, targets: 'allInArea', destroyProps: true, text: 'Lash out, striking all enemies in your area. Destroy all props.' },

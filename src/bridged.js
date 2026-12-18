@@ -6,6 +6,7 @@ import { SPECIAL_DICE_BRIDGED } from './dice.js';
 import { PORTRAITS_BRIDGED } from './art.js';
 
 const RULE_GAPS = [
+  ['Armour values', 'For the "every skull is a wound" rule: Brew-zur 1, Wolf Hound 0 and Hunter 0 are Brent\'s numbers. Packmaster 1, Mead Eater 1, Trapper 0 and Honor Guard 2 are guesses. Heroes have Armour 0; the Cuirass adds 1 against physical attacks and Mother\'s Drapes 1 against magic.'],
   ['Line of sight', 'The rule says a line can be drawn through an open door. The prototype simplifies this to "you can see your own area and any area joined to it by an open door or opening", and all parts of the Mead Hall see each other.'],
   ['Revived heroes', 'The files never say how healthy a revived hero is. Here a revived hero comes back one wound short of going down.'],
   ['Summoning cost', 'V1 Rules says the DM summons when holding three cards but not what it costs. Summoning discards those three cards.'],
