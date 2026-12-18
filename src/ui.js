@@ -150,21 +150,25 @@ function damageLine(st, spec, str) {
     h('small', {}, 'Damage'),
     h('span', { class: 'hb-val' }, withBase ? h('b', {}, String(spec.base)) : null, withBase ? h('span', { class: 'pl' }, '+') : null,
       h('span', { class: 'dice' }, ...Array.from({ length: Math.min(n, 7) }, () => h('i'))), n > 7 ? h('b', {}, `×${n}`) : null),
-    src ? h('em', {}, src === 'Str' ? `= Strength ${str}` : src.startsWith('Str') ? `= Strength ${str}${src.slice(3)}` : src) : null);
+    src ? h('em', {}, src === 'Str' ? '= Strength' : src.startsWith('Str') ? `Strength ${src.slice(3).replace(/([+-])/, '$1 ')}` : src) : null);
   return h('span', { class: 'hc-boxes' }, dmg, rangeBox(spec));
 }
 // Range as a strip of rooms: the dark one is yours, lit ones can be targeted
+const FIG = '<svg viewBox="0 0 10 14" width="7" height="10"><circle cx="5" cy="3.2" r="2.6"/><path d="M0.6 14c0-4 1.8-6.4 4.4-6.4s4.4 2.4 4.4 6.4z"/></svg>';
 function rangeBox(spec) {
   const r = spec.range; const own = !spec.notOwnArea;
   let reach = 0, cap = '';
   if (r === 'los') { reach = 3; cap = 'in sight'; } else { reach = Number(r) || 0; cap = reach ? `${reach} area${reach === 1 ? '' : 's'}` : 'your area'; }
   if (spec.onlyAdjacent) cap = 'next area';
-  if (/allIn/.test(spec.targets || '')) cap = spec.targets === 'allInArea' ? 'all here' : cap + ' · all';
   if (spec.noLOS) cap += ' · no sight';
   const n = Math.max(2, Math.min(3, reach || 2));
   const rooms = [h('i', { class: 'you' + (own && !spec.onlyAdjacent ? ' lit' : '') })];
   for (let i = 1; i <= n; i++) rooms.push(h('i', { class: (i <= reach && !(spec.onlyAdjacent && i > 1) ? 'lit' : '') + (r === 'los' ? ' los' : '') }));
-  return h('span', { class: 'hc-box hc-rng' }, h('small', {}, 'Range'), h('span', { class: 'hb-val rooms' }, ...rooms), h('em', {}, cap));
+  // who gets hit: one enemy, or every enemy in the area (Thrash, Barge, Blaze...)
+  const all = /allIn/.test(spec.targets || '');
+  const who = all ? (spec.targets === 'allInOwnAndAdjacent' || spec.targets === 'allInTargetAndAdjacent' ? 'all, + next areas' : 'all enemies') : '1 enemy';
+  const figs = h('span', { class: 'figs' + (all ? ' all' : ''), html: all ? FIG + FIG + FIG : FIG });
+  return h('span', { class: 'hc-box hc-rng' + (all ? ' aoe' : '') }, h('small', {}, 'Range'), h('span', { class: 'hb-val rooms' }, ...rooms), h('em', {}, cap), h('em', { class: 'who' }, figs, ' ', who));
 }
 // rules text without the base damage when the active rule has none
 function cardText(st, text) { return st && st.variants.defense !== 'health' ? text.replace(/\s*\(base \d+\)/g, '') : text; }

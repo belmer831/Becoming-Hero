@@ -642,3 +642,9 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .deck-grid,.deck-grid.stacked{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 .hcard.deck-tile{height:170px}
 .ds-seg.revive{background:#b0485f}.ds-seg.instant{background:#b8741a}
+.hc-rng .figs{display:inline-flex;gap:0;vertical-align:-1px;fill:#2a1d10}
+.hc-rng .figs svg{margin-right:-1px}
+.hc-rng .figs.all{fill:#9b2c22}
+.hc-rng em.who{font-weight:700}
+.hc-rng.aoe em.who{color:#9b2c22}
+.float-card .hc-rng .figs svg{width:9px;height:13px}
