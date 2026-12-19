@@ -146,11 +146,11 @@ function damageLine(st, spec, str) {
   const n = Math.max(0, E.diceCount(spec.dice, str));
   const withBase = st.variants.defense === 'health' && spec.base != null;
   const src = diceSource(spec.dice);
+  const srcTxt = src === 'Str' ? 'Strength' : src.startsWith('Str') ? `Strength ${src.slice(3).replace(/([+-])/, '$1')}` : src;
   const dmg = h('span', { class: 'hc-box hc-dmg', title: withBase ? `${spec.base} damage plus ${n} dice` : `Roll ${n} dice: each skull is a wound` },
-    h('small', {}, 'Damage'),
-    h('span', { class: 'hb-val' }, withBase ? h('b', {}, String(spec.base)) : null, withBase ? h('span', { class: 'pl' }, '+') : null,
-      h('span', { class: 'dice' }, ...Array.from({ length: Math.min(n, 7) }, () => h('i'))), n > 7 ? h('b', {}, `×${n}`) : null),
-    src ? h('em', {}, src === 'Str' ? '= Strength' : src.startsWith('Str') ? `Strength ${src.slice(3).replace(/([+-])/, '$1 ')}` : src) : null);
+    h('span', { class: 'hb-val big' }, withBase ? h('b', {}, String(spec.base)) : null, withBase ? h('span', { class: 'pl' }, '+') : null,
+      h('span', { class: 'die1' }), h('b', {}, `×${n}`)),
+    srcTxt ? h('em', {}, srcTxt) : null);
   return h('span', { class: 'hc-boxes' }, dmg, rangeBox(spec));
 }
 // Range as a strip of rooms: the dark one is yours, lit ones can be targeted
@@ -168,7 +168,7 @@ function rangeBox(spec) {
   const all = /allIn/.test(spec.targets || '');
   const who = all ? (spec.targets === 'allInOwnAndAdjacent' || spec.targets === 'allInTargetAndAdjacent' ? 'all, + next areas' : 'all enemies') : '1 enemy';
   const figs = h('span', { class: 'figs' + (all ? ' all' : ''), html: all ? FIG + FIG + FIG : FIG });
-  return h('span', { class: 'hc-box hc-rng' + (all ? ' aoe' : ''), title: who }, h('small', {}, 'Range'), h('span', { class: 'hb-val rooms' }, ...rooms, figs), h('em', {}, cap));
+  return h('span', { class: 'hc-box hc-rng' + (all ? ' aoe' : ''), title: `Range: ${cap}, ${who}` }, h('span', { class: 'hb-val rooms' }, ...rooms, figs), h('em', {}, cap));
 }
 // rules text without the base damage when the active rule has none
 function cardText(st, text) { return st && st.variants.defense !== 'health' ? text.replace(/\s*\(base \d+\)/g, '') : text; }
@@ -898,7 +898,7 @@ function modal() {
     body = h('div', { class: 'help' }, h('h2', {}, 'How to play this prototype'),
       h('p', {}, 'You run both sides. Pick a hero, play cards, end the turn; then the Dungeon Master activates one creature. Repeat. The goal: bring a lock of the sleeping Honor Guard\'s beard out of the Distillery, or wake him and beat him, before the 42-card Sun Tracker runs out.'),
       h('ul', {},
-        h('li', {}, 'Any card can be discarded to move one area, investigate (your area or one you can see through an open door), disarm a known trap, or size up an enemy.'),
+        h('li', {}, 'Any card can be discarded to move one area, investigate the area you are in, disarm a known trap, or size up an enemy.'),
         h('li', {}, 'Leaving an area that holds an enemy costs an extra discard. Choose it in "Extra discard".'),
         h('li', {}, 'Attacks roll, then wait so the defender can answer with instants, Evade, or Forcefield. Press "Apply damage".'),
         h('li', {}, 'Every card played in, into or out of the Distillery rolls to wake the Honor Guard.'),
@@ -1090,6 +1090,34 @@ function toastView(st) {
   return box;
 }
 
+// Big stat tiles on the hero sheet, following the active rules
+function heroStatTiles(st, u) {
+  const stt = E.statsOf(st, u); const cap = E.woundCap(st, u); const left = Math.max(0, cap - u.wounds);
+  const gearMod = (k) => u.gear.reduce((n, g) => n + (((GEAR[g] || STORY_GEAR[g] || {}).mod || {})[k] || 0), 0);
+  const phys = gearMod('physicalReduce'), mag = gearMod('magicReduce');
+  const tile = (label, val, note) => h('div', { class: 'stat-tile' }, h('small', {}, label), h('b', {}, val), note ? h('em', {}, note) : null);
+  const tiles = [
+    tile('Strength', String(stt.str), 'dice per attack'),
+    tile('Health', `${left}/${cap}`, u.downed ? 'downed' : 'wounds left'),
+  ];
+  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', String(phys), phys || mag ? `skulls cancelled${mag ? ` · +${mag} vs magic` : ''}` : 'none: gear adds it'));
+  else if (st.variants.defense === 'block_dodge') tiles.push(tile('Fortitude', String(stt.fort), 'blocks'), tile('Speed', String(stt.speed), 'dodge dice'));
+  else if (st.variants.defense === 'fort_roll') tiles.push(tile('Fortitude', String(stt.fort), 'defence dice'));
+  tiles.push(tile('Cards', String(E.playLimit(st, u)), 'per turn'));
+  return h('div', { class: 'stat-tiles' }, ...tiles);
+}
+// Enemy stats: hidden until a hero sizes this kind of creature up. The DM always sees them.
+function creatureStatTiles(st, c, known) {
+  const stt = E.statsOf(st, c); const cap = E.woundCap(st, c); const left = Math.max(0, cap - c.wounds);
+  const q = (v) => (known ? String(v) : '?');
+  const tile = (label, val, note) => h('div', { class: 'stat-tile' + (val === '?' ? ' hidden' : '') }, h('small', {}, label), h('b', {}, val), note ? h('em', {}, note) : null);
+  const tiles = [tile('Strength', q(stt.str), 'dice per attack'), tile('Health', known ? `${left}/${cap}` : '?', known ? 'wounds left' : `${c.wounds} wound${c.wounds === 1 ? '' : 's'} dealt`)];
+  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', q(E.armourOf(st, c)), 'skulls cancelled'));
+  else if (st.variants.defense === 'block_dodge') tiles.push(tile('Fortitude', q(stt.fort), 'blocks'), tile('Speed', q(stt.speed), 'dodge dice'));
+  else if (st.variants.defense === 'fort_roll') tiles.push(tile('Fortitude', q(stt.fort), 'defence dice'));
+  tiles.push(tile('Actions', q(CREATURES[c.type].playLimit || 2), 'per activation'));
+  return h('div', { class: 'stat-tiles ci-tiles' + (known ? '' : ' unknown') }, ...tiles);
+}
 function hearts(st, u) {
   const cap = E.woundCap(st, u); const left = Math.max(0, cap - u.wounds);
   return h('span', { class: 'hearts', title: `${left} of ${cap} health left` }, '♥'.repeat(left), h('span', { class: 'lost-h' }, '♥'.repeat(cap - left)));
@@ -1364,10 +1392,11 @@ function sheetFor(st, sh) {
       const { options, why } = contextOptions(st, sh.tap);
       const body = options.length ? optionList(st, options) : h('p', { class: 'muted' }, why || 'Nothing your cards can do there right now.');
       const extra = [];
-      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, `Str ${stt.str} · Health ${E.woundCap(st, c)}${ui.dmSees || st.journal?.[c.type] ? ` · ${(ENEMY_LORE[c.type] || {}).text || ''}` : ''}`)); }
+      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || st.journal?.[c.type] ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : 'Not sized up yet: stats unknown.')); }
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
     case 'card': return floatingCard(st, sh.uid);
+    case 'dmcard': return dmFloatingCard(st, sh.uid);
     case 'deck': return deckView(st, sh);
     case 'extra': {
       const used = sh.act.uid;
@@ -1377,9 +1406,10 @@ function sheetFor(st, sh) {
     case 'hero': {
       const u = st.heroes[sh.id]; const stt = E.statsOf(st, u); const sp = E.heroSpecials(st, sh.id);
       return sheetView(null, h('div', { class: 'char-card', style: `--hc:${HEROES[sh.id].color}` },
-        h('div', { class: 'char-top' }, html(portraitSvg(sh.id, 96)), h('div', {}, h('h2', {}, HEROES[sh.id].name), h('div', {}, `Str ${stt.str} · `, hearts(st, u), ` · VP value ${HEROES[sh.id].vp}`), h('div', { class: 'small' }, `Kills ${u.kills} · deck ${u.deck.length} · discard ${u.discard.length}`), h('button', { class: 'deck-open', onclick: () => { ui.sheet = { kind: 'deck', id: sh.id, tab: 'deck' }; render(); } }, 'Review deck'))),
-        h('p', {}, h('b', {}, `Attack special · ${sp.atk.name}: `), sp.atk.text),
-        h('p', {}, h('b', {}, `Defence special · ${sp.def.name}: `), sp.def.text),
+        h('div', { class: 'char-top' }, html(portraitSvg(sh.id, 80)), h('div', {}, h('h2', {}, HEROES[sh.id].name), h('div', { class: 'small' }, `Kills ${u.kills} · VP value ${HEROES[sh.id].vp}`), h('button', { class: 'deck-open', onclick: () => { ui.sheet = { kind: 'deck', id: sh.id, tab: 'deck' }; render(); } }, 'Review deck'))),
+        heroStatTiles(st, u),
+        h('div', { class: 'char-sp' }, h('span', { class: 'rc-runes' }, ...(st.variants.special === 'runes' ? E.runesFor(st, u).map((r) => h('i', { class: 'm' }, RUNE[r] ?? r)) : [])), h('div', {}, h('b', {}, `Attack special · ${sp.atk.name}`), h('div', {}, sp.atk.text))),
+        h('div', { class: 'char-sp def' }, h('span', { class: 'rc-runes' }, ...(st.variants.special === 'runes' ? E.runesFor(st, u).map((r) => h('i', { class: 'm' }, RUNE[r] ?? r)) : [])), h('div', {}, h('b', {}, `Defence special · ${sp.def.name}`), h('div', {}, sp.def.text))),
         u.gear.length || u.items.length ? h('p', { class: 'small' }, 'Gear: ', [...u.gear.map((g) => (GEAR[g] || STORY_GEAR[g]).name), ...u.items.map((i) => (i === 'treasuryKey' ? 'Treasury key' : i))].join(', ')) : null,
         u.consumables.length && sh.id === st.activeHero ? h('div', {}, 'Use: ', u.consumables.map((k) => h('button', { title: GEAR[k].text, onclick: () => { ui.sheet = null; dispatch({ type: 'useConsumable', hero: sh.id, key: k, params: { target: val('ally') } }); } }, GEAR[k].name))) : null,
         sh.id === st.activeHero ? h('button', { onclick: () => { ui.sheet = null; ui.modal = 'market'; render(); } }, `Market (${u.kills} kills to spend)`) : null));
@@ -1443,6 +1473,22 @@ function cardOptionsDetailed(st, uid) {
 function cardOptions(st, uid) { return cardOptionsDetailed(st, uid).options; }
 
 // A tapped card floats over the lower half of the screen as a card; the map above stays live.
+// DM hand: tapping a card lifts it into a big readable preview, like the heroes' cards.
+function dmFloatingCard(st, uid) {
+  const c = st.dm.hand.find((x) => x.uid === uid); if (!c) return null;
+  const def = DM_CARDS[c.key]; const t = dmCardText(st, c);
+  const cr = st.dm.active && st.creatures[st.dm.active]; const str = cr ? E.statsOf(st, cr).str : null;
+  const close = () => { ui.sheet = null; render(); };
+  const how = cr ? (t.attack || def.impl.kind !== 'slot' ? 'Drag it onto the map to play it, or discard it to move.' : 'Drag it onto the map to use this skill.') : 'Choose a creature to activate first. Slot cards become that creature\'s own skill.';
+  return h('div', { class: `float-card dm-float ${(def.type || '').toLowerCase()}`, role: 'dialog', 'aria-label': t.name },
+    h('div', { class: 'fc-head' }, h('div', {}, h('b', {}, t.name), h('small', {}, `${t.name !== def.name ? def.name + ' · ' : ''}${def.type || 'DM card'}${cr ? ' · ' + CREATURES[cr.type].name : ''}`)),
+      cr ? typeBadge({ type: def.type, impl: t.attack || def.impl }, str) : null,
+      h('button', { class: 'fc-close', title: 'Put the card back', onclick: close }, '×')),
+    h('div', { class: 'fc-body' },
+      cr ? damageLine(st, t.attack, str) : null,
+      h('p', { class: 'fc-text' }, cardText(st, t.text || '')),
+      h('p', { class: 'fc-note' }, how)));
+}
 function floatingCard(st, uid) {
   const hero = st.heroes[st.activeHero]; if (!hero) return null;
   const c = hero.hand.find((x) => x.uid === uid); if (!c) return null;
@@ -1690,7 +1736,7 @@ function dmHandFan(st, live) {
   const hand = h('div', { class: 'hand-fan' + (live ? '' : ' idle') });
   st.dm.hand.forEach((c, i) => {
     const def = DM_CARDS[c.key]; const t = dmCardText(st, c);
-    const btn = h('button', { 'data-uid': c.uid, class: `hcard dmcard ${(def.type || '').toLowerCase()}${ui.radial && ui.radial.uid === c.uid ? ' armed' : ''}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; } } },
+    const btn = h('button', { 'data-uid': c.uid, class: `hcard dmcard ${(def.type || '').toLowerCase()}${ui.radial && ui.radial.uid === c.uid ? ' armed' : ''}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; return; } ui.radial = null; ui.sheet = { kind: 'dmcard', uid: c.uid }; render(); } },
       h('b', { class: 'hc-name' }, t.name),
       st.dm.active && st.creatures[st.dm.active] ? typeBadge({ type: def.type, impl: t.attack || def.impl }, E.statsOf(st, st.creatures[st.dm.active]).str) : null,
       t.name !== def.name ? h('span', { class: 'hc-type' }, def.name) : null,
@@ -1946,12 +1992,14 @@ function creatureInfo(st) {
       h('span', { class: 'ci-token' }, d.abbr),
       h('div', { class: 'ci-title' }, h('b', {}, d.name), h('small', {}, `${c.asleep ? 'Asleep · ' : ''}${d.boss ? 'Boss · ' : ''}${AREAS[c.area].name}`)),
       h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
-    h('div', { class: 'ci-stats' }, h('span', {}, h('b', {}, String(stt.str)), ' Str'), h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`),
-      h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : 'Skills & lore ▾')),
+    creatureStatTiles(st, c, known),
+    h('div', { class: 'ci-stats' }, known ? h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`) : h('span', { class: 'ci-hint' }, 'Not sized up yet'),
+      h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : known ? 'Skills & lore ▾' : 'What do we know? ▾')),
     more ? h('div', { class: 'ci-body' },
       d.description ? h('p', { class: 'ci-desc' }, d.description) : null,
-      ...(d.skills || []).map((sk) => h('p', { class: 'ci-skill' }, h('b', {}, sk.name), sk.base != null ? h('small', {}, ` ${sk.base} + ${sk.dice} dice`) : null, ` ${sk.text || ''}`)),
-      lore ? h('p', { class: 'ci-lore' }, '👁 ', lore) : h('p', { class: 'ci-hint' }, 'Discard a card to size it up and learn more.')) : null);
+      ...(known ? (d.skills || []).map((sk) => h('div', { class: 'ci-skill' }, h('b', {}, sk.name), sk.kind === 'attack' ? damageLine(st, sk, stt.str) : null, h('span', {}, ` ${cardText(st, sk.text || '')}`))) : [h('p', { class: 'ci-skill unknown' }, `${(d.skills || []).length} skills, unknown.`)]),
+      lore ? h('p', { class: 'ci-lore' }, '👁 ', lore) : null,
+      known ? null : h('p', { class: 'ci-hint' }, 'Size it up to learn its stats and skills: drag any card onto it from its area and pick “size up”.')) : null);
   // sit on the half of the map away from the creature, so it and its action pills stay in view
   requestAnimationFrame(() => {
     const wrap = box.parentElement; const pos = ui.board && ui.board.live() && ui.board.unitAt(c.id);

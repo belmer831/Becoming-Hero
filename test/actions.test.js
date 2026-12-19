@@ -20,8 +20,11 @@ test('a card that can move by playing or by discarding shows Move once, as the p
   assert.equal(releasePlan(options).kind, 'auto', 'one action left, so the drop moves at once');
   s.doors['d-ent-hall'].open = true;
   const open = optionsAt(s, { kind: 'area', area: 'hallway' }, { uid }).options;
-  assert.deepEqual(verbs(open), ['Investigate/discard', 'Move/play']);
-  assert.equal(releasePlan(open).kind, 'menu');
+  assert.deepEqual(verbs(open), ['Move/play'], 'by default you can only investigate the area you are in');
+  s.variants.investigateRange = 'sight';
+  const seen = optionsAt(s, { kind: 'area', area: 'hallway' }, { uid }).options;
+  assert.deepEqual(verbs(seen), ['Investigate/discard', 'Move/play'], 'the "sight" variant offers the next room through an open door');
+  assert.equal(releasePlan(seen).kind, 'menu');
 });
 
 test('the discard version comes back when the play is not legal (snared: no Basic moves)', () => {
@@ -35,7 +38,7 @@ test('the discard version comes back when the play is not legal (snared: no Basi
 test('a Move card (Charge) also collapses its discard-to-move', () => {
   const { s } = solo();
   const uid = give(s, 'troll', 'charge');
-  s.doors['d-ent-hall'].open = true;
+  s.doors['d-ent-hall'].open = true; s.variants.investigateRange = 'sight';
   const { options } = optionsAt(s, { kind: 'area', area: 'hallway' }, { uid });
   assert.deepEqual(verbs(options), ['Investigate/discard', 'Move/play']);
 });

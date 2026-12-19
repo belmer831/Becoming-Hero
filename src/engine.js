@@ -441,12 +441,13 @@ function enterArea(s, h, area) {
 const creaturesInZone = (s, z) => liveCreatures(s).filter((c) => zoneOf(c.area) === z);
 
 // Discover visible areas and activate zones whose creatures can see a hero.
-function checkActivation(s) {
+export function checkActivation(s) {
   for (const h of Object.values(s.heroes)) {
     for (const a of visibleFrom(s, h.area)) {
       s.discovered[a] = true;
       const z = zoneOf(a);
-      if (!s.zones[z].active && creaturesIn(s, a).length) { s.zones[z].active = true; log(s, `Enemies in ${AREAS[a].name} spot the Heroes. The ${z} zone is now active.`, 'dm'); }
+      // only the zone's own creatures raise the alarm: one that wandered in from another zone doesn't wake it (Bridged)
+      if (!s.zones[z].active && creaturesIn(s, a).some((c) => zoneOf(c.home || c.area) === z)) { s.zones[z].active = true; log(s, `Enemies in ${AREAS[a].name} spot the Heroes. The ${z} zone is now active.`, 'dm'); }
     }
   }
 }
@@ -521,6 +522,7 @@ function investigate(s, h, params) {
     return;
   }
   const area = params.area || h.area;
+  if (area !== h.area && s.variants.investigateRange !== 'sight') fail('You can only investigate the area you are in.');
   if (area !== h.area && !hasLOS(s, h.area, area)) fail('You can only investigate your area or an adjacent area through an open door.');
   const roomKey = AREAS[area].room;
   const room = ROOMS[roomKey];

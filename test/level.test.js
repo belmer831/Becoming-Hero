@@ -318,3 +318,23 @@ test('DM draw (default, Brent Dec 18): hand limit is 2 per creature in an active
   startTurn(s, 'thief'); E.endHeroTurn(s, 'thief', []);
   assert.equal(s.dm.hand.length, 2);
 });
+
+test('investigate: only the area you are in by default; the "sight" variant also allows an adjacent area through an open door', () => {
+  const s = game(); only(s, []);
+  place(s, 'thief', 'entrance');
+  const h = startTurn(s, 'thief');
+  assert.throws(() => E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', { area: 'hallway' }), /only investigate the area you are in/);
+  s.variants.investigateRange = 'sight'; s.doors['d-ent-hall'].open = true; s.doors['d-ent-hall'].hidden = false;
+  E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', { area: 'hallway' });
+  assert.ok(s.investigated[AREAS.hallway.room] >= 1);
+});
+
+test('zones: a creature that wanders into another zone does not wake it; that zone\'s own creatures do', () => {
+  const s = game(); only(s, ['bw-hall', 'bw-mc']);
+  place(s, 'troll', 'hallway'); place(s, 'thief', 'hallway'); place(s, 'wizard', 'hallway');
+  s.doors['d-hall-mead'].open = true;
+  place(s, 'bw-hall', 'meadWest'); E.checkActivation(s);
+  assert.equal(s.zones.orange.active, false, 'the Hallway Brew-zur in the west bay does not wake the Mead Hall');
+  place(s, 'bw-mc', 'meadWest'); E.checkActivation(s);
+  assert.equal(s.zones.orange.active, true, 'a Mead Hall creature in sight does');
+});

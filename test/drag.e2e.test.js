@@ -632,13 +632,36 @@ test('the attack sheet checks the rune die against both sides and calls out a tr
 test('attack cards show their damage for the active rule: dice only by default, "base + dice" under the Oct Health rule', { skip }, async () => {
   const g = await openGame({ seed: 10 });
   const basic = g.p.locator('.hand-fan .hcard', { hasText: 'Basic' }).first();
-  assert.equal(await basic.locator('.hc-dmg .dice i').count(), 4, "Terrence's Str 4 = four dice");
-  assert.equal(await basic.locator('.hc-dmg b').count(), 0, 'no base damage under "every skull is a wound"');
+  assert.deepEqual(await basic.locator('.hc-dmg .hb-val b').allInnerTexts(), ['×4'], "Terrence's Str 4 = one die ×4, no base damage");
+  assert.equal(await basic.locator('.hc-dmg em').innerText(), 'Strength');
   assert.doesNotMatch(await basic.locator('.hc-text').innerText(), /base 2/);
   await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.variants.defense = 'health'; localStorage.setItem('bh-proto', JSON.stringify(s)); });
   await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hcard');
   const b2 = g.p.locator('.hand-fan .hcard', { hasText: 'Basic' }).first();
-  assert.equal(await b2.locator('.hc-dmg b').innerText(), '2');
-  assert.equal(await b2.locator('.hc-dmg .dice i').count(), 4);
+  assert.deepEqual(await b2.locator('.hc-dmg .hb-val b').allInnerTexts(), ['2', '×4'], 'base 2 + four dice under Health');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('enemy stats stay hidden until sized up; the DM always sees them', { skip }, async () => {
+  const g = await openGame({ flat: false, seed: 10 });
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  const bw = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw.x, bw.y); await g.p.waitForSelector('.creature-info');
+  assert.deepEqual(await g.p.locator('.ci-tiles .stat-tile b').allInnerTexts(), ['?', '?', '?', '?'], 'unknown before size-up');
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.journal = { ...(s.journal || {}), brewzur: true }; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hcard'); await settle(g);
+  const bw2 = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw2.x, bw2.y); await g.p.waitForSelector('.creature-info');
+  assert.deepEqual(await g.p.locator('.ci-tiles .stat-tile b').allInnerTexts(), ['3', '4/4', '1', '2'], 'Str 3, Health 4, Armour 1, 2 actions');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('DM: tapping a hand card opens a big readable preview', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await toDmTurn(g);
+  const bw = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw.x, bw.y); await settle(g);
+  const card = g.p.locator('.hand-fan .hcard.dmcard').first(); const name = await card.locator('.hc-name').innerText();
+  await card.tap(); await g.p.waitForSelector('.dm-float');
+  assert.equal(await g.p.locator('.dm-float .fc-head b').first().innerText(), name);
+  assert.ok((await g.p.locator('.dm-float').boundingBox()).width > 280, 'the preview is large');
+  await g.p.locator('.dm-float .fc-close').tap(); await g.p.waitForSelector('.dm-float', { state: 'detached' });
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });

@@ -38,7 +38,7 @@ select,input{background:#1f1a16;color:var(--ink);border:1px solid var(--edge);bo
 .area{cursor:pointer;transition:opacity .15s}
 .area:hover{opacity:.85}
 .area.picked{stroke:#fff;stroke-width:8}
-.area-label{font:600 26px 'Alegreya Sans',sans-serif;fill:#2b2118;pointer-events:none}
+.area-label{font:600 31px 'Alegreya Sans',sans-serif;fill:#2b2118;pointer-events:none}
 .token{cursor:pointer}
 .token-text{font:700 22px 'Alegreya Sans',sans-serif;fill:#fff;pointer-events:none}
 .wound-text{font:700 20px sans-serif;fill:#ff6b57}
@@ -404,7 +404,7 @@ select,input{font-size:16px}
 
 /* whole-level view: room names as fixed-size labels over the top-down board */
 .room-tags{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:hidden}
-.room-tag{position:absolute;left:0;top:0;font:600 11px/1.1 'Alegreya Sans',sans-serif;color:#f8ecd2;background:rgba(20,16,12,.72);padding:2px 6px;border-radius:6px;white-space:nowrap;text-shadow:0 1px 2px #000}
+.room-tag{position:absolute;left:0;top:0;font:600 13px/1.1 'Alegreya Sans',sans-serif;color:#f8ecd2;background:rgba(20,16,12,.72);padding:2px 6px;border-radius:6px;white-space:nowrap;text-shadow:0 1px 2px #000}
 .room-tag.unexplored{color:#b9ab95;background:rgba(20,16,12,.45);border:1px dashed #7d6c55;font-style:italic}
 
 /* the Dungeon Master's dock */
@@ -655,3 +655,33 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .hand-fan .hc-rng .rooms i:not(:last-of-type)::after{right:-3.5px;top:1.6px;width:2.5px}
 .hand-fan .hc-rng .figs svg{width:6px;height:9px}
 .hand-fan .hc-rng .figs{margin-left:2px}
+/* readable damage/range boxes: one big die with a count */
+.hc-box{align-items:center;justify-content:center;padding:3px 4px}
+.hc-box .hb-val.big{gap:3px;min-height:20px}
+.hc-box .hb-val.big b{font-size:19px;line-height:1}
+.hc-box .hb-val .pl{font-size:15px}
+.die1{display:inline-block;position:relative;width:17px;height:17px;border-radius:4px;background:#fbf6ea;border:2px solid #2a1d10;box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.die1::after{content:'';position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#2a1d10}
+.hc-box em{font-size:11px;opacity:.8;text-align:center}
+.hand-fan .hc-rng .rooms i,.hc-rng .rooms i{width:9px;height:8px;margin-right:3px}
+.hand-fan .hc-rng .rooms i:not(:last-of-type)::after,.hc-rng .rooms i:not(:last-of-type)::after{right:-4.5px;top:2.4px;width:3px}
+.hand-fan .hc-rng .figs svg,.hc-rng .figs svg{width:8px;height:12px}
+.hc-rng .hb-val{min-height:20px}
+.hand-fan .hc-dmg.hc-box,.hand-fan .hc-rng.hc-box{flex:1 1 0}
+/* hero sheet stats */
+.stat-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px;margin:8px 0}
+.stat-tile{display:flex;flex-direction:column;align-items:center;padding:8px 4px;border-radius:12px;background:#f3ece0;border:2px solid var(--hc)}
+.stat-tile small{font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.7}
+.stat-tile b{font-size:28px;line-height:1.1}
+.stat-tile em{font-style:normal;font-size:11px;opacity:.7;text-align:center}
+.char-sp{display:flex;gap:10px;align-items:flex-start;margin:8px 0;padding:8px 10px;border-radius:10px;background:#e8e2d6}
+.char-sp .rc-runes{margin:0;flex:none}
+.char-sp .rc-runes i.m{background:#e0b040;color:#1a1410}
+.char-sp.def .rc-runes i.m{background:#8fd3ff}
+.char-card .small{color:#5a4a3a;opacity:1}
+
+.ci-tiles{--hc:#6d1f18;margin:8px 0 2px;grid-template-columns:repeat(4,1fr);gap:6px;flex:none}.ci-tiles .stat-tile{padding:5px 2px}.ci-tiles .stat-tile b{font-size:24px}.ci-tiles .stat-tile small{font-size:10px}.ci-tiles .stat-tile em{font-size:10px;line-height:1.1}
+.creature-info .ci-head,.creature-info .ci-stats{flex:none}.creature-info .ci-body{min-height:60px}
+.stat-tile.hidden{border-style:dashed;opacity:.75}.stat-tile.hidden b{color:#8a6a3a}
+.ci-skill{margin:8px 0}.ci-skill .hc-boxes{display:flex;margin:4px 0}.ci-skill.unknown{color:#7a5a30;font-style:italic}
+.dm-float .fc-head .hc-badge{position:static;margin-left:auto;margin-right:8px}

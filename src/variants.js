@@ -104,6 +104,14 @@ export const VARIANTS = {
       v1:    { label: 'Safe below 4, wakes on 4-6', source: 'V1 Rules.docx' },
     },
   },
+  investigateRange: {
+    label: 'Which areas you can investigate',
+    default: 'here',
+    options: {
+      here:  { label: 'Only the area you are in', source: "Brent's call, Dec 19 2026 (V1 Rules just says \"investigate an area\")" },
+      sight: { label: 'Your area or an adjacent one you can see through an open door', source: 'Prototype bridge, Dec 2026' },
+    },
+  },
   zoneClearHeals: {
     label: 'Clearing a zone heals heroes',
     default: 'off',

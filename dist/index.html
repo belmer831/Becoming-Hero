@@ -42,7 +42,7 @@ select,input{background:#1f1a16;color:var(--ink);border:1px solid var(--edge);bo
 .area{cursor:pointer;transition:opacity .15s}
 .area:hover{opacity:.85}
 .area.picked{stroke:#fff;stroke-width:8}
-.area-label{font:600 26px 'Alegreya Sans',sans-serif;fill:#2b2118;pointer-events:none}
+.area-label{font:600 31px 'Alegreya Sans',sans-serif;fill:#2b2118;pointer-events:none}
 .token{cursor:pointer}
 .token-text{font:700 22px 'Alegreya Sans',sans-serif;fill:#fff;pointer-events:none}
 .wound-text{font:700 20px sans-serif;fill:#ff6b57}
@@ -408,7 +408,7 @@ select,input{font-size:16px}
 
 /* whole-level view: room names as fixed-size labels over the top-down board */
 .room-tags{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:hidden}
-.room-tag{position:absolute;left:0;top:0;font:600 11px/1.1 'Alegreya Sans',sans-serif;color:#f8ecd2;background:rgba(20,16,12,.72);padding:2px 6px;border-radius:6px;white-space:nowrap;text-shadow:0 1px 2px #000}
+.room-tag{position:absolute;left:0;top:0;font:600 13px/1.1 'Alegreya Sans',sans-serif;color:#f8ecd2;background:rgba(20,16,12,.72);padding:2px 6px;border-radius:6px;white-space:nowrap;text-shadow:0 1px 2px #000}
 .room-tag.unexplored{color:#b9ab95;background:rgba(20,16,12,.45);border:1px dashed #7d6c55;font-style:italic}
 
 /* the Dungeon Master's dock */
@@ -659,6 +659,36 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .hand-fan .hc-rng .rooms i:not(:last-of-type)::after{right:-3.5px;top:1.6px;width:2.5px}
 .hand-fan .hc-rng .figs svg{width:6px;height:9px}
 .hand-fan .hc-rng .figs{margin-left:2px}
+/* readable damage/range boxes: one big die with a count */
+.hc-box{align-items:center;justify-content:center;padding:3px 4px}
+.hc-box .hb-val.big{gap:3px;min-height:20px}
+.hc-box .hb-val.big b{font-size:19px;line-height:1}
+.hc-box .hb-val .pl{font-size:15px}
+.die1{display:inline-block;position:relative;width:17px;height:17px;border-radius:4px;background:#fbf6ea;border:2px solid #2a1d10;box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.die1::after{content:'';position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#2a1d10}
+.hc-box em{font-size:11px;opacity:.8;text-align:center}
+.hand-fan .hc-rng .rooms i,.hc-rng .rooms i{width:9px;height:8px;margin-right:3px}
+.hand-fan .hc-rng .rooms i:not(:last-of-type)::after,.hc-rng .rooms i:not(:last-of-type)::after{right:-4.5px;top:2.4px;width:3px}
+.hand-fan .hc-rng .figs svg,.hc-rng .figs svg{width:8px;height:12px}
+.hc-rng .hb-val{min-height:20px}
+.hand-fan .hc-dmg.hc-box,.hand-fan .hc-rng.hc-box{flex:1 1 0}
+/* hero sheet stats */
+.stat-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px;margin:8px 0}
+.stat-tile{display:flex;flex-direction:column;align-items:center;padding:8px 4px;border-radius:12px;background:#f3ece0;border:2px solid var(--hc)}
+.stat-tile small{font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.7}
+.stat-tile b{font-size:28px;line-height:1.1}
+.stat-tile em{font-style:normal;font-size:11px;opacity:.7;text-align:center}
+.char-sp{display:flex;gap:10px;align-items:flex-start;margin:8px 0;padding:8px 10px;border-radius:10px;background:#e8e2d6}
+.char-sp .rc-runes{margin:0;flex:none}
+.char-sp .rc-runes i.m{background:#e0b040;color:#1a1410}
+.char-sp.def .rc-runes i.m{background:#8fd3ff}
+.char-card .small{color:#5a4a3a;opacity:1}
+
+.ci-tiles{--hc:#6d1f18;margin:8px 0 2px;grid-template-columns:repeat(4,1fr);gap:6px;flex:none}.ci-tiles .stat-tile{padding:5px 2px}.ci-tiles .stat-tile b{font-size:24px}.ci-tiles .stat-tile small{font-size:10px}.ci-tiles .stat-tile em{font-size:10px;line-height:1.1}
+.creature-info .ci-head,.creature-info .ci-stats{flex:none}.creature-info .ci-body{min-height:60px}
+.stat-tile.hidden{border-style:dashed;opacity:.75}.stat-tile.hidden b{color:#8a6a3a}
+.ci-skill{margin:8px 0}.ci-skill .hc-boxes{display:flex;margin:4px 0}.ci-skill.unknown{color:#7a5a30;font-style:italic}
+.dm-float .fc-head .hc-badge{position:static;margin-left:auto;margin-right:8px}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -5020,6 +5050,14 @@ const VARIANTS = {
       v1:    { label: 'Safe below 4, wakes on 4-6', source: 'V1 Rules.docx' },
     },
   },
+  investigateRange: {
+    label: 'Which areas you can investigate',
+    default: 'here',
+    options: {
+      here:  { label: 'Only the area you are in', source: "Brent's call, Dec 19 2026 (V1 Rules just says \"investigate an area\")" },
+      sight: { label: 'Your area or an adjacent one you can see through an open door', source: 'Prototype bridge, Dec 2026' },
+    },
+  },
   zoneClearHeals: {
     label: 'Clearing a zone heals heroes',
     default: 'off',
@@ -6189,7 +6227,8 @@ function checkActivation(s) {
     for (const a of visibleFrom(s, h.area)) {
       s.discovered[a] = true;
       const z = zoneOf(a);
-      if (!s.zones[z].active && creaturesIn(s, a).length) { s.zones[z].active = true; log(s, `Enemies in ${AREAS[a].name} spot the Heroes. The ${z} zone is now active.`, 'dm'); }
+      // only the zone's own creatures raise the alarm: one that wandered in from another zone doesn't wake it (Bridged)
+      if (!s.zones[z].active && creaturesIn(s, a).some((c) => zoneOf(c.home || c.area) === z)) { s.zones[z].active = true; log(s, `Enemies in ${AREAS[a].name} spot the Heroes. The ${z} zone is now active.`, 'dm'); }
     }
   }
 }
@@ -6264,6 +6303,7 @@ function investigate(s, h, params) {
     return;
   }
   const area = params.area || h.area;
+  if (area !== h.area && s.variants.investigateRange !== 'sight') fail('You can only investigate the area you are in.');
   if (area !== h.area && !hasLOS(s, h.area, area)) fail('You can only investigate your area or an adjacent area through an open door.');
   const roomKey = AREAS[area].room;
   const room = ROOMS[roomKey];
@@ -7060,7 +7100,7 @@ function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) => AREAS[
       if (k === 'basic' && adj) add(c, 'play', `Move to ${nm}`, P(c.uid, { mode: 'move', to: dest }));
       if ((k === 'move' || k === 'moveAttack') && path && path.length <= def.impl.areas) add(c, 'play', `Move to ${nm}`, P(c.uid, { to: path[0], path }));
       if (adj) add(c, 'discard', `Discard to move to ${nm}`, D(c.uid, 'move', { to: dest }));
-      if (adj) add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
+      if (adj && st.variants.investigateRange === 'sight') add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
     }
     if (tap.door || tap.kind === 'door') {
       const door = tap.door; const dc = CONNECTIONS.find((x) => x.id === door);
@@ -7218,7 +7258,7 @@ function dmCardText(s, card) {
   return { name: sk.name, text: sk.text, attack: sk.kind === 'attack' ? sk : null };
 }
 
-const E = { RuleError, createGame, log, statsOf, woundCap, armourOf, heroSpecials, runesFor, specialSucceeds, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, dmEndActivation, dmEndPhase, dmSummon, revealArea, discardFor, answerPrompt, useConsumable, buyCard, trainOut, helterSkelter, tradeIn, playCard, continueMove, stopMove, diceCount, specialOf, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
+const E = { RuleError, createGame, log, statsOf, woundCap, armourOf, heroSpecials, runesFor, specialSucceeds, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, dmEndActivation, dmEndPhase, dmSummon, revealArea, checkActivation, discardFor, answerPrompt, useConsumable, buyCard, trainOut, helterSkelter, tradeIn, playCard, continueMove, stopMove, diceCount, specialOf, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
 // Browser UI. Bundled into one HTML file by build.mjs; engine functions are available on `E`.
 /* global E, VARIANTS, defaultVariants, HEROES, HERO_ORDER, CREATURES, HERO_CARDS, DM_CARDS, GEAR, STORY_GEAR, DUNGEON_POWERS,
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
@@ -7367,11 +7407,11 @@ function damageLine(st, spec, str) {
   const n = Math.max(0, E.diceCount(spec.dice, str));
   const withBase = st.variants.defense === 'health' && spec.base != null;
   const src = diceSource(spec.dice);
+  const srcTxt = src === 'Str' ? 'Strength' : src.startsWith('Str') ? `Strength ${src.slice(3).replace(/([+-])/, '$1')}` : src;
   const dmg = h('span', { class: 'hc-box hc-dmg', title: withBase ? `${spec.base} damage plus ${n} dice` : `Roll ${n} dice: each skull is a wound` },
-    h('small', {}, 'Damage'),
-    h('span', { class: 'hb-val' }, withBase ? h('b', {}, String(spec.base)) : null, withBase ? h('span', { class: 'pl' }, '+') : null,
-      h('span', { class: 'dice' }, ...Array.from({ length: Math.min(n, 7) }, () => h('i'))), n > 7 ? h('b', {}, `×${n}`) : null),
-    src ? h('em', {}, src === 'Str' ? '= Strength' : src.startsWith('Str') ? `Strength ${src.slice(3).replace(/([+-])/, '$1 ')}` : src) : null);
+    h('span', { class: 'hb-val big' }, withBase ? h('b', {}, String(spec.base)) : null, withBase ? h('span', { class: 'pl' }, '+') : null,
+      h('span', { class: 'die1' }), h('b', {}, `×${n}`)),
+    srcTxt ? h('em', {}, srcTxt) : null);
   return h('span', { class: 'hc-boxes' }, dmg, rangeBox(spec));
 }
 // Range as a strip of rooms: the dark one is yours, lit ones can be targeted
@@ -7389,7 +7429,7 @@ function rangeBox(spec) {
   const all = /allIn/.test(spec.targets || '');
   const who = all ? (spec.targets === 'allInOwnAndAdjacent' || spec.targets === 'allInTargetAndAdjacent' ? 'all, + next areas' : 'all enemies') : '1 enemy';
   const figs = h('span', { class: 'figs' + (all ? ' all' : ''), html: all ? FIG + FIG + FIG : FIG });
-  return h('span', { class: 'hc-box hc-rng' + (all ? ' aoe' : ''), title: who }, h('small', {}, 'Range'), h('span', { class: 'hb-val rooms' }, ...rooms, figs), h('em', {}, cap));
+  return h('span', { class: 'hc-box hc-rng' + (all ? ' aoe' : ''), title: `Range: ${cap}, ${who}` }, h('span', { class: 'hb-val rooms' }, ...rooms, figs), h('em', {}, cap));
 }
 // rules text without the base damage when the active rule has none
 function cardText(st, text) { return st && st.variants.defense !== 'health' ? text.replace(/\s*\(base \d+\)/g, '') : text; }
@@ -8119,7 +8159,7 @@ function modal() {
     body = h('div', { class: 'help' }, h('h2', {}, 'How to play this prototype'),
       h('p', {}, 'You run both sides. Pick a hero, play cards, end the turn; then the Dungeon Master activates one creature. Repeat. The goal: bring a lock of the sleeping Honor Guard\'s beard out of the Distillery, or wake him and beat him, before the 42-card Sun Tracker runs out.'),
       h('ul', {},
-        h('li', {}, 'Any card can be discarded to move one area, investigate (your area or one you can see through an open door), disarm a known trap, or size up an enemy.'),
+        h('li', {}, 'Any card can be discarded to move one area, investigate the area you are in, disarm a known trap, or size up an enemy.'),
         h('li', {}, 'Leaving an area that holds an enemy costs an extra discard. Choose it in "Extra discard".'),
         h('li', {}, 'Attacks roll, then wait so the defender can answer with instants, Evade, or Forcefield. Press "Apply damage".'),
         h('li', {}, 'Every card played in, into or out of the Distillery rolls to wake the Honor Guard.'),
@@ -8311,6 +8351,34 @@ function toastView(st) {
   return box;
 }
 
+// Big stat tiles on the hero sheet, following the active rules
+function heroStatTiles(st, u) {
+  const stt = E.statsOf(st, u); const cap = E.woundCap(st, u); const left = Math.max(0, cap - u.wounds);
+  const gearMod = (k) => u.gear.reduce((n, g) => n + (((GEAR[g] || STORY_GEAR[g] || {}).mod || {})[k] || 0), 0);
+  const phys = gearMod('physicalReduce'), mag = gearMod('magicReduce');
+  const tile = (label, val, note) => h('div', { class: 'stat-tile' }, h('small', {}, label), h('b', {}, val), note ? h('em', {}, note) : null);
+  const tiles = [
+    tile('Strength', String(stt.str), 'dice per attack'),
+    tile('Health', `${left}/${cap}`, u.downed ? 'downed' : 'wounds left'),
+  ];
+  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', String(phys), phys || mag ? `skulls cancelled${mag ? ` · +${mag} vs magic` : ''}` : 'none: gear adds it'));
+  else if (st.variants.defense === 'block_dodge') tiles.push(tile('Fortitude', String(stt.fort), 'blocks'), tile('Speed', String(stt.speed), 'dodge dice'));
+  else if (st.variants.defense === 'fort_roll') tiles.push(tile('Fortitude', String(stt.fort), 'defence dice'));
+  tiles.push(tile('Cards', String(E.playLimit(st, u)), 'per turn'));
+  return h('div', { class: 'stat-tiles' }, ...tiles);
+}
+// Enemy stats: hidden until a hero sizes this kind of creature up. The DM always sees them.
+function creatureStatTiles(st, c, known) {
+  const stt = E.statsOf(st, c); const cap = E.woundCap(st, c); const left = Math.max(0, cap - c.wounds);
+  const q = (v) => (known ? String(v) : '?');
+  const tile = (label, val, note) => h('div', { class: 'stat-tile' + (val === '?' ? ' hidden' : '') }, h('small', {}, label), h('b', {}, val), note ? h('em', {}, note) : null);
+  const tiles = [tile('Strength', q(stt.str), 'dice per attack'), tile('Health', known ? `${left}/${cap}` : '?', known ? 'wounds left' : `${c.wounds} wound${c.wounds === 1 ? '' : 's'} dealt`)];
+  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', q(E.armourOf(st, c)), 'skulls cancelled'));
+  else if (st.variants.defense === 'block_dodge') tiles.push(tile('Fortitude', q(stt.fort), 'blocks'), tile('Speed', q(stt.speed), 'dodge dice'));
+  else if (st.variants.defense === 'fort_roll') tiles.push(tile('Fortitude', q(stt.fort), 'defence dice'));
+  tiles.push(tile('Actions', q(CREATURES[c.type].playLimit || 2), 'per activation'));
+  return h('div', { class: 'stat-tiles ci-tiles' + (known ? '' : ' unknown') }, ...tiles);
+}
 function hearts(st, u) {
   const cap = E.woundCap(st, u); const left = Math.max(0, cap - u.wounds);
   return h('span', { class: 'hearts', title: `${left} of ${cap} health left` }, '♥'.repeat(left), h('span', { class: 'lost-h' }, '♥'.repeat(cap - left)));
@@ -8585,10 +8653,11 @@ function sheetFor(st, sh) {
       const { options, why } = contextOptions(st, sh.tap);
       const body = options.length ? optionList(st, options) : h('p', { class: 'muted' }, why || 'Nothing your cards can do there right now.');
       const extra = [];
-      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, `Str ${stt.str} · Health ${E.woundCap(st, c)}${ui.dmSees || st.journal?.[c.type] ? ` · ${(ENEMY_LORE[c.type] || {}).text || ''}` : ''}`)); }
+      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || st.journal?.[c.type] ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : 'Not sized up yet: stats unknown.')); }
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
     case 'card': return floatingCard(st, sh.uid);
+    case 'dmcard': return dmFloatingCard(st, sh.uid);
     case 'deck': return deckView(st, sh);
     case 'extra': {
       const used = sh.act.uid;
@@ -8598,9 +8667,10 @@ function sheetFor(st, sh) {
     case 'hero': {
       const u = st.heroes[sh.id]; const stt = E.statsOf(st, u); const sp = E.heroSpecials(st, sh.id);
       return sheetView(null, h('div', { class: 'char-card', style: `--hc:${HEROES[sh.id].color}` },
-        h('div', { class: 'char-top' }, html(portraitSvg(sh.id, 96)), h('div', {}, h('h2', {}, HEROES[sh.id].name), h('div', {}, `Str ${stt.str} · `, hearts(st, u), ` · VP value ${HEROES[sh.id].vp}`), h('div', { class: 'small' }, `Kills ${u.kills} · deck ${u.deck.length} · discard ${u.discard.length}`), h('button', { class: 'deck-open', onclick: () => { ui.sheet = { kind: 'deck', id: sh.id, tab: 'deck' }; render(); } }, 'Review deck'))),
-        h('p', {}, h('b', {}, `Attack special · ${sp.atk.name}: `), sp.atk.text),
-        h('p', {}, h('b', {}, `Defence special · ${sp.def.name}: `), sp.def.text),
+        h('div', { class: 'char-top' }, html(portraitSvg(sh.id, 80)), h('div', {}, h('h2', {}, HEROES[sh.id].name), h('div', { class: 'small' }, `Kills ${u.kills} · VP value ${HEROES[sh.id].vp}`), h('button', { class: 'deck-open', onclick: () => { ui.sheet = { kind: 'deck', id: sh.id, tab: 'deck' }; render(); } }, 'Review deck'))),
+        heroStatTiles(st, u),
+        h('div', { class: 'char-sp' }, h('span', { class: 'rc-runes' }, ...(st.variants.special === 'runes' ? E.runesFor(st, u).map((r) => h('i', { class: 'm' }, RUNE[r] ?? r)) : [])), h('div', {}, h('b', {}, `Attack special · ${sp.atk.name}`), h('div', {}, sp.atk.text))),
+        h('div', { class: 'char-sp def' }, h('span', { class: 'rc-runes' }, ...(st.variants.special === 'runes' ? E.runesFor(st, u).map((r) => h('i', { class: 'm' }, RUNE[r] ?? r)) : [])), h('div', {}, h('b', {}, `Defence special · ${sp.def.name}`), h('div', {}, sp.def.text))),
         u.gear.length || u.items.length ? h('p', { class: 'small' }, 'Gear: ', [...u.gear.map((g) => (GEAR[g] || STORY_GEAR[g]).name), ...u.items.map((i) => (i === 'treasuryKey' ? 'Treasury key' : i))].join(', ')) : null,
         u.consumables.length && sh.id === st.activeHero ? h('div', {}, 'Use: ', u.consumables.map((k) => h('button', { title: GEAR[k].text, onclick: () => { ui.sheet = null; dispatch({ type: 'useConsumable', hero: sh.id, key: k, params: { target: val('ally') } }); } }, GEAR[k].name))) : null,
         sh.id === st.activeHero ? h('button', { onclick: () => { ui.sheet = null; ui.modal = 'market'; render(); } }, `Market (${u.kills} kills to spend)`) : null));
@@ -8664,6 +8734,22 @@ function cardOptionsDetailed(st, uid) {
 function cardOptions(st, uid) { return cardOptionsDetailed(st, uid).options; }
 
 // A tapped card floats over the lower half of the screen as a card; the map above stays live.
+// DM hand: tapping a card lifts it into a big readable preview, like the heroes' cards.
+function dmFloatingCard(st, uid) {
+  const c = st.dm.hand.find((x) => x.uid === uid); if (!c) return null;
+  const def = DM_CARDS[c.key]; const t = dmCardText(st, c);
+  const cr = st.dm.active && st.creatures[st.dm.active]; const str = cr ? E.statsOf(st, cr).str : null;
+  const close = () => { ui.sheet = null; render(); };
+  const how = cr ? (t.attack || def.impl.kind !== 'slot' ? 'Drag it onto the map to play it, or discard it to move.' : 'Drag it onto the map to use this skill.') : 'Choose a creature to activate first. Slot cards become that creature\'s own skill.';
+  return h('div', { class: `float-card dm-float ${(def.type || '').toLowerCase()}`, role: 'dialog', 'aria-label': t.name },
+    h('div', { class: 'fc-head' }, h('div', {}, h('b', {}, t.name), h('small', {}, `${t.name !== def.name ? def.name + ' · ' : ''}${def.type || 'DM card'}${cr ? ' · ' + CREATURES[cr.type].name : ''}`)),
+      cr ? typeBadge({ type: def.type, impl: t.attack || def.impl }, str) : null,
+      h('button', { class: 'fc-close', title: 'Put the card back', onclick: close }, '×')),
+    h('div', { class: 'fc-body' },
+      cr ? damageLine(st, t.attack, str) : null,
+      h('p', { class: 'fc-text' }, cardText(st, t.text || '')),
+      h('p', { class: 'fc-note' }, how)));
+}
 function floatingCard(st, uid) {
   const hero = st.heroes[st.activeHero]; if (!hero) return null;
   const c = hero.hand.find((x) => x.uid === uid); if (!c) return null;
@@ -8911,7 +8997,7 @@ function dmHandFan(st, live) {
   const hand = h('div', { class: 'hand-fan' + (live ? '' : ' idle') });
   st.dm.hand.forEach((c, i) => {
     const def = DM_CARDS[c.key]; const t = dmCardText(st, c);
-    const btn = h('button', { 'data-uid': c.uid, class: `hcard dmcard ${(def.type || '').toLowerCase()}${ui.radial && ui.radial.uid === c.uid ? ' armed' : ''}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; } } },
+    const btn = h('button', { 'data-uid': c.uid, class: `hcard dmcard ${(def.type || '').toLowerCase()}${ui.radial && ui.radial.uid === c.uid ? ' armed' : ''}`, onclick: () => { if (ui.dragSwallow) { ui.dragSwallow = false; return; } ui.radial = null; ui.sheet = { kind: 'dmcard', uid: c.uid }; render(); } },
       h('b', { class: 'hc-name' }, t.name),
       st.dm.active && st.creatures[st.dm.active] ? typeBadge({ type: def.type, impl: t.attack || def.impl }, E.statsOf(st, st.creatures[st.dm.active]).str) : null,
       t.name !== def.name ? h('span', { class: 'hc-type' }, def.name) : null,
@@ -9167,12 +9253,14 @@ function creatureInfo(st) {
       h('span', { class: 'ci-token' }, d.abbr),
       h('div', { class: 'ci-title' }, h('b', {}, d.name), h('small', {}, `${c.asleep ? 'Asleep · ' : ''}${d.boss ? 'Boss · ' : ''}${AREAS[c.area].name}`)),
       h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
-    h('div', { class: 'ci-stats' }, h('span', {}, h('b', {}, String(stt.str)), ' Str'), h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`),
-      h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : 'Skills & lore ▾')),
+    creatureStatTiles(st, c, known),
+    h('div', { class: 'ci-stats' }, known ? h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`) : h('span', { class: 'ci-hint' }, 'Not sized up yet'),
+      h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : known ? 'Skills & lore ▾' : 'What do we know? ▾')),
     more ? h('div', { class: 'ci-body' },
       d.description ? h('p', { class: 'ci-desc' }, d.description) : null,
-      ...(d.skills || []).map((sk) => h('p', { class: 'ci-skill' }, h('b', {}, sk.name), sk.base != null ? h('small', {}, ` ${sk.base} + ${sk.dice} dice`) : null, ` ${sk.text || ''}`)),
-      lore ? h('p', { class: 'ci-lore' }, '👁 ', lore) : h('p', { class: 'ci-hint' }, 'Discard a card to size it up and learn more.')) : null);
+      ...(known ? (d.skills || []).map((sk) => h('div', { class: 'ci-skill' }, h('b', {}, sk.name), sk.kind === 'attack' ? damageLine(st, sk, stt.str) : null, h('span', {}, ` ${cardText(st, sk.text || '')}`))) : [h('p', { class: 'ci-skill unknown' }, `${(d.skills || []).length} skills, unknown.`)]),
+      lore ? h('p', { class: 'ci-lore' }, '👁 ', lore) : null,
+      known ? null : h('p', { class: 'ci-hint' }, 'Size it up to learn its stats and skills: drag any card onto it from its area and pick “size up”.')) : null);
   // sit on the half of the map away from the creature, so it and its action pills stay in view
   requestAnimationFrame(() => {
     const wrap = box.parentElement; const pos = ui.board && ui.board.live() && ui.board.unitAt(c.id);
@@ -9478,7 +9566,7 @@ function createMap3d() {
       if (seen) {
         const name = a.name.replace('Mead Hall ', '').replace(/[()]/g, '');
         const { tex, aspect } = textTexture(name, { color: unexplored ? 'rgba(205,190,165,.75)' : 'rgba(43,33,24,.85)' });
-        const hgt = a.room === 'meadhall' && id !== 'meadCenter' ? 0.15 : 0.2;
+        const hgt = (a.room === 'meadhall' && id !== 'meadCenter' ? 0.15 : 0.2) * 1.2;
         const lab = new THREE.Mesh(new THREE.PlaneGeometry(hgt * aspect, hgt), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
         lab.rotation.x = -Math.PI / 2;
         const [lx, ly] = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);

@@ -293,7 +293,7 @@ function createMap3d() {
       if (seen) {
         const name = a.name.replace('Mead Hall ', '').replace(/[()]/g, '');
         const { tex, aspect } = textTexture(name, { color: unexplored ? 'rgba(205,190,165,.75)' : 'rgba(43,33,24,.85)' });
-        const hgt = a.room === 'meadhall' && id !== 'meadCenter' ? 0.15 : 0.2;
+        const hgt = (a.room === 'meadhall' && id !== 'meadCenter' ? 0.15 : 0.2) * 1.2;
         const lab = new THREE.Mesh(new THREE.PlaneGeometry(hgt * aspect, hgt), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
         lab.rotation.x = -Math.PI / 2;
         const [lx, ly] = id === 'eastWing' ? [1690, 1080] : centroid(a.poly);
