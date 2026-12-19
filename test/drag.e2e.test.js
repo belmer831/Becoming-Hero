@@ -785,3 +785,17 @@ test('no graphical hiccups: nothing re-pops, blinks or lurches through a hero tu
   assert.deepEqual(bad.map((i) => `${i.at}: ${i.kind} ${i.key.slice(0, 60)} ${i.anim || i.px || ''}`), []);
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
+
+test('DM turn: a held Dungeon Power is played from the dock; The Black Spot asks for a zone', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await toDmTurn(g);
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.dm.powerHand = ['blackSpot']; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.goto('about:blank'); await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.dm-chip'); await g.p.waitForTimeout(1200);
+  await g.p.locator('.dp-card', { hasText: 'The Black Spot' }).tap(); await g.p.waitForTimeout(200);
+  assert.match(await g.p.locator('.dp-sheet').innerText(), /until this zone is cleared/);
+  await g.p.locator('.dp-sheet .fc-opt', { hasText: 'Green' }).tap(); await g.p.waitForTimeout(300);
+  const s = await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).dm);
+  assert.equal(s.blackSpot, 'green'); assert.deepEqual(s.powerHand, []);
+  assert.match(await g.p.locator('.dm-powers').innerText(), /In play: The Black Spot \(Green zone\)/);
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});

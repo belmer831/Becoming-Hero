@@ -695,3 +695,12 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 /* one dock height for every state (hero pick, hand, DM), so the map never resizes and lurches when the turn changes */
 .play .dock{min-height:min(302px,46vh);display:flex;flex-direction:column;justify-content:flex-end}
 .play .dock > *{flex:none}
+
+.dm-powers{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 8px}
+.dm-powers .dp-label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+.dm-powers .dp-card{min-height:34px;padding:0 10px;border-radius:8px;border:1px solid #7a4fc0;background:#2a1d40;color:#e8dcff;font-weight:600}
+.dm-powers .dp-card.on{background:#4b2f7a}
+.dm-powers .dp-inplay{font-size:12px;opacity:.85}
+.dp-sheet{margin:4px 8px;padding:8px 10px;border-radius:10px;background:#1d1530;border:1px solid #7a4fc0;color:#eee;text-align:center}
+.dp-sheet .dp-text{font-size:13px;margin:4px 0}
+.dp-sheet .tm-opts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.dp-sheet .fc-opt{min-height:40px;padding:0 12px}

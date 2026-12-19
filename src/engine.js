@@ -21,7 +21,7 @@ export function createGame({ seed = 1, variants = {} } = {}) {
     heroes: {}, creatures: {}, doors: {}, props: {}, zones: {}, discovered: {}, revealed: {}, journal: {},
     investigated: {}, onceUsed: {}, findings: [],
     flags: { powderKnown: false, dartArmed: true, dartKnown: false, springKnown: false, beardBy: null, dhgAwake: false, keyHolder: null, chestOpen: false },
-    dm: { hand: [], deck: [], discard: [], active: null, last: null, playsLeft: 0, activationsLeft: 0, kos: 0, tkos: 0, powers: [], powerDeck: [], drewThisPhase: false },
+    dm: { hand: [], deck: [], discard: [], active: null, last: null, playsLeft: 0, activationsLeft: 0, kos: 0, tkos: 0, powers: [], powerHand: [], blackSpot: null, powerDeck: [], drewThisPhase: false },
     sun: { remaining: LEVEL.sunTrackerCards, flipped: 0 },
     gearDeck: [], pending: null, prompt: null, result: null, checkpoint: LEVEL.heroStart, log: [],
   };
@@ -352,6 +352,35 @@ export function dmEndActivation(s) {
   if (s.variants.dmDraw === 'oct') { s.dm.discard.push(...s.dm.hand); s.dm.hand = []; }
   s.dm.last = s.dm.active; s.dm.active = null; s.dm.activationsLeft--;
   if (s.dm.activationsLeft <= 0 || !activatable(s).length) return dmEndPhase(s);
+  return s;
+}
+
+// Zones the Black Spot can be placed on: active, not cleared, and with creatures still in them.
+// A zone with no creatures left could never be cleared, so it is not offered.
+export function blackSpotZones(s) { return Object.entries(s.zones).filter(([k, z]) => z.active && !z.cleared && creaturesInZone(s, k).length).map(([k]) => k); }
+
+// The DM plays a held Dungeon Power card on its own turn. It costs no creature actions.
+export function dmPlayPower(s, key, params = {}) {
+  if (s.phase !== 'dm') fail('Dungeon Powers are played on the Dungeon Master\'s turn.');
+  if (s.pending) fail('Resolve the open roll first.');
+  const hand = s.dm.powerHand || [];
+  const i = hand.indexOf(key); if (i < 0) fail('That Dungeon Power is not in your hand.');
+  const P = DUNGEON_POWERS[key];
+  if (key === 'blackSpot') {
+    if (!params.zone || !blackSpotZones(s).includes(params.zone)) fail('Choose an active zone that is not cleared.');
+  }
+  hand.splice(i, 1);
+  // Dampening Field ends the next time a Dungeon Power card is played (Decks_V1B)
+  if (s.dm.powers.includes('dampening')) { s.dm.powers = s.dm.powers.filter((p) => p !== 'dampening'); log(s, 'The Dampening Field fades.', 'dm'); }
+  log(s, `The Dungeon Master plays ${P.name}: ${P.text}`, 'dm');
+  if (key === 'blackSpot') { s.dm.blackSpot = params.zone; s.dm.powers.push('blackSpot'); log(s, `The Black Spot falls on the ${params.zone} zone.`, 'dm'); }
+  else if (key === 'dampening') s.dm.powers.push('dampening');
+  else if (key === 'redAlert') for (const z of Object.values(s.zones)) z.active = true;
+  else if (key === 'yardSale') {
+    const ids = Object.keys(s.heroes); const gear = ids.map((id) => s.heroes[id].gear);
+    ids.forEach((id, k) => { s.heroes[id].gear = gear[(k - 1 + ids.length) % ids.length]; });
+  } else log(s, `(${P.name} is not automated yet: apply it by hand.)`, 'dm');
+  checkActivation(s);
   return s;
 }
 
@@ -801,7 +830,7 @@ function reviveHero(s, h, allyId, viaItem) {
   if (!ally || !ally.downed) fail('Pick a downed ally.');
   if (ally.area !== h.area) fail('The ally must be in your area.');
   if (!viaItem && inFight(s, h)) fail("you can't revive an ally while in a fight, and there's an awake enemy in your area (V1 Rules). Defeat it or move the fight first.");
-  if (s.dm.powers.includes('blackSpot')) fail('The Black Spot: heroes cannot be revived.');
+  if (s.dm.blackSpot && !s.zones[s.dm.blackSpot].cleared) fail(`The Black Spot is on the ${s.dm.blackSpot} zone: no one can be revived until that zone is cleared.`);
   ally.downed = false; ally.wounds = woundCap(s, ally) - 1;
   log(s, `${HEROES[ally.id].short} is revived, with one wound to spare.`, 'story');
 }
@@ -1098,8 +1127,9 @@ function applyWounds(s, u, n, by, why, wasFresh = false) {
     {
       s.dm.kos++;
       flipSun(s, s.variants.koFlips === 'one' ? 1 : HEROES[u.id].vp, `${HEROES[u.id].short} downed`, { kind: 'downed', hero: u.id });
+      // a KO earns the DM a Dungeon Power card to hold and play later (root Notes.docx: "When the DM gets a kill, he draws a card from ... the global powers deck")
       const p = s.dm.powerDeck.shift();
-      if (p) { s.dm.powers.push(p); log(s, `The Dungeon Master gains a Dungeon Power: ${DUNGEON_POWERS[p].name}. ${DUNGEON_POWERS[p].text}`, 'dm'); if (p === 'redAlert') for (const z of Object.values(s.zones)) z.active = true; }
+      if (p) { (s.dm.powerHand = s.dm.powerHand || []).push(p); log(s, 'The Dungeon Master draws a Dungeon Power card.', 'dm'); }
     }
     if (Object.values(s.heroes).every((h) => h.downed)) tko(s);
     return true;
@@ -1113,7 +1143,7 @@ function tko(s) {
   log(s, 'TOTAL KNOCK OUT! The whole party is down.', 'kill');
   flipSun(s, 1, 'TKO', { kind: 'tko' });
   if (s.result) return;
-  s.dm.powers = [];
+  s.dm.powers = []; s.dm.powerHand = []; s.dm.blackSpot = null; // a TKO discards all Dungeon Power cards (Decks_V1 Proposed Rules)
   // Reset uncleared zones that are active, return heroes to the checkpoint.
   for (const [z, st] of Object.entries(s.zones)) {
     if (st.cleared || !st.active) continue;
@@ -1135,6 +1165,7 @@ function checkZoneCleared(s, z, by) {
   const heroHere = Object.values(s.heroes).find((h) => zoneOf(h.area) === z && !h.downed);
   if (heroHere) s.checkpoint = heroHere.area;
   log(s, `The ${z} zone is cleared.`, 'dm');
+  if (s.dm.blackSpot === z) { s.dm.blackSpot = null; s.dm.powers = s.dm.powers.filter((p) => p !== 'blackSpot'); log(s, 'The Black Spot lifts: heroes can be revived again.', 'dm'); }
   if (s.variants.zoneClearHeals === 'on') for (const h of Object.values(s.heroes)) if (!h.downed) h.wounds = 0;
 }
 
@@ -1316,6 +1347,7 @@ export function act(s, a) {
     case 'dmThenMove': return dmThenMove(s, a.to);
     case 'dmEndPhase': return dmEndPhase(s);
     case 'dmSummon': return dmSummon(s, a.area);
+    case 'dmPlayPower': return dmPlayPower(s, a.key, a.params);
     case 'manual': return manual(s, a);
     default: fail(`Unknown action ${a.type}`);
   }

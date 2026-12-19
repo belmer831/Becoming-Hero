@@ -117,6 +117,11 @@ function migrate(s) {
   const v = s.variants || {};
   if (!s.mig1 && (v.investigateRange === 'sight' || v.investigateRange === 'here')) v.investigateRange = 'adjacent'; // Brent, Dec 19: look through closed doors
   s.mig1 = true;
+  // Dungeon Powers used to switch on by themselves when drawn; now the DM holds and plays them
+  if (s.dm && !s.dm.powerHand) {
+    const auto = (s.dm.powers || []).filter((p) => p !== 'dampening');
+    s.dm.powerHand = auto; s.dm.powers = (s.dm.powers || []).filter((p) => p === 'dampening'); s.dm.blackSpot = null;
+  }
 }
 function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); migrate(ui.s); return true; } } catch (_) {} return false; }
 
@@ -1774,6 +1779,7 @@ function dmDock(st, box) {
         h('span', { class: 'chip-text' }, h('b', {}, 'Dungeon Master'), h('small', {}, `activations left ${st.dm.activationsLeft} · ${st.dm.hand.length} cards${st.variants.dmDraw === 'limit' ? ` (limit ${2 * Object.values(st.creatures).filter((c) => !c.dead && !c.asleep && st.zones[AREAS[c.area].zone].active).length})` : ''}`))),
       discardPile(st.dm.discard.length),
       h('button', { class: 'end-turn', onclick: () => dispatch({ type: 'dmEndPhase' }) }, 'End DM turn')));
+    const powers = dmPowersRow(st); if (powers) box.append(powers);
     const resting = ui.dmCue && [...ui.dmCue.resting][0];
     const tip = st.dm.activationsLeft <= 0 ? 'No activations left. End the DM turn.' : targets ? '' : resting ? `${CREATURES[st.creatures[resting].type].name} acted last cycle and is resting. End the DM turn.` : 'No creature can act right now.';
     box.append(h('div', { class: 'dm-tip' }, tip, h('span', { class: 'dm-legend' }, h('i', { class: 'lg-ready' }), 'can activate', h('i', { class: 'lg-rest' }), 'resting', h('i', { class: 'lg-dim' }), 'not found', h('i', { class: 'lg-grey' }), 'inactive zone')));
@@ -1810,6 +1816,24 @@ function dmDock(st, box) {
   }
   if (spent) box.append(h('div', { class: 'dm-spent' }, `${d.name} has used all ${d.playLimit || 2} actions.`, h('span', {}, 'Tap End activation to finish.')));
   box.append(dmHandFan(st, !spent));
+}
+// Dungeon Power cards the DM holds: tap one to read it and play it (Black Spot asks for a zone).
+function dmPowersRow(st) {
+  const hand = st.dm.powerHand || [];
+  const inPlay = st.dm.powers.map((p) => DUNGEON_POWERS[p].name + (p === 'blackSpot' && st.dm.blackSpot ? ` (${ZONE_NAMES[st.dm.blackSpot] || st.dm.blackSpot} zone)` : ''));
+  if (!hand.length && !inPlay.length) return null;
+  const open = ui.powerOpen && hand.includes(ui.powerOpen) ? ui.powerOpen : null;
+  const row = h('div', { class: 'dm-powers' }, h('span', { class: 'dp-label' }, 'Dungeon Powers'),
+    ...hand.map((k) => { return h('button', { class: 'dp-card' + (open === k ? ' on' : ''), onclick: () => { ui.powerOpen = open === k ? null : k; render(); } }, DUNGEON_POWERS[k].name); }),
+    inPlay.length ? h('span', { class: 'dp-inplay' }, 'In play: ' + inPlay.join(', ')) : null);
+  if (!open) return row;
+  const P = DUNGEON_POWERS[open];
+  const play = (params) => { ui.powerOpen = null; dispatch({ type: 'dmPlayPower', key: open, params }); };
+  const zones = open === 'blackSpot' ? E.blackSpotZones(st) : null;
+  return h('div', {}, row, h('div', { class: 'dp-sheet' }, h('b', {}, P.name), P.bridged ? bridgedBadge(P.bridged) : null, h('div', { class: 'dp-text' }, P.text),
+    zones ? (zones.length ? h('div', { class: 'tm-opts' }, ...zones.map((z) => h('button', { class: 'fc-opt', onclick: () => play({ zone: z }) }, `Play on ${ZONE_NAMES[z] || z} zone`)))
+      : h('small', {}, 'No active zone to place it on yet.'))
+      : h('div', { class: 'tm-opts' }, h('button', { class: 'fc-opt', onclick: () => play({}) }, 'Play it'))));
 }
 function actionPips(left, total) {
   return h('span', { class: 'pips', title: `${left} of ${total} actions left` }, ...Array.from({ length: total }, (_, i) => h('i', { class: i < left ? 'on' : '' })), ` ${left} action${left === 1 ? '' : 's'} left`);

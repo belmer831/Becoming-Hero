@@ -114,14 +114,35 @@ test('Health from Stats_V1 (Oct) and character cards (Sep)', () => {
   assert.equal(E.statsOf(t, t.heroes.troll).str, 5);
 });
 
-test('downing a hero: DM scores a KO, flips Sun Tracker cards equal to hero VP, gains a Dungeon Power', () => {
+test('downing a hero: DM scores a KO, flips Sun Tracker cards equal to hero VP, draws a Dungeon Power card to hold', () => {
   const s = game(); only(s, ['bw-hall']);
   place(s, 'troll', 'hallway'); s.heroes.troll.wounds = 3;
   E.manual(s, { op: 'wound', id: 'troll', delta: 1 });
   assert.equal(s.heroes.troll.downed, true);
   assert.equal(s.dm.kos, 1);
   assert.equal(s.sun.flipped, 3, 'Troll VP value 3');
-  assert.equal(s.dm.powers.length, 1);
+  assert.equal(s.dm.powerHand.length, 1, 'the card goes to the DM\'s hand');
+  assert.equal(s.dm.powers.length, 0, 'nothing is in play until the DM plays it');
+});
+
+test('The Black Spot: the DM plays it on an active zone; no revives until that zone is cleared', () => {
+  const s = game(); only(s, ['bw-hall']);
+  s.dm.powerHand = ['blackSpot'];
+  s.heroes.thief.downed = true; s.heroes.thief.wounds = 3;
+  startTurn(s, 'troll'); E.endHeroTurn(s, 'troll', []);
+  assert.equal(s.phase, 'dm');
+  assert.throws(() => E.dmPlayPower(s, 'blackSpot', { zone: 'green' }), /active zone/, 'Hallway zone is still asleep');
+  s.zones.green.active = true;
+  E.dmPlayPower(s, 'blackSpot', { zone: 'green' });
+  assert.equal(s.dm.blackSpot, 'green'); assert.deepEqual(s.dm.powerHand, []);
+  E.dmEndPhase(s);
+  startTurn(s, 'wizard');
+  assert.throws(() => E.playCard(s, 'wizard', give(s, 'wizard', 'revive'), { ally: 'thief' }), /Black Spot is on the green zone/);
+  E.manual(s, { op: 'wound', id: 'bw-hall', delta: 9 });
+  assert.equal(s.zones.green.cleared, true);
+  assert.equal(s.dm.blackSpot, null, 'clearing the zone lifts it');
+  E.playCard(s, 'wizard', give(s, 'wizard', 'revive'), { ally: 'thief' });
+  assert.equal(s.heroes.thief.downed, false);
 });
 
 test('downed hero plays one card, only move/investigate/disarm/Basic (V1 Rules)', () => {
@@ -153,6 +174,7 @@ test('TKO: all heroes downed sends them back to the last checkpoint and resets t
   for (const h of Object.values(s.heroes)) { assert.equal(h.area, 'entrance'); assert.equal(h.downed, false); }
   assert.equal(s.creatures['bw-hall'].wounds, 0);
   assert.equal(s.dm.powers.length, 0, 'TKO discards Dungeon Powers');
+  assert.equal(s.dm.powerHand.length, 0, 'held ones too');
 });
 
 test('kills buy cards from your own market (Decks_V1B Leveling up)', () => {
