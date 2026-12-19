@@ -33,7 +33,7 @@ const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridg
 // ------------------------------------------------------------------ state + actions
 
 function newGame(variants, seed) {
-  ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants }); ui.s.mig1 = true;
+  ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants }); ui.s.mig1 = true; ui.s.mig2 = true;
   ui.history = []; ui.error = ''; ui.sel = {}; ui.tokenPos = {}; ui.tokenGlide = {}; ui.knownAreas = null; ui.revealAt = {}; ui.discovered = null; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0; ui.findSeen = 0; ui.findOpen = null;
   save(); render();
 }
@@ -117,6 +117,7 @@ function migrate(s) {
   const v = s.variants || {};
   if (!s.mig1 && (v.investigateRange === 'sight' || v.investigateRange === 'here')) v.investigateRange = 'adjacent'; // Brent, Dec 19: look through closed doors
   s.mig1 = true;
+  if (!s.mig2) { if (s.variants) s.variants.sizeUp = 'tiers'; s.mig2 = true; } // Brent, Dec 19: try tiered Size Up as the default
   // Dungeon Powers used to switch on by themselves when drawn; now the DM holds and plays them
   if (s.dm && !s.dm.powerHand) {
     const auto = (s.dm.powers || []).filter((p) => p !== 'dampening');

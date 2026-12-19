@@ -123,10 +123,10 @@ export const VARIANTS = {
   },
   sizeUp: {
     label: 'Sizing up an enemy',
-    default: 'all',
+    default: 'tiers',
     options: {
       all:   { label: 'One look reveals its stats, skills and lore', source: 'Prototype (July script: "Investigate Brew-zur")' },
-      tiers: { label: 'Three looks: 1 stats and lore, 2 its first skill, 3 the rest plus +1 attack die against its kind', source: "Brent's idea, Dec 19 2026 (Bridged: not in the 2014 files)" },
+      tiers: { label: 'Three looks: 1 stats and lore, 2 its first skill, 3 the rest plus +1 attack die against its kind', source: "Brent's idea, Dec 19 2026, trying it as the default (Bridged: not in the 2014 files)" },
     },
   },
   zoneClearHeals: {

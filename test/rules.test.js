@@ -378,5 +378,5 @@ test('Size Up tiers (Brent\'s idea, a variant): 1 stats, 2 first skill, 3 the re
   const before = s.log.length;
   E.playCard(s, 'troll', give(s, 'troll', 'basic'), { mode: 'attack', target: 'bw-hall', area: 'hallway' });
   assert.ok(s.log.slice(before).some((l) => /\+1 die/.test(l.text)), 'the extra die is applied');
-  const d = game(); assert.equal(d.variants.sizeUp, 'all', 'default stays one look reveals all');
+  const d = game(); assert.equal(d.variants.sizeUp, 'tiers', 'the default since Brent tried it (Dec 19)');
 });
