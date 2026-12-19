@@ -33,7 +33,7 @@ const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridg
 // ------------------------------------------------------------------ state + actions
 
 function newGame(variants, seed) {
-  ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants });
+  ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants }); ui.s.mig1 = true;
   ui.history = []; ui.error = ''; ui.sel = {}; ui.tokenPos = {}; ui.tokenGlide = {}; ui.knownAreas = null; ui.revealAt = {}; ui.discovered = null; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0; ui.findSeen = 0; ui.findOpen = null;
   save(); render();
 }
@@ -112,7 +112,13 @@ function consumeCards(before) {
 }
 function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; ui.sunSeen = Math.min(ui.sunSeen, ui.s.sunSeq || 0); ui.findSeen = Math.min(ui.findSeen || 0, ui.s.findingSeq || 0); ui.findOpen = null; save(); render(); }
 function save() { try { localStorage.setItem('bh-proto', JSON.stringify(ui.s)); } catch (_) {} }
-function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); return true; } } catch (_) {} return false; }
+// One-time fix-ups for games saved under older defaults.
+function migrate(s) {
+  const v = s.variants || {};
+  if (!s.mig1 && (v.investigateRange === 'sight' || v.investigateRange === 'here')) v.investigateRange = 'adjacent'; // Brent, Dec 19: look through closed doors
+  s.mig1 = true;
+}
+function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); migrate(ui.s); return true; } } catch (_) {} return false; }
 
 // ------------------------------------------------------------------ helpers
 

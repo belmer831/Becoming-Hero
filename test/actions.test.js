@@ -14,7 +14,15 @@ function solo(hero = 'troll') {
 test('a card that can move by playing or by discarding shows Move once, as the play', () => {
   const { s } = solo();
   const uid = give(s, 'troll', 'basic');
-  // the Entrance-Hallway door is closed, so investigating through it is not on offer
+  // default: the Entrance-Hallway door is closed, but a card on it can still look in without moving (Brent, Dec 19)
+  for (const tap of [{ kind: 'area', area: 'hallway' }, { kind: 'door', door: 'd-ent-hall' }]) {
+    const opts = optionsAt(s, tap, { uid }).options;
+    assert.ok(verbs(opts).includes('Investigate/discard'), `investigate offered through the closed door (${tap.kind})`);
+    assert.ok(verbs(opts).includes('Move/play'));
+    assert.equal(releasePlan(opts).kind, 'menu', 'two choices, so the drop does not move at once');
+  }
+  // the "sight" variant needs the door open, so only Move is on offer
+  s.variants.investigateRange = 'sight';
   const { options } = optionsAt(s, { kind: 'area', area: 'hallway' }, { uid });
   assert.deepEqual(verbs(options), ['Move/play']);
   assert.equal(releasePlan(options).kind, 'auto', 'one action left, so the drop moves at once');
@@ -33,7 +41,7 @@ test('the discard version comes back when the play is not legal (snared: no Basi
   const uid = give(s, 'troll', 'basic');
   h.snared = true;
   const { options } = optionsAt(s, { kind: 'area', area: 'hallway' }, { uid });
-  assert.deepEqual(verbs(options), ['Move/discard']);
+  assert.deepEqual(verbs(options), ['Investigate/discard', 'Move/discard']);
 });
 
 test('a Move card (Charge) also collapses its discard-to-move', () => {

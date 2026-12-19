@@ -114,9 +114,10 @@ export const VARIANTS = {
   },
   investigateRange: {
     label: 'Which areas you can investigate',
-    default: 'sight',
+    default: 'adjacent',
     options: {
-      sight: { label: 'Your area or an adjacent one through an open door', source: 'No Grid Notes.docx: "You can investigate adjacent areas, only if the door is open" (Brent confirmed as default, Dec 19 2026)' },
+      adjacent: { label: 'Your area or any adjacent one, even through a closed door', source: 'Brent, Dec 19 2026: "it should always be possible to investigate a room by using a card on the door and not moving into it"' },
+      sight: { label: 'Your area or an adjacent one through an open door', source: 'No Grid Notes.docx: "You can investigate adjacent areas, only if the door is open" (the default until Brent changed it, Dec 19 2026)' },
       here:  { label: 'Only the area you are in', source: 'Prototype option, Dec 19 2026' },
     },
   },

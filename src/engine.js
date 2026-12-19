@@ -550,7 +550,11 @@ function investigate(s, h, params) {
   }
   const area = params.area || h.area;
   if (area !== h.area && s.variants.investigateRange === 'here') fail('You can only investigate the area you are in.');
-  if (area !== h.area && !hasLOS(s, h.area, area)) fail('You can only investigate your area or an adjacent area through an open door.');
+  if (area !== h.area && s.variants.investigateRange === 'sight' && !hasLOS(s, h.area, area)) fail('You can only investigate your area or an adjacent area through an open door.');
+  if (area !== h.area && !hasLOS(s, h.area, area)) {
+    const c = connectionBetween(h.area, area);
+    if (!c || (c.door && s.doors[c.id].hidden)) fail('You can only investigate your area or an adjacent one.');
+  }
   const roomKey = AREAS[area].room;
   const room = ROOMS[roomKey];
   const step = s.investigated[roomKey] || 0;

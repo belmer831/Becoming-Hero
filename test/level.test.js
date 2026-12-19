@@ -329,6 +329,20 @@ test('investigate: by default your area or an adjacent one through an open door 
   assert.ok(s.investigated[AREAS.hallway.room] >= 1);
 });
 
+test('investigate: the default looks into an adjacent area even through a closed door, without moving (Brent, Dec 19)', () => {
+  const s = game(); only(s, []);
+  assert.equal(s.variants.investigateRange, 'adjacent');
+  place(s, 'thief', 'entrance');
+  const h = startTurn(s, 'thief');
+  assert.equal(s.doors['d-ent-hall'].open, false);
+  E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', { area: 'hallway' });
+  assert.equal(h.area, 'entrance', 'the hero stays put');
+  assert.equal(s.doors['d-ent-hall'].open, false, 'the door stays shut');
+  assert.equal(s.investigated[AREAS.hallway.room], 1);
+  assert.match(s.log.map((l) => l.text).join(' '), /spring loaded contraption/, 'peeking at the Hallway already spots the spring trap');
+  assert.throws(() => E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', { area: 'meadWest' }), /adjacent/, 'not two areas away');
+});
+
 test('zones: a creature that wanders into another zone does not wake it; that zone\'s own creatures do', () => {
   const s = game(); only(s, ['bw-hall', 'bw-mc']);
   place(s, 'troll', 'hallway'); place(s, 'thief', 'hallway'); place(s, 'wizard', 'hallway');

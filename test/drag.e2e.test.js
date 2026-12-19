@@ -38,7 +38,7 @@ const CHARGE_SEED = (() => { for (let seed = 1; seed < 500; seed++) { const s = 
 if (browser) execFileSync('node', ['build.mjs'], { cwd: root });
 const url = 'file://' + path.join(root, 'dist/index.html') + '#seed=' + SEED;
 
-async function openGame({ touchAction, flat = true, seed = SEED } = {}) {
+async function openGame({ touchAction, flat = true, seed = SEED, investigateRange = 'sight' } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p = await ctx.newPage();
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
@@ -46,6 +46,11 @@ async function openGame({ touchAction, flat = true, seed = SEED } = {}) {
   // Terrence's turn; tap through the Sun deck
   await p.locator('.hero-pick').first().tap();
   await p.waitForSelector('.stage-bg'); await p.locator('.stage-bg').tap(); await p.waitForSelector('.stage-bg', { state: 'detached' });
+  // most tests want a doorway drop to move at once, so they look in only through open doors ('sight')
+  if (investigateRange !== 'adjacent') {
+    await p.evaluate((v) => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.variants.investigateRange = v; localStorage.setItem('bh-proto', JSON.stringify(s)); }, investigateRange);
+    await p.goto('about:blank'); await p.goto(url.replace(/#.*/, '') + (flat ? '#flat' : '')); await p.waitForSelector('.hcard');
+  }
   // iOS Safari may not honour touch-action on the cards: emulate that when asked
   if (touchAction) await p.addStyleTag({ content: `.hcard{touch-action:${touchAction}!important}` });
   const cdp = await ctx.newCDPSession(p);
@@ -60,6 +65,19 @@ async function openGame({ touchAction, flat = true, seed = SEED } = {}) {
   const area = async () => (await p.locator('.chip-text small').innerText()).split(' · ')[0];
   return { ctx, p, errors, drag, touch, area, basic: () => p.locator('.hcard', { hasText: 'Basic' }).first() };
 }
+
+test('drag: by default a card on a closed door can look into the next room without moving (Brent, Dec 19)', { skip }, async () => {
+  const g = await openGame({ investigateRange: 'adjacent' });
+  assert.equal(await g.area(), 'The Entrance');
+  await g.drag(g.basic(), g.p.locator('.ghost-door').first());
+  const pills = await g.p.locator('.radial.solid .rpill').allInnerTexts();
+  assert.ok(pills.some((x) => /^Investigate/.test(x)) && pills.some((x) => /^Move/.test(x)), `Move and Investigate on offer (${pills})`);
+  await g.p.locator('.radial.solid .rpill', { hasText: 'Investigate' }).tap(); await g.p.waitForTimeout(500);
+  assert.equal(await g.area(), 'The Entrance', 'Terrence stays put');
+  assert.equal(await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).doors['d-ent-hall'].open), false, 'the door stays shut');
+  assert.ok(await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).investigated.hallway === 1));
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
 
 test('drag: Basic onto the doorway with a single action moves at once', { skip }, async () => {
   const g = await openGame();

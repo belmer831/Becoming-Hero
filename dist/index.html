@@ -5070,9 +5070,10 @@ const VARIANTS = {
   },
   investigateRange: {
     label: 'Which areas you can investigate',
-    default: 'sight',
+    default: 'adjacent',
     options: {
-      sight: { label: 'Your area or an adjacent one through an open door', source: 'No Grid Notes.docx: "You can investigate adjacent areas, only if the door is open" (Brent confirmed as default, Dec 19 2026)' },
+      adjacent: { label: 'Your area or any adjacent one, even through a closed door', source: 'Brent, Dec 19 2026: "it should always be possible to investigate a room by using a card on the door and not moving into it"' },
+      sight: { label: 'Your area or an adjacent one through an open door', source: 'No Grid Notes.docx: "You can investigate adjacent areas, only if the door is open" (the default until Brent changed it, Dec 19 2026)' },
       here:  { label: 'Only the area you are in', source: 'Prototype option, Dec 19 2026' },
     },
   },
@@ -6349,7 +6350,11 @@ function investigate(s, h, params) {
   }
   const area = params.area || h.area;
   if (area !== h.area && s.variants.investigateRange === 'here') fail('You can only investigate the area you are in.');
-  if (area !== h.area && !hasLOS(s, h.area, area)) fail('You can only investigate your area or an adjacent area through an open door.');
+  if (area !== h.area && s.variants.investigateRange === 'sight' && !hasLOS(s, h.area, area)) fail('You can only investigate your area or an adjacent area through an open door.');
+  if (area !== h.area && !hasLOS(s, h.area, area)) {
+    const c = connectionBetween(h.area, area);
+    if (!c || (c.door && s.doors[c.id].hidden)) fail('You can only investigate your area or an adjacent one.');
+  }
   const roomKey = AREAS[area].room;
   const room = ROOMS[roomKey];
   const step = s.investigated[roomKey] || 0;
@@ -7349,7 +7354,7 @@ const bridgedBadge = (why) => h('span', { class: 'bridged', title: why }, 'Bridg
 // ------------------------------------------------------------------ state + actions
 
 function newGame(variants, seed) {
-  ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants });
+  ui.s = E.createGame({ seed: seed ?? Math.floor(Math.random() * 1e9), variants }); ui.s.mig1 = true;
   ui.history = []; ui.error = ''; ui.sel = {}; ui.tokenPos = {}; ui.tokenGlide = {}; ui.knownAreas = null; ui.revealAt = {}; ui.discovered = null; ui.endDiscards.clear(); ui.defense = {}; ui.sunSeen = 0; ui.findSeen = 0; ui.findOpen = null;
   save(); render();
 }
@@ -7428,7 +7433,13 @@ function consumeCards(before) {
 }
 function undo() { if (!ui.history.length) return; ui.s = JSON.parse(ui.history.pop()); ui.error = ''; ui.sunSeen = Math.min(ui.sunSeen, ui.s.sunSeq || 0); ui.findSeen = Math.min(ui.findSeen || 0, ui.s.findingSeq || 0); ui.findOpen = null; save(); render(); }
 function save() { try { localStorage.setItem('bh-proto', JSON.stringify(ui.s)); } catch (_) {} }
-function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); return true; } } catch (_) {} return false; }
+// One-time fix-ups for games saved under older defaults.
+function migrate(s) {
+  const v = s.variants || {};
+  if (!s.mig1 && (v.investigateRange === 'sight' || v.investigateRange === 'here')) v.investigateRange = 'adjacent'; // Brent, Dec 19: look through closed doors
+  s.mig1 = true;
+}
+function load() { try { const t = localStorage.getItem('bh-proto'); if (t) { ui.s = JSON.parse(t); migrate(ui.s); return true; } } catch (_) {} return false; }
 
 // ------------------------------------------------------------------ helpers
 
