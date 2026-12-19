@@ -690,3 +690,20 @@ test('3D drag: a jittery finger on the edge of the first doorway does not flicke
   await g.touch('touchEnd');
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
+
+test('DM: Barge attacks, then the DM taps a glowing room and the Brew-zur moves there', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await toDmTurn(g);
+  const bw = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw.x, bw.y); await settle(g);
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.dm.hand = [{ uid: 9001, key: 'slot2' }]; s.variants.special = 'off'; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.dm-chip'); await settle(g);
+  await g.drag(g.p.locator('.hand-fan .hcard.dmcard').first(), await at(g, 'hero:troll'));
+  if (await g.p.locator('.radial.solid .rpill:not(.rx)').count()) await g.p.locator('.radial.solid .rpill:not(.rx)').first().tap();
+  await g.p.waitForSelector('button:has-text("Apply damage")'); await g.p.locator('button', { hasText: 'Apply damage' }).first().tap();
+  await g.p.waitForSelector('.then-move');
+  assert.match(await g.p.locator('.dm-prompt').innerText(), /moves on/);
+  const ent = await at(g, 'area:entrance'); await g.p.touchscreen.tap(ent.x, ent.y + 20); await g.p.waitForTimeout(600);
+  await g.p.waitForSelector('.then-move', { state: 'detached' });
+  assert.equal(await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).creatures['bw-hall'].area), 'entrance');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});

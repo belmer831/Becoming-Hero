@@ -326,7 +326,21 @@ export function dmActivate(s, creatureId) {
   return s;
 }
 
+// After an attack that "then moves" (Barge): the areas the creature can step into.
+export function thenMoveOptions(s, c) {
+  return connectionsOf(c.area).map((x) => other(x, c.area)).filter((to) => { try { stepCheck(s, c, c.area, to); return true; } catch (_) { return false; } });
+}
+export function dmThenMove(s, to) {
+  const id = s.dm.thenMove; if (!id) fail('Nothing to move.');
+  const c = s.creatures[id];
+  if (!thenMoveOptions(s, c).includes(to)) fail('Pick an adjacent area it can move into.');
+  s.dm.thenMove = null;
+  moveCreature(s, c, to); // the skill says no card is discarded to leave a fight
+  log(s, `${CREATURES[c.type].name} moves to ${AREAS[to].name}.`);
+  return s;
+}
 export function dmEndActivation(s) {
+  if (s.dm.thenMove) fail('Finish the move first: pick an adjacent area.');
   if (s.phase !== 'dm' || !s.dm.active) fail('No creature is active.');
   if (s.pending) fail('Resolve the open roll first.');
   const c = s.creatures[s.dm.active];
@@ -1030,7 +1044,12 @@ export function resolveAttack(s, choices = {}) {
     if (P.opts.ifMovedDraw && h.moved) withRng(s, (rng) => drawCards(s, rng, h, 1));
     if (P.opts.thenMoveWithTargets && P.opts.moveTo) {}
   }
-  if (P.opts.thenMove && P.opts.moveTo && P.attacker.kind === 'creature') moveCreature(s, s.creatures[P.attacker.id], P.opts.moveTo);
+  if (P.opts.thenMove && P.attacker.kind === 'creature') {
+    const c = s.creatures[P.attacker.id];
+    if (P.opts.moveTo) moveCreature(s, c, P.opts.moveTo);
+    // no area picked up front (phone UI): the DM now picks where the creature moves (Barge)
+    else if (c && !c.dead && thenMoveOptions(s, c).length) { s.dm.thenMove = c.id; log(s, `${CREATURES[c.type].name} moves on: pick an adjacent area.`, 'dm'); }
+  }
   if (P.opts.pullIn && P.attacker.kind === 'creature') for (const t of P.targets) if (t.kind === 'hero') { const h = s.heroes[t.id]; h.area = s.creatures[P.attacker.id].area; log(s, `${HEROES[h.id].short} is dragged into ${AREAS[h.area].name}.`); }
   checkWin(s);
   return s;
@@ -1134,6 +1153,7 @@ function activeCreature(s) {
 
 // params: { to, target, area, moveTo }
 export function dmPlayCard(s, uid, params = {}) {
+  if (s.dm.thenMove) fail('Finish the move first: pick an adjacent area.');
   const c = activeCreature(s);
   const cd = s.dm.hand.find((x) => x.uid === uid); if (!cd) fail('Card not in hand.');
   const def = DM_CARDS[cd.key];
@@ -1286,6 +1306,7 @@ export function act(s, a) {
     case 'dmPlayCard': return dmPlayCard(s, a.uid, a.params);
     case 'dmDiscardMove': return dmDiscardMove(s, a.uid, a.to, a.extra);
     case 'dmEndActivation': return dmEndActivation(s);
+    case 'dmThenMove': return dmThenMove(s, a.to);
     case 'dmEndPhase': return dmEndPhase(s);
     case 'dmSummon': return dmSummon(s, a.area);
     case 'manual': return manual(s, a);

@@ -311,3 +311,20 @@ test('enemy knowledge: a creature attacking with Strength dice shows its Strengt
   E.dmPlayCard(s, giveDm(s, 'dmAttack'), { target: 'troll' });
   assert.equal(E.knows(s, 'brewzur', 'str'), true);
 });
+
+test('Barge: after the attack the DM picks an adjacent area and the Brew-zur moves there, no discard to leave the fight', () => {
+  const s = game({ special: 'off' }); only(s, ['bw-hall']);
+  place(s, 'troll', 'hallway'); s.zones.green.active = true; s.doors['d-hall-mead'].open = true;
+  s.phase = 'dm'; s.dm.activationsLeft = 1;
+  E.dmActivate(s, 'bw-hall');
+  E.dmPlayCard(s, giveDm(s, 'slot2'), {}); E.resolveAttack(s);
+  assert.equal(s.dm.thenMove, 'bw-hall', 'waits for the DM to pick where it moves');
+  assert.ok(E.thenMoveOptions(s, s.creatures['bw-hall']).includes('meadWest'));
+  assert.throws(() => E.dmEndActivation(s), /Finish the move/);
+  assert.throws(() => E.dmThenMove(s, 'library'), /adjacent/);
+  const hand = s.dm.hand.length;
+  E.dmThenMove(s, 'meadWest');
+  assert.equal(s.creatures['bw-hall'].area, 'meadWest');
+  assert.equal(s.dm.hand.length, hand, 'no card discarded to leave the fight');
+  assert.equal(s.dm.thenMove, null);
+});

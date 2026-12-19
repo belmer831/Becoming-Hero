@@ -195,7 +195,7 @@ function render() {
   root.append(hud(st));
   dmCamera(st);
   ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets
-    : st.phase === 'dm' ? dmActivateTargets(st) : moveOnTargets(st);
+    : st.phase === 'dm' ? (thenMoveTargets(st) || dmActivateTargets(st)) : moveOnTargets(st);
   ui.dmCue = dmCue(st);
   const mv = ui.map3d && typeof THREE !== 'undefined' && map3dSupported() ? map3dView(st) : mapView(st);
   root.append(mv);
@@ -1283,6 +1283,11 @@ function mapTap(tap) {
   if (tap.kind !== 'creature' || tap.id !== ui.inspect) ui.inspectMore = false;
   ui.inspect = tap.kind === 'creature' ? tap.id : null;
   ui.roomInfo = tap.kind === 'area' && !(ui.radial) ? tap.area : null;
+  // Dungeon Master: after Barge, tap a glowing room to move the creature there
+  if (st.phase === 'dm' && st.dm.thenMove && tap.kind === 'area' && !blockingPanel(st)) {
+    const t = thenMoveTargets(st);
+    if (t && t.has('area:' + tap.area)) { ui.roomInfo = null; dispatch({ type: 'dmThenMove', to: tap.area }); return; }
+  }
   // Dungeon Master: tap a glowing creature to activate it
   if (st.phase === 'dm' && !st.dm.active && tap.kind === 'creature' && !blockingPanel(st)) {
     const t = dmActivateTargets(st);
@@ -1641,6 +1646,7 @@ function dmPrompt(st) {
   const c = ui.dmCue; if (!c) return null;
   if (c.active) {
     const cr = st.creatures[c.active]; if (!cr) return null; const n = st.dm.playsLeft;
+    if (st.dm.thenMove && !st.pending) return h('div', { class: 'dm-prompt active' }, `${CREATURES[st.creatures[st.dm.thenMove].type].name} moves on · tap a glowing room`);
     if (n <= 0 && !st.pending) return h('div', { class: 'dm-prompt done' }, `${CREATURES[cr.type].name} is done · tap End activation`);
     return h('div', { class: 'dm-prompt active' }, `${CREATURES[cr.type].name} is active · ${n} action${n === 1 ? '' : 's'} left`);
   }
@@ -1664,6 +1670,11 @@ function drawCallout(st) {
     h('b', {}, n > 0 ? `+${n} card${n === 1 ? '' : 's'}` : n < 0 ? `−${-n} card${n === -1 ? '' : 's'}` : 'No cards drawn'),
     n < 0 ? h('small', {}, 'Discarded down to the hand limit') : null,
     h('small', {}, `Dungeon Master's hand ${st.dm.hand.length}${lim != null ? ` / limit ${lim}` : ''}`));
+}
+// Barge-style "attack, then move": the rooms the creature can step into glow; tap one
+function thenMoveTargets(st) {
+  const id = st.phase === 'dm' && st.dm.thenMove; if (!id || st.pending) return null;
+  return new Set(E.thenMoveOptions(st, st.creatures[id]).map((a) => 'area:' + a));
 }
 function dmActivateTargets(st) {
   if (st.phase !== 'dm' || st.dm.active || st.dm.activationsLeft <= 0 || blockingPanel(st)) return null;
@@ -1725,7 +1736,7 @@ function dmDock(st, box) {
     return;
   }
   const d = CREATURES[cr.type]; const cap = E.woundCap(st, cr);
-  const spent = st.dm.playsLeft <= 0 && !st.pending;
+  const spent = st.dm.playsLeft <= 0 && !st.pending && !st.dm.thenMove;
   box.append(h('div', { class: 'chip-row' },
     h('button', { class: 'hero-chip dm-chip', onclick: () => { ui.inspect = cr.id; ui.inspectMore = true; render(); } },
       h('span', { class: 'ci-token' }, d.abbr),
@@ -1733,6 +1744,12 @@ function dmDock(st, box) {
         h('small', {}, `${AREAS[cr.area].name} · `, actionPips(st.dm.playsLeft, d.playLimit || 2)))),
     h('button', { class: 'end-turn' + (spent ? ' ready' : ''), onclick: () => dispatch({ type: 'dmEndActivation' }) }, spent ? 'End activation' : 'Done')));
   // all actions used: say so plainly, park the hand, and point at the button that ends the activation
+  if (st.dm.thenMove && !st.pending) {
+    const opts = E.thenMoveOptions(st, st.creatures[st.dm.thenMove]);
+    box.append(h('div', { class: 'dm-spent then-move' }, `${d.name} moves to an adjacent area.`, h('span', {}, 'Tap a glowing room, or pick one:'),
+      h('div', { class: 'tm-opts' }, ...opts.map((a) => h('button', { class: 'fc-opt', onclick: () => dispatch({ type: 'dmThenMove', to: a }) }, AREAS[a].name)))));
+    return;
+  }
   if (spent) box.append(h('div', { class: 'dm-spent' }, `${d.name} has used all ${d.playLimit || 2} actions.`, h('span', {}, 'Tap End activation to finish.')));
   box.append(dmHandFan(st, !spent));
 }

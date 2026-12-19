@@ -692,6 +692,8 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 
 .ci-skill{margin:6px 0}.ci-skill .hc-boxes{gap:6px;margin:3px 0;max-width:260px}.ci-skill .hc-box{padding:2px 6px;border-radius:7px}.ci-skill .hb-val.big{font-size:15px}.ci-skill .hc-box em{font-size:10px}
 .ci-stats{margin:4px 0 2px}
+
+.then-move .tm-opts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px}.then-move .fc-opt{min-height:40px;padding:0 12px}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -6110,7 +6112,21 @@ function dmActivate(s, creatureId) {
   return s;
 }
 
+// After an attack that "then moves" (Barge): the areas the creature can step into.
+function thenMoveOptions(s, c) {
+  return connectionsOf(c.area).map((x) => other(x, c.area)).filter((to) => { try { stepCheck(s, c, c.area, to); return true; } catch (_) { return false; } });
+}
+function dmThenMove(s, to) {
+  const id = s.dm.thenMove; if (!id) fail('Nothing to move.');
+  const c = s.creatures[id];
+  if (!thenMoveOptions(s, c).includes(to)) fail('Pick an adjacent area it can move into.');
+  s.dm.thenMove = null;
+  moveCreature(s, c, to); // the skill says no card is discarded to leave a fight
+  log(s, `${CREATURES[c.type].name} moves to ${AREAS[to].name}.`);
+  return s;
+}
 function dmEndActivation(s) {
+  if (s.dm.thenMove) fail('Finish the move first: pick an adjacent area.');
   if (s.phase !== 'dm' || !s.dm.active) fail('No creature is active.');
   if (s.pending) fail('Resolve the open roll first.');
   const c = s.creatures[s.dm.active];
@@ -6814,7 +6830,12 @@ function resolveAttack(s, choices = {}) {
     if (P.opts.ifMovedDraw && h.moved) withRng(s, (rng) => drawCards(s, rng, h, 1));
     if (P.opts.thenMoveWithTargets && P.opts.moveTo) {}
   }
-  if (P.opts.thenMove && P.opts.moveTo && P.attacker.kind === 'creature') moveCreature(s, s.creatures[P.attacker.id], P.opts.moveTo);
+  if (P.opts.thenMove && P.attacker.kind === 'creature') {
+    const c = s.creatures[P.attacker.id];
+    if (P.opts.moveTo) moveCreature(s, c, P.opts.moveTo);
+    // no area picked up front (phone UI): the DM now picks where the creature moves (Barge)
+    else if (c && !c.dead && thenMoveOptions(s, c).length) { s.dm.thenMove = c.id; log(s, `${CREATURES[c.type].name} moves on: pick an adjacent area.`, 'dm'); }
+  }
   if (P.opts.pullIn && P.attacker.kind === 'creature') for (const t of P.targets) if (t.kind === 'hero') { const h = s.heroes[t.id]; h.area = s.creatures[P.attacker.id].area; log(s, `${HEROES[h.id].short} is dragged into ${AREAS[h.area].name}.`); }
   checkWin(s);
   return s;
@@ -6918,6 +6939,7 @@ function activeCreature(s) {
 
 // params: { to, target, area, moveTo }
 function dmPlayCard(s, uid, params = {}) {
+  if (s.dm.thenMove) fail('Finish the move first: pick an adjacent area.');
   const c = activeCreature(s);
   const cd = s.dm.hand.find((x) => x.uid === uid); if (!cd) fail('Card not in hand.');
   const def = DM_CARDS[cd.key];
@@ -7070,6 +7092,7 @@ function act(s, a) {
     case 'dmPlayCard': return dmPlayCard(s, a.uid, a.params);
     case 'dmDiscardMove': return dmDiscardMove(s, a.uid, a.to, a.extra);
     case 'dmEndActivation': return dmEndActivation(s);
+    case 'dmThenMove': return dmThenMove(s, a.to);
     case 'dmEndPhase': return dmEndPhase(s);
     case 'dmSummon': return dmSummon(s, a.area);
     case 'manual': return manual(s, a);
@@ -7274,7 +7297,7 @@ function dmCardText(s, card) {
   return { name: sk.name, text: sk.text, attack: sk.kind === 'attack' ? sk : null };
 }
 
-const E = { RuleError, createGame, log, statsOf, woundCap, armourOf, knows, heroSpecials, runesFor, specialSucceeds, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, dmEndActivation, dmEndPhase, dmSummon, revealArea, checkActivation, discardFor, answerPrompt, useConsumable, buyCard, trainOut, helterSkelter, tradeIn, playCard, continueMove, stopMove, diceCount, specialOf, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
+const E = { RuleError, createGame, log, statsOf, woundCap, armourOf, knows, heroSpecials, runesFor, specialSucceeds, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, thenMoveOptions, dmThenMove, dmEndActivation, dmEndPhase, dmSummon, revealArea, checkActivation, discardFor, answerPrompt, useConsumable, buyCard, trainOut, helterSkelter, tradeIn, playCard, continueMove, stopMove, diceCount, specialOf, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
 // Browser UI. Bundled into one HTML file by build.mjs; engine functions are available on `E`.
 /* global E, VARIANTS, defaultVariants, HEROES, HERO_ORDER, CREATURES, HERO_CARDS, DM_CARDS, GEAR, STORY_GEAR, DUNGEON_POWERS,
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
@@ -7472,7 +7495,7 @@ function render() {
   root.append(hud(st));
   dmCamera(st);
   ui.cardTargets = ui.sheet && ui.sheet.kind === 'card' && st.activeHero && !blockingPanel(st) ? cardOptionsDetailed(st, ui.sheet.uid).targets
-    : st.phase === 'dm' ? dmActivateTargets(st) : moveOnTargets(st);
+    : st.phase === 'dm' ? (thenMoveTargets(st) || dmActivateTargets(st)) : moveOnTargets(st);
   ui.dmCue = dmCue(st);
   const mv = ui.map3d && typeof THREE !== 'undefined' && map3dSupported() ? map3dView(st) : mapView(st);
   root.append(mv);
@@ -8560,6 +8583,11 @@ function mapTap(tap) {
   if (tap.kind !== 'creature' || tap.id !== ui.inspect) ui.inspectMore = false;
   ui.inspect = tap.kind === 'creature' ? tap.id : null;
   ui.roomInfo = tap.kind === 'area' && !(ui.radial) ? tap.area : null;
+  // Dungeon Master: after Barge, tap a glowing room to move the creature there
+  if (st.phase === 'dm' && st.dm.thenMove && tap.kind === 'area' && !blockingPanel(st)) {
+    const t = thenMoveTargets(st);
+    if (t && t.has('area:' + tap.area)) { ui.roomInfo = null; dispatch({ type: 'dmThenMove', to: tap.area }); return; }
+  }
   // Dungeon Master: tap a glowing creature to activate it
   if (st.phase === 'dm' && !st.dm.active && tap.kind === 'creature' && !blockingPanel(st)) {
     const t = dmActivateTargets(st);
@@ -8918,6 +8946,7 @@ function dmPrompt(st) {
   const c = ui.dmCue; if (!c) return null;
   if (c.active) {
     const cr = st.creatures[c.active]; if (!cr) return null; const n = st.dm.playsLeft;
+    if (st.dm.thenMove && !st.pending) return h('div', { class: 'dm-prompt active' }, `${CREATURES[st.creatures[st.dm.thenMove].type].name} moves on · tap a glowing room`);
     if (n <= 0 && !st.pending) return h('div', { class: 'dm-prompt done' }, `${CREATURES[cr.type].name} is done · tap End activation`);
     return h('div', { class: 'dm-prompt active' }, `${CREATURES[cr.type].name} is active · ${n} action${n === 1 ? '' : 's'} left`);
   }
@@ -8941,6 +8970,11 @@ function drawCallout(st) {
     h('b', {}, n > 0 ? `+${n} card${n === 1 ? '' : 's'}` : n < 0 ? `−${-n} card${n === -1 ? '' : 's'}` : 'No cards drawn'),
     n < 0 ? h('small', {}, 'Discarded down to the hand limit') : null,
     h('small', {}, `Dungeon Master's hand ${st.dm.hand.length}${lim != null ? ` / limit ${lim}` : ''}`));
+}
+// Barge-style "attack, then move": the rooms the creature can step into glow; tap one
+function thenMoveTargets(st) {
+  const id = st.phase === 'dm' && st.dm.thenMove; if (!id || st.pending) return null;
+  return new Set(E.thenMoveOptions(st, st.creatures[id]).map((a) => 'area:' + a));
 }
 function dmActivateTargets(st) {
   if (st.phase !== 'dm' || st.dm.active || st.dm.activationsLeft <= 0 || blockingPanel(st)) return null;
@@ -9002,7 +9036,7 @@ function dmDock(st, box) {
     return;
   }
   const d = CREATURES[cr.type]; const cap = E.woundCap(st, cr);
-  const spent = st.dm.playsLeft <= 0 && !st.pending;
+  const spent = st.dm.playsLeft <= 0 && !st.pending && !st.dm.thenMove;
   box.append(h('div', { class: 'chip-row' },
     h('button', { class: 'hero-chip dm-chip', onclick: () => { ui.inspect = cr.id; ui.inspectMore = true; render(); } },
       h('span', { class: 'ci-token' }, d.abbr),
@@ -9010,6 +9044,12 @@ function dmDock(st, box) {
         h('small', {}, `${AREAS[cr.area].name} · `, actionPips(st.dm.playsLeft, d.playLimit || 2)))),
     h('button', { class: 'end-turn' + (spent ? ' ready' : ''), onclick: () => dispatch({ type: 'dmEndActivation' }) }, spent ? 'End activation' : 'Done')));
   // all actions used: say so plainly, park the hand, and point at the button that ends the activation
+  if (st.dm.thenMove && !st.pending) {
+    const opts = E.thenMoveOptions(st, st.creatures[st.dm.thenMove]);
+    box.append(h('div', { class: 'dm-spent then-move' }, `${d.name} moves to an adjacent area.`, h('span', {}, 'Tap a glowing room, or pick one:'),
+      h('div', { class: 'tm-opts' }, ...opts.map((a) => h('button', { class: 'fc-opt', onclick: () => dispatch({ type: 'dmThenMove', to: a }) }, AREAS[a].name)))));
+    return;
+  }
   if (spent) box.append(h('div', { class: 'dm-spent' }, `${d.name} has used all ${d.playLimit || 2} actions.`, h('span', {}, 'Tap End activation to finish.')));
   box.append(dmHandFan(st, !spent));
 }

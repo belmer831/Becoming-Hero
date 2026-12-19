@@ -688,3 +688,5 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 
 .ci-skill{margin:6px 0}.ci-skill .hc-boxes{gap:6px;margin:3px 0;max-width:260px}.ci-skill .hc-box{padding:2px 6px;border-radius:7px}.ci-skill .hb-val.big{font-size:15px}.ci-skill .hc-box em{font-size:10px}
 .ci-stats{margin:4px 0 2px}
+
+.then-move .tm-opts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px}.then-move .fc-opt{min-height:40px;padding:0 12px}
