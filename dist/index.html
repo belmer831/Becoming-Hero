@@ -351,7 +351,7 @@ select,input{font-size:16px}
 .creature-info{position:absolute;z-index:5;left:8px;right:60px;bottom:8px;max-height:46%;display:flex;flex-direction:column;background:linear-gradient(180deg,#f8ecd2,#ead5ab);color:#2a1d10;border:3px solid #6d1f18;border-radius:14px;padding:10px 12px;box-shadow:0 10px 24px rgba(0,0,0,.55);animation:findIn .2s ease-out}
 .creature-info.with-bar{bottom:76px}
 .creature-info.ci-top{top:8px;bottom:auto}
-.creature-info.more{max-height:58%}
+.creature-info.more{max-height:calc(100% - 16px)}.creature-info.more.with-bar{max-height:calc(100% - 92px)}
 .ci-more{margin-left:auto;min-height:32px;padding:0 10px;border-radius:16px;background:transparent;border:1px solid #b89a6a;color:#5b3a10;font-size:13px}
 .ci-head{display:flex;align-items:center;gap:10px}
 .ci-token{flex:none;width:38px;height:38px;border-radius:50%;background:#222;color:#fff;display:grid;place-items:center;font-weight:700;border:3px solid #000}
@@ -689,6 +689,9 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .stat-tile.hidden{border-style:dashed;opacity:.75}.stat-tile.hidden b{color:#8a6a3a}
 .ci-skill{margin:8px 0}.ci-skill .hc-boxes{display:flex;margin:4px 0}.ci-skill.unknown{color:#7a5a30;font-style:italic}
 .dm-float .fc-head .hc-badge{position:static;margin-left:auto;margin-right:8px}
+
+.ci-skill{margin:6px 0}.ci-skill .hc-boxes{gap:6px;margin:3px 0;max-width:260px}.ci-skill .hc-box{padding:2px 6px;border-radius:7px}.ci-skill .hb-val.big{font-size:15px}.ci-skill .hc-box em{font-size:10px}
+.ci-stats{margin:4px 0 2px}
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -9082,11 +9085,14 @@ function enableCardDrag(card, uid) {
           if (c.key !== inArea) continue;
           const t = d.targets.get(c.key); const [ax, ay] = tapPoint(st, t.tap.kind === 'self' ? { kind: 'self' } : t.tap);
           const sp = d.board.screen(ax, ay);
-          if (!best || UNIT_SNAP < best.score) best = { key: c.key, score: UNIT_SNAP, x: sp.x, y: sp.y, sx: ax, sy: ay };
+          if (!best || UNIT_SNAP + 18 < best.score) best = { key: c.key, score: UNIT_SNAP + 18, x: sp.x, y: sp.y, sx: ax, sy: ay };
         } else {
           const sp = d.board.screen(c.x, c.y);
           const dist = c.key === onObj ? 0 : Math.hypot(sp.x - x, sp.y - y);
-          if (dist < UNIT_SNAP && (!best || dist < best.score)) best = { key: c.key, score: dist, x: sp.x, y: sp.y, sx: c.x, sy: c.y };
+          // hysteresis: the target already held lets go a little further out, so a finger hovering on the
+          // edge does not flicker between the doorway and the room (Brent's up-and-down glitch)
+          const reach = d.snap && d.snap.key === c.key ? UNIT_SNAP + 18 : UNIT_SNAP;
+          if (dist < reach && (!best || dist < best.score)) best = { key: c.key, score: dist, x: sp.x, y: sp.y, sx: c.x, sy: c.y };
         }
       }
       return best;
@@ -9118,7 +9124,12 @@ function enableCardDrag(card, uid) {
           drag.holder.append(pv); clampRadial(pv, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
           drag.preview = pv;
         }
-      } else if (sn && drag.preview) { drag.preview.style.left = sn.x + 'px'; drag.preview.style.top = sn.y + 'px'; }
+      } else if (sn && drag.preview && (Math.abs(sn.x - drag.snap.x) > 2 || Math.abs(sn.y - drag.snap.y) > 2)) {
+        // same target but it moved on screen: follow it and keep it inside the screen
+        drag.preview.style.left = sn.x + 'px'; drag.preview.style.top = sn.y + 'px';
+        clampRadial(drag.preview, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+      }
+      window.bhDragSwitches = (window.bhDragSwitches || 0) + ((sn && sn.key) !== (drag.snap && drag.snap.key) ? 1 : 0);
       drag.snap = sn;
     };
     const up = () => {
@@ -9277,7 +9288,7 @@ function creatureInfo(st) {
       h('div', { class: 'ci-title' }, h('b', {}, d.name), h('small', {}, `${c.asleep ? 'Asleep · ' : ''}${d.boss ? 'Boss · ' : ''}${AREAS[c.area].name}`)),
       h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
     creatureStatTiles(st, c, known),
-    h('div', { class: 'ci-stats' }, hk ? h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`) : h('span', { class: 'ci-hint' }, known ? '' : 'Not sized up yet'),
+    h('div', { class: 'ci-stats' }, h('span', { class: 'ci-hint' }, known ? '' : 'Not sized up yet'),
       h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : known ? 'Skills & lore ▾' : 'What do we know? ▾')),
     more ? h('div', { class: 'ci-body' },
       d.description ? h('p', { class: 'ci-desc' }, d.description) : null,

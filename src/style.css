@@ -347,7 +347,7 @@ select,input{font-size:16px}
 .creature-info{position:absolute;z-index:5;left:8px;right:60px;bottom:8px;max-height:46%;display:flex;flex-direction:column;background:linear-gradient(180deg,#f8ecd2,#ead5ab);color:#2a1d10;border:3px solid #6d1f18;border-radius:14px;padding:10px 12px;box-shadow:0 10px 24px rgba(0,0,0,.55);animation:findIn .2s ease-out}
 .creature-info.with-bar{bottom:76px}
 .creature-info.ci-top{top:8px;bottom:auto}
-.creature-info.more{max-height:58%}
+.creature-info.more{max-height:calc(100% - 16px)}.creature-info.more.with-bar{max-height:calc(100% - 92px)}
 .ci-more{margin-left:auto;min-height:32px;padding:0 10px;border-radius:16px;background:transparent;border:1px solid #b89a6a;color:#5b3a10;font-size:13px}
 .ci-head{display:flex;align-items:center;gap:10px}
 .ci-token{flex:none;width:38px;height:38px;border-radius:50%;background:#222;color:#fff;display:grid;place-items:center;font-weight:700;border:3px solid #000}
@@ -685,3 +685,6 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .stat-tile.hidden{border-style:dashed;opacity:.75}.stat-tile.hidden b{color:#8a6a3a}
 .ci-skill{margin:8px 0}.ci-skill .hc-boxes{display:flex;margin:4px 0}.ci-skill.unknown{color:#7a5a30;font-style:italic}
 .dm-float .fc-head .hc-badge{position:static;margin-left:auto;margin-right:8px}
+
+.ci-skill{margin:6px 0}.ci-skill .hc-boxes{gap:6px;margin:3px 0;max-width:260px}.ci-skill .hc-box{padding:2px 6px;border-radius:7px}.ci-skill .hb-val.big{font-size:15px}.ci-skill .hc-box em{font-size:10px}
+.ci-stats{margin:4px 0 2px}

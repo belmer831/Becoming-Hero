@@ -1808,11 +1808,14 @@ function enableCardDrag(card, uid) {
           if (c.key !== inArea) continue;
           const t = d.targets.get(c.key); const [ax, ay] = tapPoint(st, t.tap.kind === 'self' ? { kind: 'self' } : t.tap);
           const sp = d.board.screen(ax, ay);
-          if (!best || UNIT_SNAP < best.score) best = { key: c.key, score: UNIT_SNAP, x: sp.x, y: sp.y, sx: ax, sy: ay };
+          if (!best || UNIT_SNAP + 18 < best.score) best = { key: c.key, score: UNIT_SNAP + 18, x: sp.x, y: sp.y, sx: ax, sy: ay };
         } else {
           const sp = d.board.screen(c.x, c.y);
           const dist = c.key === onObj ? 0 : Math.hypot(sp.x - x, sp.y - y);
-          if (dist < UNIT_SNAP && (!best || dist < best.score)) best = { key: c.key, score: dist, x: sp.x, y: sp.y, sx: c.x, sy: c.y };
+          // hysteresis: the target already held lets go a little further out, so a finger hovering on the
+          // edge does not flicker between the doorway and the room (Brent's up-and-down glitch)
+          const reach = d.snap && d.snap.key === c.key ? UNIT_SNAP + 18 : UNIT_SNAP;
+          if (dist < reach && (!best || dist < best.score)) best = { key: c.key, score: dist, x: sp.x, y: sp.y, sx: c.x, sy: c.y };
         }
       }
       return best;
@@ -1844,7 +1847,12 @@ function enableCardDrag(card, uid) {
           drag.holder.append(pv); clampRadial(pv, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
           drag.preview = pv;
         }
-      } else if (sn && drag.preview) { drag.preview.style.left = sn.x + 'px'; drag.preview.style.top = sn.y + 'px'; }
+      } else if (sn && drag.preview && (Math.abs(sn.x - drag.snap.x) > 2 || Math.abs(sn.y - drag.snap.y) > 2)) {
+        // same target but it moved on screen: follow it and keep it inside the screen
+        drag.preview.style.left = sn.x + 'px'; drag.preview.style.top = sn.y + 'px';
+        clampRadial(drag.preview, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+      }
+      window.bhDragSwitches = (window.bhDragSwitches || 0) + ((sn && sn.key) !== (drag.snap && drag.snap.key) ? 1 : 0);
       drag.snap = sn;
     };
     const up = () => {
@@ -2003,7 +2011,7 @@ function creatureInfo(st) {
       h('div', { class: 'ci-title' }, h('b', {}, d.name), h('small', {}, `${c.asleep ? 'Asleep · ' : ''}${d.boss ? 'Boss · ' : ''}${AREAS[c.area].name}`)),
       h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
     creatureStatTiles(st, c, known),
-    h('div', { class: 'ci-stats' }, hk ? h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`) : h('span', { class: 'ci-hint' }, known ? '' : 'Not sized up yet'),
+    h('div', { class: 'ci-stats' }, h('span', { class: 'ci-hint' }, known ? '' : 'Not sized up yet'),
       h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : known ? 'Skills & lore ▾' : 'What do we know? ▾')),
     more ? h('div', { class: 'ci-body' },
       d.description ? h('p', { class: 'ci-desc' }, d.description) : null,

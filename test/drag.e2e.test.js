@@ -669,3 +669,24 @@ test('DM: tapping a hand card opens a big readable preview', { skip }, async () 
   await g.p.locator('.dm-float .fc-close').tap(); await g.p.waitForSelector('.dm-float', { state: 'detached' });
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
+
+test('3D drag: a jittery finger on the edge of the first doorway does not flicker between targets', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  const door = await at(g, 'area:hallway');
+  await g.drag(g.basic(), { x: door.x, y: door.y + 60 }, { release: false });
+  // sweep up and down over the doorway; at every height a finger trembling by a few pixels
+  // should change the snapped target at most once (it used to flip on nearly every move)
+  let worst = 0, where = null;
+  for (let dy = -50; dy <= 60; dy += 4) {
+    let flips = 0, last = null;
+    for (let j = 0; j < 8; j++) {
+      await g.touch('touchMove', door.x + ((j % 3) - 1) * 2, door.y + dy + (j % 2 ? 3 : -3));
+      const m = await g.p.evaluate(() => bhMap.marked().snap.join(','));
+      if (last !== null && m !== last) flips++; last = m;
+    }
+    if (flips > worst) { worst = flips; where = dy; }
+  }
+  assert.ok(worst <= 1, `target flips ${worst} times in 8 small moves at ${where}px from the doorway`);
+  await g.touch('touchEnd');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
