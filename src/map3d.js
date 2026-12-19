@@ -798,6 +798,8 @@ function createMap3d() {
     creatures: () => Object.values(st0.creatures || {}).filter((c) => pawns[c.id]).map((c) => ({ id: c.id, type: c.type, area: c.area })),
     props: () => board.children.filter((o) => o.userData.key && o.userData.key.startsWith('prop:')).map((o) => o.userData.key),
     camera: () => (camera === ortho ? 'ortho' : 'persp'),
+    pawnPos: () => Object.fromEntries(Object.entries(pawns).map(([id, p]) => [id, [p.position.x, p.position.y, p.position.z, p.visible ? 1 : 0]])),
+    camPos: () => { const c = camera.position; return [c.x, c.y, c.z, camera === ortho ? camera.zoom : camera.fov]; },
     health: (id) => (pawns[id] && pawns[id].userData.health ? { ...pawns[id].userData.health, shown: !!pawns[id].userData.wound } : null),
     fx: () => fx.length,
     hitting: (id) => !!(pawns[id] && pawns[id].userData.hitAt != null),

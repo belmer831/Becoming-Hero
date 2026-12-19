@@ -188,8 +188,50 @@ function cardFace(def, { bridged, extra } = {}) {
 
 // ------------------------------------------------------------------ render
 
+// render() rebuilds the whole screen. To keep that invisible, anything that was already on screen keeps
+// its animations where they were: an entry animation that had finished does not play again (no re-pop),
+// and a looping glow carries on from the same point instead of jumping back to its start.
+function uiKey(el, counts) {
+  const cls = (el.getAttribute('class') || '').replace(/\b(armed|dragging|picked|on|lit|ready|certain|preview|solid|marked|done|active|rest)\b/g, '').replace(/\s+/g, ' ').trim();
+  const txt = el.childElementCount ? '' : (el.textContent || '').trim().slice(0, 24);
+  const par = el.parentElement ? el.parentElement.getAttribute('class') || el.parentElement.tagName : '';
+  const base = `${el.tagName}.${cls}|${txt}|${par}`;
+  const n = (counts.get(base) || 0) + 1; counts.set(base, n);
+  return base + '#' + n;
+}
+function animState(root) {
+  const out = new Map(); const counts = new Map();
+  for (const el of root.querySelectorAll('*')) {
+    const k = uiKey(el, counts);
+    const anims = el.getAnimations ? el.getAnimations({ subtree: false }).filter((a) => a.animationName) : [];
+    const v = anims.map((a) => ({ n: a.animationName, t: a.currentTime }));
+    if (el.scrollTop || el.scrollLeft) v.scroll = [el.scrollLeft, el.scrollTop]; // a scrolled list stays where it was
+    out.set(k, v);
+  }
+  return out;
+}
+function keepAnimations(root, before) {
+  const counts = new Map();
+  for (const el of root.querySelectorAll('*')) {
+    const k = uiKey(el, counts);
+    if (!before.has(k) || !el.getAnimations) continue;
+    const old = before.get(k);
+    if (old.scroll) { el.scrollLeft = old.scroll[0]; el.scrollTop = old.scroll[1]; }
+    for (const a of el.getAnimations({ subtree: false })) {
+      if (!a.animationName) continue;
+      const o = old.find((x) => x.n === a.animationName);
+      try {
+        if (o && o.t != null) a.currentTime = o.t;
+        else if (!o && Number.isFinite(a.effect.getComputedTiming().iterations)) a.finish();
+      } catch (_) { /* an animation that cannot be moved just plays */ }
+    }
+  }
+}
+ui.afterRender = [];
 function render() {
-  const root = $('#app'); root.innerHTML = ''; root.className = 'play';
+  const root = $('#app');
+  const before = root.childElementCount ? animState(root) : null;
+  root.innerHTML = ''; root.className = 'play';
   const st = s();
   ui.dmSees = ui.dmEyes || st.phase === 'dm'; // the Dungeon Master's turn shows the whole level
   root.append(hud(st));
@@ -212,6 +254,9 @@ function render() {
     if (show.length) root.append(sunStage(st, show));
     else if (fresh.length) ui.sunSeen = st.sunSeq;
   }
+  // layout fix-ups that need sizes run now, before the browser paints, so nothing shows in the wrong place for a frame
+  const jobs = ui.afterRender; ui.afterRender = []; for (const f of jobs) try { f(); } catch (e) { console.error(e); }
+  if (before) keepAnimations(root, before);
 }
 
 function topBar(st) {
@@ -2042,12 +2087,24 @@ function creatureInfo(st) {
       ...(known ? (d.skills || []).map((sk) => h('div', { class: 'ci-skill' }, h('b', {}, sk.name), sk.kind === 'attack' ? damageLine(st, sk, stt.str) : null, h('span', {}, ` ${cardText(st, sk.text || '')}`))) : [h('p', { class: 'ci-skill unknown' }, `${(d.skills || []).length} skills, unknown.`)]),
       lore ? h('p', { class: 'ci-lore' }, '👁 ', lore) : null,
       known ? null : h('p', { class: 'ci-hint' }, 'Size it up to learn its stats and skills: drag any card onto it from its area and pick “size up”.')) : null);
-  // sit on the half of the map away from the creature, so it and its action pills stay in view
-  requestAnimationFrame(() => {
-    const wrap = box.parentElement; const pos = ui.board && ui.board.live() && ui.board.unitAt(c.id);
-    if (!pos || !wrap) return;
-    const t = ui.board.screen(pos[0], pos[1]); const w = wrap.getBoundingClientRect();
-    if (t.y > w.top + w.height * 0.45) box.classList.add('ci-top');
+  // Sit on the half of the map away from the creature, so it and its action pills stay in view. Decided before
+  // the first paint and kept while the same creature is shown, so the card never hops;
+  // when it grows or shrinks (Skills & lore), slide it to its new place instead of letting it jump.
+  const keep = ui.ciTop && ui.ciTop.id === c.id && ui.ciTop.area === c.area;
+  if (keep && ui.ciTop.top) box.classList.add('ci-top');
+  ui.afterRender.push(() => {
+    if (!keep) {
+      const wrap = box.parentElement; const pos = ui.board && ui.board.live() && ui.board.unitAt(c.id);
+      if (pos && wrap) {
+        const t = ui.board.screen(pos[0], pos[1]); const w = wrap.getBoundingClientRect();
+        const top = t.y > w.top + w.height * 0.45;
+        if (top) box.classList.add('ci-top');
+        ui.ciTop = { id: c.id, area: c.area, top };
+      }
+    }
+    const r = box.getBoundingClientRect(); const last = ui.ciRect;
+    ui.ciRect = { id: c.id, top: r.top };
+    if (keep && last && last.id === c.id && Math.abs(last.top - r.top) > 2) box.animate([{ transform: `translateY(${last.top - r.top}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
   });
   return box;
 }

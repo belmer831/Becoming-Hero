@@ -735,3 +735,35 @@ test('a downed hero can still make a Basic attack (V1 Rules)', { skip }, async (
   await g.touch('touchEnd');
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
+
+// Frame-by-frame glitch probe (test/glitch-probe.js): plays through the main interactions and fails on
+// anything that flashes, re-pops or hops: an animation restarting on something already on screen,
+// an element blinking out for a few frames, the enemy card or the map lurching.
+test('no graphical hiccups: nothing re-pops, blinks or lurches through a hero turn and a DM turn', { skip }, async () => {
+  const fs = await import('node:fs');
+  const g = await openGame({ flat: false, seed: 10 });
+  await g.p.addScriptTag({ content: fs.readFileSync(path.join(root, 'test/glitch-probe.js'), 'utf8') });
+  const mark = (m) => g.p.evaluate((m) => __glitch.mark(m), m);
+  await g.p.evaluate(() => __glitch.start());
+  await mark('move'); await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  await mark('enemy info'); const bw = await at(g, 'creature:bw-hall');
+  for (let i = 0; i < 2 && !(await g.p.locator('.creature-info').count()); i++) { await g.p.touchscreen.tap(bw.x, bw.y); await g.p.waitForTimeout(500); }
+  await g.p.locator('.ci-more').tap(); await g.p.waitForTimeout(400);
+  await mark('card preview while info open'); await g.p.locator('.hand-fan .hcard').first().tap(); await g.p.waitForTimeout(500);
+  await g.p.locator('.fc-close').tap(); await g.p.waitForTimeout(300);
+  await mark('attack'); await g.drag(g.p.locator('.hand-fan .hcard').first(), await at(g, 'creature:bw-hall'));
+  if (await g.p.locator('.radial.solid .rpill:not(.rx)').count()) await g.p.locator('.radial.solid .rpill:not(.rx)').first().tap();
+  await g.p.waitForTimeout(900);
+  if (await g.p.locator('button', { hasText: 'Apply damage' }).count()) await g.p.locator('button', { hasText: 'Apply damage' }).first().tap();
+  await g.p.waitForTimeout(1500);
+  await mark('dm turn'); await g.p.locator('.end-turn').tap(); await g.p.waitForTimeout(500);
+  if (await g.p.locator('.stage-bg').count()) await g.p.locator('.stage-bg').tap();
+  await g.p.waitForSelector('.dm-chip'); await settle(g);
+  await mark('dm activate'); const bw2 = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw2.x, bw2.y); await settle(g);
+  await mark('dm card preview'); if (await g.p.locator('.hand-fan .hcard.dmcard').count()) await g.p.locator('.hand-fan .hcard.dmcard').first().tap(); await g.p.waitForTimeout(400);
+  if (await g.p.locator('.fc-close').count()) await g.p.locator('.fc-close').tap(); await g.p.waitForTimeout(300);
+  const issues = await g.p.evaluate(() => __glitch.stop());
+  const bad = issues.filter((i) => i.kind !== 'jump' || /ci-head|map-wrap|map-fab/.test(i.key));
+  assert.deepEqual(bad.map((i) => `${i.at}: ${i.kind} ${i.key.slice(0, 60)} ${i.anim || i.px || ''}`), []);
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
