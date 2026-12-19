@@ -717,3 +717,21 @@ test('the hero picker shows each hero\'s cards, and marks a downed hero', { skip
   assert.ok(t.includes('Downed · plays 1 of 2'), t.join('|'));
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
+
+test('a downed hero can still make a Basic attack (V1 Rules)', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); const t = s.heroes.troll; t.downed = true; t.wounds = 4; t.played = 0; t.hand = [{ uid: 9100, key: 'basic' }]; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hcard'); await settle(g);
+  await g.drag(g.basic(), await at(g, 'creature:bw-hall'));
+  if (await g.p.locator('.radial.solid .rpill', { hasText: 'Attack' }).count()) await g.p.locator('.radial.solid .rpill', { hasText: 'Attack' }).tap();
+  await g.p.waitForTimeout(500);
+  assert.ok(await g.p.locator('button', { hasText: 'Apply damage' }).count(), 'the attack roll opens');
+  // any other attack card says why it can't be played
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.pending = null; const t = s.heroes.troll; t.played = 0; t.hand = [{ uid: 9101, key: 'thrash' }]; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hcard'); await settle(g);
+  await g.drag(g.p.locator('.hand-fan .hcard').first(), await at(g, 'creature:bw-hall'), { release: false });
+  assert.match(await g.p.locator('.drag-why').innerText(), /downed: only a Basic attack/);
+  await g.touch('touchEnd');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});

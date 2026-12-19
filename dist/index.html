@@ -8859,6 +8859,8 @@ function dragBlockedReason(st, uid, targets) {
   if (st.phase !== 'hero' || !st.activeHero) return '';
   const c = st.heroes[st.activeHero].hand.find((x) => x.uid === uid); if (!c) return '';
   const def = HERO_CARDS[c.key];
+  // V1 Rules: a downed hero plays one card, and only to move, investigate, disarm or make a Basic attack
+  if (st.heroes[st.activeHero].downed && !['basic', 'move'].includes(def.impl.kind)) return `${HEROES[st.activeHero].short} is downed: only a Basic attack or a move can be played (V1 Rules). This card can still be discarded to move, investigate or disarm.`;
   if (def.impl.kind === 'revive') {
     const down = Object.values(st.heroes).filter((x) => x.downed && x.id !== st.activeHero);
     if (!down.length) return 'No one is down. Revive brings back a downed ally in your area.';
