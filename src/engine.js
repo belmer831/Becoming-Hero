@@ -220,9 +220,12 @@ function endGame(s, winner, text, how = null) {
 
 // ------------------------------------------------------------------ turn flow
 
+// Under the "skip" variant a downed hero sits out until revived; V1 Rules lets them take a 1-card turn.
+const sitsOut = (s, id) => s.variants.downedTurns === 'skip' && s.heroes[id].downed;
+const roundDone = (s) => HERO_ORDER.every((id) => s.acted.includes(id) || sitsOut(s, id));
 export function eligibleHeroes(s) {
   if (s.phase !== 'hero' || s.activeHero) return [];
-  const left = HERO_ORDER.filter((id) => !s.acted.includes(id));
+  const left = HERO_ORDER.filter((id) => !s.acted.includes(id) && !sitsOut(s, id));
   if (s.variants.turnOrder === 'fixed') return left.slice(0, 1);
   return left;
 }
@@ -272,7 +275,7 @@ export function endHeroTurn(s, id, discardUids = []) {
   if (s.result) return s;
   const mode = s.variants.turnOrder;
   if (mode === 'round') {
-    if (s.acted.length >= HERO_ORDER.length) beginDmPhase(s, 'all');
+    if (roundDone(s)) beginDmPhase(s, 'all');
   } else {
     beginDmPhase(s, 1);
   }
@@ -360,7 +363,7 @@ export function dmEndPhase(s) {
   if (!(s.dm.activatedThisPhase || []).length) s.dm.last = null;
   s.dm.activatedThisPhase = [];
   s.phase = 'hero';
-  if (s.acted.length >= HERO_ORDER.length) newRound(s);
+  if (roundDone(s)) newRound(s);
   return s;
 }
 

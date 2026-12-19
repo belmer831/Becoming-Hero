@@ -328,3 +328,15 @@ test('Barge: after the attack the DM picks an adjacent area and the Brew-zur mov
   assert.equal(s.dm.hand.length, hand, 'no card discarded to leave the fight');
   assert.equal(s.dm.thenMove, null);
 });
+
+test('downed heroes: V1 lets them take a 1-card turn; the "skip" variant sits them out and the round still ends', () => {
+  const s = game(); only(s, ['bw-hall']);
+  s.heroes.thief.downed = true;
+  assert.ok(E.eligibleHeroes(s).includes('thief'), 'V1 Rules: downed heroes still take a turn');
+  s.variants.downedTurns = 'skip';
+  assert.ok(!E.eligibleHeroes(s).includes('thief'), 'skip: a downed hero cannot be picked');
+  s.variants.turnOrder = 'round';
+  E.startHeroTurn(s, 'troll'); E.endHeroTurn(s, 'troll');
+  E.startHeroTurn(s, 'wizard'); E.endHeroTurn(s, 'wizard');
+  assert.equal(s.phase, 'dm', 'the round moves on without the downed hero');
+});

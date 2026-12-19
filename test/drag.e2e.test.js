@@ -707,3 +707,13 @@ test('DM: Barge attacks, then the DM taps a glowing room and the Brew-zur moves 
   assert.equal(await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).creatures['bw-hall'].area), 'entrance');
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
+
+test('the hero picker shows each hero\'s cards, and marks a downed hero', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.activeHero = null; s.heroes.thief.downed = true; s.heroes.thief.hand = s.heroes.thief.hand.slice(0, 2); localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hero-pick');
+  const t = await g.p.locator('.hero-pick .pick-cards').allInnerTexts();
+  assert.ok(t.includes('3 cards'), t.join('|'));
+  assert.ok(t.includes('Downed · plays 1 of 2'), t.join('|'));
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});

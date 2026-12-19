@@ -104,6 +104,14 @@ export const VARIANTS = {
       v1:    { label: 'Safe below 4, wakes on 4-6', source: 'V1 Rules.docx' },
     },
   },
+  downedTurns: {
+    label: 'Downed heroes',
+    default: 'v1',
+    options: {
+      v1:   { label: 'Take a turn with 1 card: move, investigate, disarm or Basic attack', source: 'V1 Rules.docx' },
+      skip: { label: 'Sit out until revived', source: "Prototype option, Dec 19 2026 (Brent's question)" },
+    },
+  },
   investigateRange: {
     label: 'Which areas you can investigate',
     default: 'here',

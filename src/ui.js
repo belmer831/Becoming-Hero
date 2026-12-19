@@ -1123,6 +1123,11 @@ function creatureStatTiles(st, c, known) {
   tiles.push(tile('Actions', q(CREATURES[c.type].playLimit || 2), 'per activation'));
   return h('div', { class: 'stat-tiles ci-tiles' + (known ? '' : ' unknown') }, ...tiles);
 }
+// the hero picker: cards in hand (downed heroes may play only one)
+function pickCards(st, u) {
+  const n = u.hand.length;
+  return h('small', { class: 'pick-cards' + (u.downed ? ' downed' : '') }, u.downed ? `Downed · plays 1 of ${n}` : `${n} card${n === 1 ? '' : 's'}`);
+}
 function hearts(st, u) {
   const cap = E.woundCap(st, u); const left = Math.max(0, cap - u.wounds);
   return h('span', { class: 'hearts', title: `${left} of ${cap} health left` }, '♥'.repeat(left), h('span', { class: 'lost-h' }, '♥'.repeat(cap - left)));
@@ -1201,7 +1206,7 @@ function dock(st) {
     const el = E.eligibleHeroes(st);
     box.append(h('div', { class: 'dock-title' }, 'Whose turn?'),
       h('div', { class: 'turn-picks' }, ...el.map((id) => h('button', { class: 'hero-pick', style: `border-color:${HEROES[id].color}`, onclick: () => { ui.armed = null; dispatch({ type: 'startHeroTurn', hero: id }); } },
-        html(portraitSvg(id, 64)), h('b', {}, HEROES[id].short), hearts(st, st.heroes[id])))));
+        html(portraitSvg(id, 64)), h('b', {}, HEROES[id].short), hearts(st, st.heroes[id]), pickCards(st, st.heroes[id])))));
     return box;
   }
   const id = st.activeHero; const hero = st.heroes[id]; const stt = E.statsOf(st, hero);
