@@ -85,6 +85,14 @@ export const armourOf = (s, u) => (u && u.type ? CREATURES[u.type].armour || 0 :
 // What the heroes know about a kind of creature. Sizing one up teaches everything (stats and skills);
 // fighting teaches one stat at a time: Strength when it attacks with Strength dice, Armour when a hero's
 // hit is cancelled (or not), and its full Health once one of its kind is knocked out.
+// How many of a creature kind's skills the heroes know: all after a full size-up, else by Size Up tier (variant sizeUp 'tiers').
+export function skillsKnown(s, type) {
+  const n = (CREATURES[type].skills || []).length;
+  if (s.journal && s.journal[type]) return n;
+  const lvl = (s.sizeUp && s.sizeUp[type]) || 0;
+  return lvl >= 3 ? n : lvl === 2 ? Math.min(1, n) : 0;
+}
+export const sizeUpLevel = (s, type) => (s.journal && s.journal[type] ? 3 : (s.sizeUp && s.sizeUp[type]) || 0);
 export const knows = (s, type, field) => !!(s.journal && s.journal[type]) || !!(s.know && s.know[type] && s.know[type][field]);
 const STAT_WORD = { str: 'Strength', armour: 'Armour', health: 'Health' };
 function learn(s, type, field, value) {
@@ -572,7 +580,19 @@ function investigate(s, h, params) {
   if (params.creature) {
     const c = s.creatures[params.creature];
     if (!c || c.area !== h.area) fail('Investigate a creature in your area.');
-    s.journal[c.type] = true; s.know = s.know || {}; s.know[c.type] = { str: true, armour: true, health: true };
+    s.know = s.know || {}; s.know[c.type] = { str: true, armour: true, health: true };
+    if (s.variants.sizeUp === 'tiers') {
+      s.sizeUp = s.sizeUp || {}; const lvl = s.sizeUp[c.type] || 0; const nm = CREATURES[c.type].name;
+      if (lvl >= 3) { log(s, `There is nothing more to learn about the ${nm}.`, 'story'); return; }
+      s.sizeUp[c.type] = lvl + 1;
+      const sk = CREATURES[c.type].skills || [];
+      if (lvl === 0) log(s, ENEMY_LORE[c.type].text, 'story');
+      else if (lvl === 1) log(s, sk[0] ? `Sized up the ${nm} (2 of 3): it can use ${sk[0].name}. ${sk[0].text || ''}` : `Sized up the ${nm} (2 of 3).`, 'story');
+      else log(s, `Sized up the ${nm} (3 of 3): ${sk.slice(1).map((x) => x.name).join(', ') || 'no other skills'}. Heroes now roll one extra die against every ${nm}.`, 'story');
+      addFinding(s, { kind: 'lore', type: c.type, area: c.area, hero: h.id, lines: [s.log[s.log.length - 1].text] });
+      return;
+    }
+    s.journal[c.type] = true;
     log(s, ENEMY_LORE[c.type].text, 'story');
     addFinding(s, { kind: 'lore', type: c.type, area: c.area, hero: h.id, lines: [ENEMY_LORE[c.type].text] });
     return;
@@ -583,6 +603,10 @@ function investigate(s, h, params) {
   if (area !== h.area && !hasLOS(s, h.area, area)) {
     const c = connectionBetween(h.area, area);
     if (!c || (c.door && s.doors[c.id].hidden)) fail('You can only investigate your area or an adjacent one.');
+    // looking in through a closed door opens it; the hero stays put (Brent, Dec 19). Opening is not stepping through, so the spring trap holds.
+    const d = c.door && s.doors[c.id];
+    if (d && d.locked) fail(`The door to ${AREAS[area].name} is locked, so you can't look in.`);
+    if (d) { d.open = true; log(s, `${HEROES[h.id].short} opens the door to ${AREAS[area].name} and looks in without stepping through.`); checkActivation(s); }
   }
   const roomKey = AREAS[area].room;
   const room = ROOMS[roomKey];
@@ -885,6 +909,8 @@ function heroAttack(s, h, def, spec, p) {
   }
   if (spec.destroyProps) destroyProps(s, spec.targets === 'allInTargetArea' ? p.area : h.area, h, spec.targets === 'allInOwnAndAdjacent');
   if (!targets.length) { log(s, 'No enemies to hit.'); return; }
+  // fully sized up (tier 3): one extra die when every target is of a mastered kind
+  if (s.variants.sizeUp === 'tiers' && targets.every((t) => ((s.sizeUp || {})[t.type] || 0) >= 3)) { dice++; log(s, `+1 die: the Heroes know the ${CREATURES[targets[0].type].name}'s weak spots.`); }
   rollAttack(s, { kind: 'hero', id: h.id }, targets.map((t) => ({ kind: 'creature', id: t.id })), { base: spec.base, dice, spell: !!spec.spell, ignoreHealth: !!spec.ignoreHealth, onHit: spec.onHit, onKill: spec.onKill, ifMovedDraw: spec.ifMovedDraw, extraSpecial: (def.keywords || []).includes('Extra Special'), cardName: def.name, thenMoveWithTargets: spec.thenMoveWithTargets });
 }
 const cardKeyOf = (def) => Object.keys(HERO_CARDS).find((k) => HERO_CARDS[k] === def);

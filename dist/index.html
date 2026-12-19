@@ -5086,6 +5086,14 @@ const VARIANTS = {
       here:  { label: 'Only the area you are in', source: 'Prototype option, Dec 19 2026' },
     },
   },
+  sizeUp: {
+    label: 'Sizing up an enemy',
+    default: 'all',
+    options: {
+      all:   { label: 'One look reveals its stats, skills and lore', source: 'Prototype (July script: "Investigate Brew-zur")' },
+      tiers: { label: 'Three looks: 1 stats and lore, 2 its first skill, 3 the rest plus +1 attack die against its kind', source: "Brent's idea, Dec 19 2026 (Bridged: not in the 2014 files)" },
+    },
+  },
   zoneClearHeals: {
     label: 'Clearing a zone heals heroes',
     default: 'off',
@@ -5894,6 +5902,14 @@ const armourOf = (s, u) => (u && u.type ? CREATURES[u.type].armour || 0 : 0);
 // What the heroes know about a kind of creature. Sizing one up teaches everything (stats and skills);
 // fighting teaches one stat at a time: Strength when it attacks with Strength dice, Armour when a hero's
 // hit is cancelled (or not), and its full Health once one of its kind is knocked out.
+// How many of a creature kind's skills the heroes know: all after a full size-up, else by Size Up tier (variant sizeUp 'tiers').
+function skillsKnown(s, type) {
+  const n = (CREATURES[type].skills || []).length;
+  if (s.journal && s.journal[type]) return n;
+  const lvl = (s.sizeUp && s.sizeUp[type]) || 0;
+  return lvl >= 3 ? n : lvl === 2 ? Math.min(1, n) : 0;
+}
+const sizeUpLevel = (s, type) => (s.journal && s.journal[type] ? 3 : (s.sizeUp && s.sizeUp[type]) || 0);
 const knows = (s, type, field) => !!(s.journal && s.journal[type]) || !!(s.know && s.know[type] && s.know[type][field]);
 const STAT_WORD = { str: 'Strength', armour: 'Armour', health: 'Health' };
 function learn(s, type, field, value) {
@@ -6381,7 +6397,19 @@ function investigate(s, h, params) {
   if (params.creature) {
     const c = s.creatures[params.creature];
     if (!c || c.area !== h.area) fail('Investigate a creature in your area.');
-    s.journal[c.type] = true; s.know = s.know || {}; s.know[c.type] = { str: true, armour: true, health: true };
+    s.know = s.know || {}; s.know[c.type] = { str: true, armour: true, health: true };
+    if (s.variants.sizeUp === 'tiers') {
+      s.sizeUp = s.sizeUp || {}; const lvl = s.sizeUp[c.type] || 0; const nm = CREATURES[c.type].name;
+      if (lvl >= 3) { log(s, `There is nothing more to learn about the ${nm}.`, 'story'); return; }
+      s.sizeUp[c.type] = lvl + 1;
+      const sk = CREATURES[c.type].skills || [];
+      if (lvl === 0) log(s, ENEMY_LORE[c.type].text, 'story');
+      else if (lvl === 1) log(s, sk[0] ? `Sized up the ${nm} (2 of 3): it can use ${sk[0].name}. ${sk[0].text || ''}` : `Sized up the ${nm} (2 of 3).`, 'story');
+      else log(s, `Sized up the ${nm} (3 of 3): ${sk.slice(1).map((x) => x.name).join(', ') || 'no other skills'}. Heroes now roll one extra die against every ${nm}.`, 'story');
+      addFinding(s, { kind: 'lore', type: c.type, area: c.area, hero: h.id, lines: [s.log[s.log.length - 1].text] });
+      return;
+    }
+    s.journal[c.type] = true;
     log(s, ENEMY_LORE[c.type].text, 'story');
     addFinding(s, { kind: 'lore', type: c.type, area: c.area, hero: h.id, lines: [ENEMY_LORE[c.type].text] });
     return;
@@ -6392,6 +6420,10 @@ function investigate(s, h, params) {
   if (area !== h.area && !hasLOS(s, h.area, area)) {
     const c = connectionBetween(h.area, area);
     if (!c || (c.door && s.doors[c.id].hidden)) fail('You can only investigate your area or an adjacent one.');
+    // looking in through a closed door opens it; the hero stays put (Brent, Dec 19). Opening is not stepping through, so the spring trap holds.
+    const d = c.door && s.doors[c.id];
+    if (d && d.locked) fail(`The door to ${AREAS[area].name} is locked, so you can't look in.`);
+    if (d) { d.open = true; log(s, `${HEROES[h.id].short} opens the door to ${AREAS[area].name} and looks in without stepping through.`); checkActivation(s); }
   }
   const roomKey = AREAS[area].room;
   const room = ROOMS[roomKey];
@@ -6694,6 +6726,8 @@ function heroAttack(s, h, def, spec, p) {
   }
   if (spec.destroyProps) destroyProps(s, spec.targets === 'allInTargetArea' ? p.area : h.area, h, spec.targets === 'allInOwnAndAdjacent');
   if (!targets.length) { log(s, 'No enemies to hit.'); return; }
+  // fully sized up (tier 3): one extra die when every target is of a mastered kind
+  if (s.variants.sizeUp === 'tiers' && targets.every((t) => ((s.sizeUp || {})[t.type] || 0) >= 3)) { dice++; log(s, `+1 die: the Heroes know the ${CREATURES[targets[0].type].name}'s weak spots.`); }
   rollAttack(s, { kind: 'hero', id: h.id }, targets.map((t) => ({ kind: 'creature', id: t.id })), { base: spec.base, dice, spell: !!spec.spell, ignoreHealth: !!spec.ignoreHealth, onHit: spec.onHit, onKill: spec.onKill, ifMovedDraw: spec.ifMovedDraw, extraSpecial: (def.keywords || []).includes('Extra Special'), cardName: def.name, thenMoveWithTargets: spec.thenMoveWithTargets });
 }
 const cardKeyOf = (def) => Object.keys(HERO_CARDS).find((k) => HERO_CARDS[k] === def);
@@ -7359,7 +7393,7 @@ function dmCardText(s, card) {
   return { name: sk.name, text: sk.text, attack: sk.kind === 'attack' ? sk : null };
 }
 
-const E = { RuleError, createGame, log, statsOf, woundCap, armourOf, knows, heroSpecials, runesFor, specialSucceeds, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, thenMoveOptions, dmThenMove, dmEndActivation, blackSpotZones, dmPlayPower, dmEndPhase, dmSummon, revealArea, checkActivation, discardFor, answerPrompt, useConsumable, buyCard, trainOut, helterSkelter, tradeIn, playCard, continueMove, stopMove, diceCount, specialOf, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
+const E = { RuleError, createGame, log, statsOf, woundCap, armourOf, skillsKnown, sizeUpLevel, knows, heroSpecials, runesFor, specialSucceeds, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, thenMoveOptions, dmThenMove, dmEndActivation, blackSpotZones, dmPlayPower, dmEndPhase, dmSummon, revealArea, checkActivation, discardFor, answerPrompt, useConsumable, buyCard, trainOut, helterSkelter, tradeIn, playCard, continueMove, stopMove, diceCount, specialOf, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
 // Browser UI. Bundled into one HTML file by build.mjs; engine functions are available on `E`.
 /* global E, VARIANTS, defaultVariants, HEROES, HERO_ORDER, CREATURES, HERO_CARDS, DM_CARDS, GEAR, STORY_GEAR, DUNGEON_POWERS,
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
@@ -8825,7 +8859,7 @@ function sheetFor(st, sh) {
       const { options, why } = contextOptions(st, sh.tap);
       const body = options.length ? optionList(st, options) : h('p', { class: 'muted' }, why || 'Nothing your cards can do there right now.');
       const extra = [];
-      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || st.journal?.[c.type] ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : `Not sized up yet · ${foeWounds(st, c)}`)); }
+      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || E.sizeUpLevel(st, c.type) >= 1 ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : `Not sized up yet · ${foeWounds(st, c)}`)); }
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
     case 'card': return floatingCard(st, sh.uid);
@@ -9460,7 +9494,9 @@ function creatureInfo(st) {
   const c = ui.inspect && st.creatures[ui.inspect];
   if (!c || c.dead || !visibleFn(st)(c.area)) { ui.inspect = null; return null; }
   const d = CREATURES[c.type]; const stt = E.statsOf(st, c); const cap = E.woundCap(st, c);
-  const known = ui.dmSees || (st.journal && st.journal[c.type]);
+  const lvl = E.sizeUpLevel(st, c.type); const tiers = st.variants.sizeUp === 'tiers';
+  const known = ui.dmSees || lvl >= 1;
+  const nSk = ui.dmSees ? (d.skills || []).length : E.skillsKnown(st, c.type);
   const lore = known && ENEMY_LORE[c.type] ? ENEMY_LORE[c.type].text : null;
   const hk = known || kn(st, c, 'health');
   const pips = h('span', { class: 'ci-wounds', title: `${c.wounds} of ${cap} wounds` }, ...Array.from({ length: cap }, (_, i) => h('i', { class: i < c.wounds ? 'hit' : '' })));
@@ -9472,13 +9508,15 @@ function creatureInfo(st) {
       h('div', { class: 'ci-title' }, h('b', {}, d.name), h('small', {}, `${c.asleep ? 'Asleep · ' : ''}${d.boss ? 'Boss · ' : ''}${AREAS[c.area].name}`)),
       h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
     creatureStatTiles(st, c, known),
-    h('div', { class: 'ci-stats' }, h('span', { class: 'ci-hint' }, known ? '' : 'Not sized up yet'),
+    h('div', { class: 'ci-stats' }, h('span', { class: 'ci-hint' }, known ? (tiers && !ui.dmSees ? `Sized up ${lvl}/3${lvl >= 3 ? ' · +1 attack die' : ''}` : '') : 'Not sized up yet'),
       h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : known ? 'Skills & lore ▾' : 'What do we know? ▾')),
     more ? h('div', { class: 'ci-body' },
       d.description ? h('p', { class: 'ci-desc' }, d.description) : null,
-      ...(known ? (d.skills || []).map((sk) => h('div', { class: 'ci-skill' }, h('b', {}, sk.name), sk.kind === 'attack' ? damageLine(st, sk, stt.str) : null, h('span', {}, ` ${cardText(st, sk.text || '')}`))) : [h('p', { class: 'ci-skill unknown' }, `${(d.skills || []).length} skills, unknown.`)]),
+      ...(d.skills || []).slice(0, nSk).map((sk) => h('div', { class: 'ci-skill' }, h('b', {}, sk.name), sk.kind === 'attack' ? damageLine(st, sk, stt.str) : null, h('span', {}, ` ${cardText(st, sk.text || '')}`))),
+      (d.skills || []).length > nSk ? h('p', { class: 'ci-skill unknown' }, nSk ? `${(d.skills || []).length - nSk} more skill${(d.skills || []).length - nSk === 1 ? '' : 's'}, unknown.` : `${(d.skills || []).length} skills, unknown.`) : null,
       lore ? h('p', { class: 'ci-lore' }, '👁 ', lore) : null,
-      known ? null : h('p', { class: 'ci-hint' }, 'Size it up to learn its stats and skills: drag any card onto it from its area and pick “size up”.')) : null);
+      !known ? h('p', { class: 'ci-hint' }, tiers ? 'Size it up to learn its stats (then again for its skills): drag any card onto it from its area and pick “size up”.' : 'Size it up to learn its stats and skills: drag any card onto it from its area and pick “size up”.')
+        : tiers && !ui.dmSees && lvl < 3 ? h('p', { class: 'ci-hint' }, lvl === 1 ? 'Size it up again to learn its first skill.' : 'Size it up once more to learn the rest and roll +1 die against its kind.') : null) : null);
   // Sit on the half of the map away from the creature, so it and its action pills stay in view. Decided before
   // the first paint and kept while the same creature is shown, so the card never hops;
   // when it grows or shrinks (Skills & lore), slide it to its new place instead of letting it jump.

@@ -329,7 +329,7 @@ test('investigate: by default your area or an adjacent one through an open door 
   assert.ok(s.investigated[AREAS.hallway.room] >= 1);
 });
 
-test('investigate: the default looks into an adjacent area even through a closed door, without moving (Brent, Dec 19)', () => {
+test('investigate: the default looks into an adjacent area through a closed door, opening it without moving (Brent, Dec 19)', () => {
   const s = game(); only(s, []);
   assert.equal(s.variants.investigateRange, 'adjacent');
   place(s, 'thief', 'entrance');
@@ -337,7 +337,8 @@ test('investigate: the default looks into an adjacent area even through a closed
   assert.equal(s.doors['d-ent-hall'].open, false);
   E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', { area: 'hallway' });
   assert.equal(h.area, 'entrance', 'the hero stays put');
-  assert.equal(s.doors['d-ent-hall'].open, false, 'the door stays shut');
+  assert.equal(s.doors['d-ent-hall'].open, true, 'looking in opens the door (Brent, Dec 19)');
+  assert.ok(s.discovered.hallway, 'and the room beyond is found');
   assert.equal(s.investigated[AREAS.hallway.room], 1);
   assert.match(s.log.map((l) => l.text).join(' '), /spring loaded contraption/, 'peeking at the Hallway already spots the spring trap');
   assert.throws(() => E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', { area: 'meadWest' }), /adjacent/, 'not two areas away');
@@ -351,4 +352,17 @@ test('zones: a creature that wanders into another zone does not wake it; that zo
   assert.equal(s.zones.orange.active, false, 'the Hallway Brew-zur in the west bay does not wake the Mead Hall');
   place(s, 'bw-mc', 'meadWest'); E.checkActivation(s);
   assert.equal(s.zones.orange.active, true, 'a Mead Hall creature in sight does');
+});
+
+test('investigate through a door: the spring trap holds (nobody stepped through); a locked door blocks the look', () => {
+  const s = game(); only(s, []);
+  place(s, 'thief', 'hallway');
+  const h = startTurn(s, 'thief');
+  E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', { area: 'receiving' });
+  assert.equal(h.area, 'hallway');
+  assert.equal(s.doors['d-hall-rec'].open, true);
+  assert.equal(s.doors['d-hall-rec'].springArmed, true, 'still armed');
+  E.answerPrompt(s, 1); // leave the mead
+  s.doors['d-ent-hall'].open = false; s.doors['d-ent-hall'].locked = true;
+  assert.throws(() => E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', { area: 'entrance' }), /locked/);
 });

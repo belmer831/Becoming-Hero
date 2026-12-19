@@ -121,6 +121,14 @@ export const VARIANTS = {
       here:  { label: 'Only the area you are in', source: 'Prototype option, Dec 19 2026' },
     },
   },
+  sizeUp: {
+    label: 'Sizing up an enemy',
+    default: 'all',
+    options: {
+      all:   { label: 'One look reveals its stats, skills and lore', source: 'Prototype (July script: "Investigate Brew-zur")' },
+      tiers: { label: 'Three looks: 1 stats and lore, 2 its first skill, 3 the rest plus +1 attack die against its kind', source: "Brent's idea, Dec 19 2026 (Bridged: not in the 2014 files)" },
+    },
+  },
   zoneClearHeals: {
     label: 'Clearing a zone heals heroes',
     default: 'off',

@@ -362,3 +362,21 @@ test('downed heroes: V1 lets them take a 1-card turn; the "skip" variant sits th
   E.startHeroTurn(s, 'wizard'); E.endHeroTurn(s, 'wizard');
   assert.equal(s.phase, 'dm', 'the round moves on without the downed hero');
 });
+
+test('Size Up tiers (Brent\'s idea, a variant): 1 stats, 2 first skill, 3 the rest and +1 die against that kind', () => {
+  const s = game({ sizeUp: 'tiers' }); only(s, ['bw-hall']);
+  place(s, 'troll', 'hallway'); s.zones.green.active = true;
+  const h = startTurn(s, 'troll');
+  const look = () => E.discardFor(s, 'troll', give(s, 'troll', 'basic'), 'investigate', { creature: 'bw-hall' });
+  assert.equal(E.skillsKnown(s, 'brewzur'), 0);
+  look(); h.played = 0;
+  assert.equal(E.sizeUpLevel(s, 'brewzur'), 1); assert.ok(E.knows(s, 'brewzur', 'str')); assert.equal(E.skillsKnown(s, 'brewzur'), 0);
+  look(); h.played = 0;
+  assert.equal(E.skillsKnown(s, 'brewzur'), 1);
+  look(); h.played = 0;
+  assert.equal(E.skillsKnown(s, 'brewzur'), 2);
+  const before = s.log.length;
+  E.playCard(s, 'troll', give(s, 'troll', 'basic'), { mode: 'attack', target: 'bw-hall', area: 'hallway' });
+  assert.ok(s.log.slice(before).some((l) => /\+1 die/.test(l.text)), 'the extra die is applied');
+  const d = game(); assert.equal(d.variants.sizeUp, 'all', 'default stays one look reveals all');
+});

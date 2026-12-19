@@ -1463,7 +1463,7 @@ function sheetFor(st, sh) {
       const { options, why } = contextOptions(st, sh.tap);
       const body = options.length ? optionList(st, options) : h('p', { class: 'muted' }, why || 'Nothing your cards can do there right now.');
       const extra = [];
-      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || st.journal?.[c.type] ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : `Not sized up yet · ${foeWounds(st, c)}`)); }
+      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || E.sizeUpLevel(st, c.type) >= 1 ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : `Not sized up yet · ${foeWounds(st, c)}`)); }
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
     case 'card': return floatingCard(st, sh.uid);
@@ -2098,7 +2098,9 @@ function creatureInfo(st) {
   const c = ui.inspect && st.creatures[ui.inspect];
   if (!c || c.dead || !visibleFn(st)(c.area)) { ui.inspect = null; return null; }
   const d = CREATURES[c.type]; const stt = E.statsOf(st, c); const cap = E.woundCap(st, c);
-  const known = ui.dmSees || (st.journal && st.journal[c.type]);
+  const lvl = E.sizeUpLevel(st, c.type); const tiers = st.variants.sizeUp === 'tiers';
+  const known = ui.dmSees || lvl >= 1;
+  const nSk = ui.dmSees ? (d.skills || []).length : E.skillsKnown(st, c.type);
   const lore = known && ENEMY_LORE[c.type] ? ENEMY_LORE[c.type].text : null;
   const hk = known || kn(st, c, 'health');
   const pips = h('span', { class: 'ci-wounds', title: `${c.wounds} of ${cap} wounds` }, ...Array.from({ length: cap }, (_, i) => h('i', { class: i < c.wounds ? 'hit' : '' })));
@@ -2110,13 +2112,15 @@ function creatureInfo(st) {
       h('div', { class: 'ci-title' }, h('b', {}, d.name), h('small', {}, `${c.asleep ? 'Asleep · ' : ''}${d.boss ? 'Boss · ' : ''}${AREAS[c.area].name}`)),
       h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
     creatureStatTiles(st, c, known),
-    h('div', { class: 'ci-stats' }, h('span', { class: 'ci-hint' }, known ? '' : 'Not sized up yet'),
+    h('div', { class: 'ci-stats' }, h('span', { class: 'ci-hint' }, known ? (tiers && !ui.dmSees ? `Sized up ${lvl}/3${lvl >= 3 ? ' · +1 attack die' : ''}` : '') : 'Not sized up yet'),
       h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : known ? 'Skills & lore ▾' : 'What do we know? ▾')),
     more ? h('div', { class: 'ci-body' },
       d.description ? h('p', { class: 'ci-desc' }, d.description) : null,
-      ...(known ? (d.skills || []).map((sk) => h('div', { class: 'ci-skill' }, h('b', {}, sk.name), sk.kind === 'attack' ? damageLine(st, sk, stt.str) : null, h('span', {}, ` ${cardText(st, sk.text || '')}`))) : [h('p', { class: 'ci-skill unknown' }, `${(d.skills || []).length} skills, unknown.`)]),
+      ...(d.skills || []).slice(0, nSk).map((sk) => h('div', { class: 'ci-skill' }, h('b', {}, sk.name), sk.kind === 'attack' ? damageLine(st, sk, stt.str) : null, h('span', {}, ` ${cardText(st, sk.text || '')}`))),
+      (d.skills || []).length > nSk ? h('p', { class: 'ci-skill unknown' }, nSk ? `${(d.skills || []).length - nSk} more skill${(d.skills || []).length - nSk === 1 ? '' : 's'}, unknown.` : `${(d.skills || []).length} skills, unknown.`) : null,
       lore ? h('p', { class: 'ci-lore' }, '👁 ', lore) : null,
-      known ? null : h('p', { class: 'ci-hint' }, 'Size it up to learn its stats and skills: drag any card onto it from its area and pick “size up”.')) : null);
+      !known ? h('p', { class: 'ci-hint' }, tiers ? 'Size it up to learn its stats (then again for its skills): drag any card onto it from its area and pick “size up”.' : 'Size it up to learn its stats and skills: drag any card onto it from its area and pick “size up”.')
+        : tiers && !ui.dmSees && lvl < 3 ? h('p', { class: 'ci-hint' }, lvl === 1 ? 'Size it up again to learn its first skill.' : 'Size it up once more to learn the rest and roll +1 die against its kind.') : null) : null);
   // Sit on the half of the map away from the creature, so it and its action pills stay in view. Decided before
   // the first paint and kept while the same creature is shown, so the card never hops;
   // when it grows or shrinks (Skills & lore), slide it to its new place instead of letting it jump.

@@ -66,7 +66,7 @@ async function openGame({ touchAction, flat = true, seed = SEED, investigateRang
   return { ctx, p, errors, drag, touch, area, basic: () => p.locator('.hcard', { hasText: 'Basic' }).first() };
 }
 
-test('drag: by default a card on a closed door can look into the next room without moving (Brent, Dec 19)', { skip }, async () => {
+test('drag: by default a card on a closed door can open it and look in without moving (Brent, Dec 19)', { skip }, async () => {
   const g = await openGame({ investigateRange: 'adjacent' });
   assert.equal(await g.area(), 'The Entrance');
   await g.drag(g.basic(), g.p.locator('.ghost-door').first());
@@ -74,7 +74,7 @@ test('drag: by default a card on a closed door can look into the next room witho
   assert.ok(pills.some((x) => /^Investigate/.test(x)) && pills.some((x) => /^Move/.test(x)), `Move and Investigate on offer (${pills})`);
   await g.p.locator('.radial.solid .rpill', { hasText: 'Investigate' }).tap(); await g.p.waitForTimeout(500);
   assert.equal(await g.area(), 'The Entrance', 'Terrence stays put');
-  assert.equal(await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).doors['d-ent-hall'].open), false, 'the door stays shut');
+  assert.equal(await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).doors['d-ent-hall'].open), true, 'looking in opens the door');
   assert.ok(await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).investigated.hallway === 1));
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
