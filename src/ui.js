@@ -433,7 +433,7 @@ function mapView(st) {
         svg('circle', { cx: x, cy: y, r: 23, fill: 'none', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : hero ? HEROES[u.id].color : '#000', 'stroke-width': picked ? 6 : hero ? 4 : 3 }),
         hero ? null : svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, CREATURES[u.type].abbr),
         (u.wounds ? svg('text', { x: x + 18, y: y - 14, class: 'wound-text' }, '✖' + u.wounds) : null),
-        svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`));
+        svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · ${hero ? `wounds ${u.wounds}/${E.woundCap(st, u)}` : foeWounds(st, u)}`));
       if (ui.tilt) tokEl.querySelectorAll(':scope > svg, :scope > circle:not(.target-ring):not(.pawn-shadow), :scope > text').forEach((el) => el.setAttribute('transform', `translate(0 ${-PAWN_RISE})`));
       g.append(tokEl);
       glide(tokEl, u.id, x, y, seenTokens);
@@ -805,7 +805,7 @@ function combatStage(st, P, preview) {
   // 3. each target: its own dice (if it rolls), what it takes off, the wounds
   P.targets.forEach((t, i) => {
     const u = t.kind === 'hero' ? st.heroes[t.id] : st.creatures[t.id]; const r = preview[i];
-    const row = h('div', { class: 'cs-target' }, h('div', { class: 'cs-say' }, unitName(u), u.type ? h('small', {}, ` · ${u.wounds}/${E.woundCap(st, u)} wounds so far`) : null));
+    const row = h('div', { class: 'cs-target' }, h('div', { class: 'cs-say' }, unitName(u), u.type ? h('small', {}, ` · ${foeWounds(st, u)} so far`) : null));
     if (t.defenseRoll && t.defenseRoll.length) row.append(h('div', { class: 'cs-dice def' }, t.defenseRoll.map((f, j) => h('span', { class: dieCls(f), style: `--d:${j}` }, dieFace(f)))));
     const minus = r.parts.slice(1).map((p) => {
       const m = /^([+-])\s*(\d+)\s*(.*)$/.exec(p);
@@ -1106,13 +1106,18 @@ function heroStatTiles(st, u) {
   tiles.push(tile('Cards', String(E.playLimit(st, u)), 'per turn'));
   return h('div', { class: 'stat-tiles' }, ...tiles);
 }
-// Enemy stats: hidden until a hero sizes this kind of creature up. The DM always sees them.
+// What the heroes know of an enemy (the DM always knows): size-up teaches everything, fighting one stat at a time.
+const kn = (st, c, f) => !!ui.dmSees || E.knows(st, c.type, f);
+// "2/4 wounds" once its Health is known, otherwise just the wounds dealt
+function foeWounds(st, u) { return kn(st, u, 'health') ? `${u.wounds}/${E.woundCap(st, u)} wounds` : `${u.wounds} wound${u.wounds === 1 ? '' : 's'} dealt`; }
+// Enemy stats: hidden until a hero sizes this kind of creature up or learns them in a fight. The DM always sees them.
 function creatureStatTiles(st, c, known) {
   const stt = E.statsOf(st, c); const cap = E.woundCap(st, c); const left = Math.max(0, cap - c.wounds);
-  const q = (v) => (known ? String(v) : '?');
+  const q = (v, f) => (known || (f && kn(st, c, f)) ? String(v) : '?');
+  const hk = known || kn(st, c, 'health');
   const tile = (label, val, note) => h('div', { class: 'stat-tile' + (val === '?' ? ' hidden' : '') }, h('small', {}, label), h('b', {}, val), note ? h('em', {}, note) : null);
-  const tiles = [tile('Strength', q(stt.str), 'dice per attack'), tile('Health', known ? `${left}/${cap}` : '?', known ? 'wounds left' : `${c.wounds} wound${c.wounds === 1 ? '' : 's'} dealt`)];
-  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', q(E.armourOf(st, c)), 'skulls cancelled'));
+  const tiles = [tile('Strength', q(stt.str, 'str'), 'dice per attack'), tile('Health', hk ? `${left}/${cap}` : '?', hk ? 'wounds left' : `${c.wounds} wound${c.wounds === 1 ? '' : 's'} dealt`)];
+  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', q(E.armourOf(st, c), 'armour'), 'skulls cancelled'));
   else if (st.variants.defense === 'block_dodge') tiles.push(tile('Fortitude', q(stt.fort), 'blocks'), tile('Speed', q(stt.speed), 'dodge dice'));
   else if (st.variants.defense === 'fort_roll') tiles.push(tile('Fortitude', q(stt.fort), 'defence dice'));
   tiles.push(tile('Actions', q(CREATURES[c.type].playLimit || 2), 'per activation'));
@@ -1263,7 +1268,7 @@ function contextOptions(st, tap, onlyUid = null) {
 
 function tapTitle(st, tap) {
   const hero = st.heroes[st.activeHero];
-  if (tap.kind === 'creature') { const c = st.creatures[tap.id]; return `${CREATURES[c.type].name}${c.asleep ? ' (asleep)' : ''} · ${c.wounds}/${E.woundCap(st, c)} wounds`; }
+  if (tap.kind === 'creature') { const c = st.creatures[tap.id]; return `${CREATURES[c.type].name}${c.asleep ? ' (asleep)' : ''} · ${foeWounds(st, c)}`; }
   if (tap.kind === 'prop') return `A ${st.props[tap.id].kind}`;
   if (tap.kind === 'hero') return HEROES[tap.id].name;
   if (tap.kind === 'door') return 'A door';
@@ -1392,7 +1397,7 @@ function sheetFor(st, sh) {
       const { options, why } = contextOptions(st, sh.tap);
       const body = options.length ? optionList(st, options) : h('p', { class: 'muted' }, why || 'Nothing your cards can do there right now.');
       const extra = [];
-      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || st.journal?.[c.type] ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : 'Not sized up yet: stats unknown.')); }
+      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || st.journal?.[c.type] ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : `Not sized up yet · ${foeWounds(st, c)}`)); }
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
     case 'card': return floatingCard(st, sh.uid);
@@ -1523,6 +1528,8 @@ function cardWhy(st, uid) {
   return '';
 }
 
+// a creature, prop or door grabs the drop only when the finger is this close (px); elsewhere the room under the finger wins (Brent: smaller hit boxes)
+const UNIT_SNAP = 34;
 // ---- drag a card onto the map: a line and reticle snap to what the card can reach,
 // the actions preview there while you hover, and turn solid when you let go.
 function dragBlockedReason(st, uid, targets) {
@@ -1793,17 +1800,19 @@ function enableCardDrag(card, uid) {
     };
     const snapAt = (d, x, y) => {
       const inArea = d.board.areaAt(x, y);
+      // the finger right on a pawn, prop or door: that's the target
+      const onObj = d.board.objectAt ? d.board.objectAt(x, y) : null;
       let best = null;
       for (const c of d.cands) {
         if (c.kind === 'area') {
           if (c.key !== inArea) continue;
           const t = d.targets.get(c.key); const [ax, ay] = tapPoint(st, t.tap.kind === 'self' ? { kind: 'self' } : t.tap);
           const sp = d.board.screen(ax, ay);
-          if (!best || 60 < best.score) best = { key: c.key, score: 60, x: sp.x, y: sp.y, sx: ax, sy: ay };
+          if (!best || UNIT_SNAP < best.score) best = { key: c.key, score: UNIT_SNAP, x: sp.x, y: sp.y, sx: ax, sy: ay };
         } else {
           const sp = d.board.screen(c.x, c.y);
-          const dist = Math.hypot(sp.x - x, sp.y - y);
-          if (dist < 64 && (!best || dist < best.score)) best = { key: c.key, score: dist, x: sp.x, y: sp.y, sx: c.x, sy: c.y };
+          const dist = c.key === onObj ? 0 : Math.hypot(sp.x - x, sp.y - y);
+          if (dist < UNIT_SNAP && (!best || dist < best.score)) best = { key: c.key, score: dist, x: sp.x, y: sp.y, sx: c.x, sy: c.y };
         }
       }
       return best;
@@ -1939,7 +1948,7 @@ function roomInfo(st) {
   const facts = [];
   const fact = (icon, text, cls = '') => facts.push(h('li', { class: cls }, h('span', { class: 'ri-ic' }, icon), text));
   const here = Object.values(st.creatures).filter((c) => !c.dead && c.area === id);
-  for (const c of here) fact(CREATURES[c.type].abbr, `${CREATURES[c.type].name} · ${E.woundCap(st, c) - c.wounds}/${E.woundCap(st, c)} health${c.asleep ? ' · asleep' : ''}`, 'ri-foe');
+  for (const c of here) fact(CREATURES[c.type].abbr, `${CREATURES[c.type].name} · ${kn(st, c, 'health') ? `${E.woundCap(st, c) - c.wounds}/${E.woundCap(st, c)} health` : foeWounds(st, c)}${c.asleep ? ' · asleep' : ''}`, 'ri-foe');
   for (const x of Object.values(st.heroes).filter((x) => x.area === id)) fact('★', `${HEROES[x.id].short}${x.downed ? ' (downed)' : ''}`);
   for (const p of Object.values(st.props).filter((p) => p.area === id && !p.destroyed)) {
     const powder = p.powder && (dm || st.flags.powderKnown);
@@ -1984,6 +1993,7 @@ function creatureInfo(st) {
   const d = CREATURES[c.type]; const stt = E.statsOf(st, c); const cap = E.woundCap(st, c);
   const known = ui.dmSees || (st.journal && st.journal[c.type]);
   const lore = known && ENEMY_LORE[c.type] ? ENEMY_LORE[c.type].text : null;
+  const hk = known || kn(st, c, 'health');
   const pips = h('span', { class: 'ci-wounds', title: `${c.wounds} of ${cap} wounds` }, ...Array.from({ length: cap }, (_, i) => h('i', { class: i < c.wounds ? 'hit' : '' })));
   const close = () => { ui.inspect = null; ui.inspectMore = false; render(); };
   const more = !!ui.inspectMore;
@@ -1993,7 +2003,7 @@ function creatureInfo(st) {
       h('div', { class: 'ci-title' }, h('b', {}, d.name), h('small', {}, `${c.asleep ? 'Asleep · ' : ''}${d.boss ? 'Boss · ' : ''}${AREAS[c.area].name}`)),
       h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
     creatureStatTiles(st, c, known),
-    h('div', { class: 'ci-stats' }, known ? h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`) : h('span', { class: 'ci-hint' }, 'Not sized up yet'),
+    h('div', { class: 'ci-stats' }, hk ? h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`) : h('span', { class: 'ci-hint' }, known ? '' : 'Not sized up yet'),
       h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : known ? 'Skills & lore ▾' : 'What do we know? ▾')),
     more ? h('div', { class: 'ci-body' },
       d.description ? h('p', { class: 'ci-desc' }, d.description) : null,

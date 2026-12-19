@@ -407,11 +407,15 @@ test('3D: while dragging, the snapped target gets the reticle; nothing follows t
 });
 
 // ---------------------------------------------------------------- attacks you can see
-test('3D: every enemy shows its health over its head; attacking lunges, and the result floats up', { skip }, async () => {
+test('3D: an enemy hides its full health until known, shows wounds dealt; attacking lunges, and the result floats up', { skip }, async () => {
   const g = await openGame({ flat: false });
   await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  const u0 = await g.p.evaluate(() => bhMap.health('bw-hall'));
+  assert.ok(u0 && !u0.shown && u0.cap === null, `unhurt and not sized up: no health bar (${JSON.stringify(u0)})`);
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.journal = { brewzur: true }; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hcard'); await settle(g);
   const h0 = await g.p.evaluate(() => bhMap.health('bw-hall'));
-  assert.ok(h0 && h0.shown && h0.cap >= 1 && h0.left === h0.cap, `health pips shown (${JSON.stringify(h0)})`);
+  assert.ok(h0 && h0.shown && h0.cap >= 1 && h0.left === h0.cap, `sized up: health pips shown (${JSON.stringify(h0)})`);
   assert.equal(await g.p.evaluate(() => bhMap.health('troll')), null, 'an unhurt hero shows none (the chip has hearts)');
   await g.drag(g.basic(), await at(g, 'creature:bw-hall')); await g.p.waitForTimeout(300);
   await g.p.locator('.radial.solid .rpill', { hasText: 'Attack' }).tap(); await g.p.waitForTimeout(120);

@@ -82,6 +82,16 @@ export function statsOf(s, unit) {
 export const woundCap = (s, u) => (['health', 'skulls'].includes(s.variants.defense) ? statsOf(s, u).health : statsOf(s, u).fort);
 // Armour ("every skull is a wound" rule): skulls cancelled per hit; spells ignore it. Heroes have none (gear adds its own).
 export const armourOf = (s, u) => (u && u.type ? CREATURES[u.type].armour || 0 : 0);
+// What the heroes know about a kind of creature. Sizing one up teaches everything (stats and skills);
+// fighting teaches one stat at a time: Strength when it attacks with Strength dice, Armour when a hero's
+// hit is cancelled (or not), and its full Health once one of its kind is knocked out.
+export const knows = (s, type, field) => !!(s.journal && s.journal[type]) || !!(s.know && s.know[type] && s.know[type][field]);
+const STAT_WORD = { str: 'Strength', armour: 'Armour', health: 'Health' };
+function learn(s, type, field, value) {
+  if (knows(s, type, field)) return;
+  s.know = s.know || {}; s.know[type] = s.know[type] || {}; s.know[type][field] = true;
+  log(s, `The Heroes learn the ${CREATURES[type].name}'s ${STAT_WORD[field]}: ${value}.`, 'story');
+}
 
 export function heroSpecials(s, id) {
   const d = HEROES[id];
@@ -516,7 +526,7 @@ function investigate(s, h, params) {
   if (params.creature) {
     const c = s.creatures[params.creature];
     if (!c || c.area !== h.area) fail('Investigate a creature in your area.');
-    s.journal[c.type] = true;
+    s.journal[c.type] = true; s.know = s.know || {}; s.know[c.type] = { str: true, armour: true, health: true };
     log(s, ENEMY_LORE[c.type].text, 'story');
     addFinding(s, { kind: 'lore', type: c.type, area: c.area, hero: h.id, lines: [ENEMY_LORE[c.type].text] });
     return;
@@ -993,6 +1003,7 @@ export function resolveAttack(s, choices = {}) {
     if (r.healOne && u.wounds > 0) { u.wounds--; }
     const name = u.type ? CREATURES[u.type].name : HEROES[u.id].short;
     log(s, `${name}: ${r.parts.join(', ')} → ${r.wounds} wound(s).`, 'damage');
+    if (u.type && P.attacker.kind === 'hero' && s.variants.defense === 'skulls' && !P.spell && !P.ignoreHealth && !u.dead) learn(s, u.type, 'armour', armourOf(s, u));
     const before = u.wounds;
     if (r.wounds > 0) {
       const killed = applyWounds(s, u, r.wounds, attackerUnit, P.opts.cardName, before === 0);
@@ -1044,6 +1055,7 @@ function applyWounds(s, u, n, by, why, wasFresh = false) {
     if (u.wounds >= woundCap(s, u)) {
       u.dead = true;
       log(s, `${CREATURES[u.type].name} is knocked out!`, 'kill');
+      learn(s, u.type, 'health', woundCap(s, u));
       if (u.id === 'dhg') s.flags.dhgDefeated = true;
       if (by && !by.type) { by.kills++; log(s, `${HEROES[by.id].short} takes a kill (${by.kills}).`); }
       if (wasFresh && by && !by.type) unflipSun(s, 'one-shot kill');
@@ -1157,10 +1169,10 @@ function dmResolve(s, c, def, p) {
     for (const to of path) moveCreature(s, c, to);
     return;
   }
-  if (im.kind === 'attack') return creatureAttack(s, c, { ...im, range: d.reach ? 1 : 0, dice: statsOf(s, c).str }, def.name, p);
+  if (im.kind === 'attack') return creatureAttack(s, c, { ...im, range: d.reach ? 1 : 0, dice: statsOf(s, c).str, strDice: true }, def.name, p);
   if (im.kind === 'slot') {
     const sk = d.skills[im.slot];
-    if (!sk) { log(s, `${d.name} has no Slot ${im.slot + 1} skill, so it plays as a basic Attack.`); return creatureAttack(s, c, { base: 2, dice: statsOf(s, c).str, range: d.reach ? 1 : 0 }, 'Attack', p); }
+    if (!sk) { log(s, `${d.name} has no Slot ${im.slot + 1} skill, so it plays as a basic Attack.`); return creatureAttack(s, c, { base: 2, dice: statsOf(s, c).str, range: d.reach ? 1 : 0, strDice: true }, 'Attack', p); }
     if (c.weakness === 5) fail('Spot Weakness: this creature cannot use skills.');
     return creatureSkill(s, c, sk, p);
   }
@@ -1204,6 +1216,7 @@ function creatureSkill(s, c, sk, p) {
 
 function creatureAttack(s, c, spec, name, p) {
   let dice = (typeof spec.dice === 'number' ? spec.dice : statsOf(s, c).str) + c.digIn;
+  if ((spec.strDice || typeof spec.dice !== 'number') && !p.door && !p.prop) learn(s, c.type, 'str', statsOf(s, c).str);
   c.digIn = 0;
   if (c.weakness === 1) dice--;
   if (spec.requires === 'snared') { const h = s.heroes[p.target]; if (!h || !h.snared) fail('Only against a snared hero.'); }

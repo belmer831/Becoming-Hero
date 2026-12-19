@@ -5863,6 +5863,16 @@ function statsOf(s, unit) {
 const woundCap = (s, u) => (['health', 'skulls'].includes(s.variants.defense) ? statsOf(s, u).health : statsOf(s, u).fort);
 // Armour ("every skull is a wound" rule): skulls cancelled per hit; spells ignore it. Heroes have none (gear adds its own).
 const armourOf = (s, u) => (u && u.type ? CREATURES[u.type].armour || 0 : 0);
+// What the heroes know about a kind of creature. Sizing one up teaches everything (stats and skills);
+// fighting teaches one stat at a time: Strength when it attacks with Strength dice, Armour when a hero's
+// hit is cancelled (or not), and its full Health once one of its kind is knocked out.
+const knows = (s, type, field) => !!(s.journal && s.journal[type]) || !!(s.know && s.know[type] && s.know[type][field]);
+const STAT_WORD = { str: 'Strength', armour: 'Armour', health: 'Health' };
+function learn(s, type, field, value) {
+  if (knows(s, type, field)) return;
+  s.know = s.know || {}; s.know[type] = s.know[type] || {}; s.know[type][field] = true;
+  log(s, `The Heroes learn the ${CREATURES[type].name}'s ${STAT_WORD[field]}: ${value}.`, 'story');
+}
 
 function heroSpecials(s, id) {
   const d = HEROES[id];
@@ -6297,7 +6307,7 @@ function investigate(s, h, params) {
   if (params.creature) {
     const c = s.creatures[params.creature];
     if (!c || c.area !== h.area) fail('Investigate a creature in your area.');
-    s.journal[c.type] = true;
+    s.journal[c.type] = true; s.know = s.know || {}; s.know[c.type] = { str: true, armour: true, health: true };
     log(s, ENEMY_LORE[c.type].text, 'story');
     addFinding(s, { kind: 'lore', type: c.type, area: c.area, hero: h.id, lines: [ENEMY_LORE[c.type].text] });
     return;
@@ -6774,6 +6784,7 @@ function resolveAttack(s, choices = {}) {
     if (r.healOne && u.wounds > 0) { u.wounds--; }
     const name = u.type ? CREATURES[u.type].name : HEROES[u.id].short;
     log(s, `${name}: ${r.parts.join(', ')} → ${r.wounds} wound(s).`, 'damage');
+    if (u.type && P.attacker.kind === 'hero' && s.variants.defense === 'skulls' && !P.spell && !P.ignoreHealth && !u.dead) learn(s, u.type, 'armour', armourOf(s, u));
     const before = u.wounds;
     if (r.wounds > 0) {
       const killed = applyWounds(s, u, r.wounds, attackerUnit, P.opts.cardName, before === 0);
@@ -6825,6 +6836,7 @@ function applyWounds(s, u, n, by, why, wasFresh = false) {
     if (u.wounds >= woundCap(s, u)) {
       u.dead = true;
       log(s, `${CREATURES[u.type].name} is knocked out!`, 'kill');
+      learn(s, u.type, 'health', woundCap(s, u));
       if (u.id === 'dhg') s.flags.dhgDefeated = true;
       if (by && !by.type) { by.kills++; log(s, `${HEROES[by.id].short} takes a kill (${by.kills}).`); }
       if (wasFresh && by && !by.type) unflipSun(s, 'one-shot kill');
@@ -6938,10 +6950,10 @@ function dmResolve(s, c, def, p) {
     for (const to of path) moveCreature(s, c, to);
     return;
   }
-  if (im.kind === 'attack') return creatureAttack(s, c, { ...im, range: d.reach ? 1 : 0, dice: statsOf(s, c).str }, def.name, p);
+  if (im.kind === 'attack') return creatureAttack(s, c, { ...im, range: d.reach ? 1 : 0, dice: statsOf(s, c).str, strDice: true }, def.name, p);
   if (im.kind === 'slot') {
     const sk = d.skills[im.slot];
-    if (!sk) { log(s, `${d.name} has no Slot ${im.slot + 1} skill, so it plays as a basic Attack.`); return creatureAttack(s, c, { base: 2, dice: statsOf(s, c).str, range: d.reach ? 1 : 0 }, 'Attack', p); }
+    if (!sk) { log(s, `${d.name} has no Slot ${im.slot + 1} skill, so it plays as a basic Attack.`); return creatureAttack(s, c, { base: 2, dice: statsOf(s, c).str, range: d.reach ? 1 : 0, strDice: true }, 'Attack', p); }
     if (c.weakness === 5) fail('Spot Weakness: this creature cannot use skills.');
     return creatureSkill(s, c, sk, p);
   }
@@ -6985,6 +6997,7 @@ function creatureSkill(s, c, sk, p) {
 
 function creatureAttack(s, c, spec, name, p) {
   let dice = (typeof spec.dice === 'number' ? spec.dice : statsOf(s, c).str) + c.digIn;
+  if ((spec.strDice || typeof spec.dice !== 'number') && !p.door && !p.prop) learn(s, c.type, 'str', statsOf(s, c).str);
   c.digIn = 0;
   if (c.weakness === 1) dice--;
   if (spec.requires === 'snared') { const h = s.heroes[p.target]; if (!h || !h.snared) fail('Only against a snared hero.'); }
@@ -7258,7 +7271,7 @@ function dmCardText(s, card) {
   return { name: sk.name, text: sk.text, attack: sk.kind === 'attack' ? sk : null };
 }
 
-const E = { RuleError, createGame, log, statsOf, woundCap, armourOf, heroSpecials, runesFor, specialSucceeds, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, dmEndActivation, dmEndPhase, dmSummon, revealArea, checkActivation, discardFor, answerPrompt, useConsumable, buyCard, trainOut, helterSkelter, tradeIn, playCard, continueMove, stopMove, diceCount, specialOf, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
+const E = { RuleError, createGame, log, statsOf, woundCap, armourOf, knows, heroSpecials, runesFor, specialSucceeds, connectionsOf, connectionBetween, canPass, hasLOS, visibleFrom, distance, liveCreatures, creaturesIn, heroesIn, inFight, zoneOf, creatureCanAct, cardDef, score, eligibleHeroes, startHeroTurn, playLimit, endHeroTurn, dmActivate, dmEndActivation, dmEndPhase, dmSummon, revealArea, checkActivation, discardFor, answerPrompt, useConsumable, buyCard, trainOut, helterSkelter, tradeIn, playCard, continueMove, stopMove, diceCount, specialOf, previewDamage, resolveAttack, rebound, skipRebound, dmPlayCard, dmDiscardMove, manual, act };
 // Browser UI. Bundled into one HTML file by build.mjs; engine functions are available on `E`.
 /* global E, VARIANTS, defaultVariants, HEROES, HERO_ORDER, CREATURES, HERO_CARDS, DM_CARDS, GEAR, STORY_GEAR, DUNGEON_POWERS,
    AREAS, CONNECTIONS, ROOMS, LEVEL, portraitSvg, portraitInner, ENEMY_LORE, SUPPLEMENTAL, COMBAT_DICE, skullDistribution, BRIDGED */
@@ -7694,7 +7707,7 @@ function mapView(st) {
         svg('circle', { cx: x, cy: y, r: 23, fill: 'none', stroke: picked ? '#ff0' : hero && st.activeHero === u.id ? '#fff' : hero ? HEROES[u.id].color : '#000', 'stroke-width': picked ? 6 : hero ? 4 : 3 }),
         hero ? null : svg('text', { x, y: y + 7, 'text-anchor': 'middle', class: 'token-text' }, CREATURES[u.type].abbr),
         (u.wounds ? svg('text', { x: x + 18, y: y - 14, class: 'wound-text' }, '✖' + u.wounds) : null),
-        svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · wounds ${u.wounds}/${E.woundCap(st, u)}`));
+        svg('title', {}, `${unitName(u)}${u.asleep ? ' (asleep)' : ''}${hero && u.downed ? ' (downed)' : ''} · ${hero ? `wounds ${u.wounds}/${E.woundCap(st, u)}` : foeWounds(st, u)}`));
       if (ui.tilt) tokEl.querySelectorAll(':scope > svg, :scope > circle:not(.target-ring):not(.pawn-shadow), :scope > text').forEach((el) => el.setAttribute('transform', `translate(0 ${-PAWN_RISE})`));
       g.append(tokEl);
       glide(tokEl, u.id, x, y, seenTokens);
@@ -8066,7 +8079,7 @@ function combatStage(st, P, preview) {
   // 3. each target: its own dice (if it rolls), what it takes off, the wounds
   P.targets.forEach((t, i) => {
     const u = t.kind === 'hero' ? st.heroes[t.id] : st.creatures[t.id]; const r = preview[i];
-    const row = h('div', { class: 'cs-target' }, h('div', { class: 'cs-say' }, unitName(u), u.type ? h('small', {}, ` · ${u.wounds}/${E.woundCap(st, u)} wounds so far`) : null));
+    const row = h('div', { class: 'cs-target' }, h('div', { class: 'cs-say' }, unitName(u), u.type ? h('small', {}, ` · ${foeWounds(st, u)} so far`) : null));
     if (t.defenseRoll && t.defenseRoll.length) row.append(h('div', { class: 'cs-dice def' }, t.defenseRoll.map((f, j) => h('span', { class: dieCls(f), style: `--d:${j}` }, dieFace(f)))));
     const minus = r.parts.slice(1).map((p) => {
       const m = /^([+-])\s*(\d+)\s*(.*)$/.exec(p);
@@ -8367,13 +8380,18 @@ function heroStatTiles(st, u) {
   tiles.push(tile('Cards', String(E.playLimit(st, u)), 'per turn'));
   return h('div', { class: 'stat-tiles' }, ...tiles);
 }
-// Enemy stats: hidden until a hero sizes this kind of creature up. The DM always sees them.
+// What the heroes know of an enemy (the DM always knows): size-up teaches everything, fighting one stat at a time.
+const kn = (st, c, f) => !!ui.dmSees || E.knows(st, c.type, f);
+// "2/4 wounds" once its Health is known, otherwise just the wounds dealt
+function foeWounds(st, u) { return kn(st, u, 'health') ? `${u.wounds}/${E.woundCap(st, u)} wounds` : `${u.wounds} wound${u.wounds === 1 ? '' : 's'} dealt`; }
+// Enemy stats: hidden until a hero sizes this kind of creature up or learns them in a fight. The DM always sees them.
 function creatureStatTiles(st, c, known) {
   const stt = E.statsOf(st, c); const cap = E.woundCap(st, c); const left = Math.max(0, cap - c.wounds);
-  const q = (v) => (known ? String(v) : '?');
+  const q = (v, f) => (known || (f && kn(st, c, f)) ? String(v) : '?');
+  const hk = known || kn(st, c, 'health');
   const tile = (label, val, note) => h('div', { class: 'stat-tile' + (val === '?' ? ' hidden' : '') }, h('small', {}, label), h('b', {}, val), note ? h('em', {}, note) : null);
-  const tiles = [tile('Strength', q(stt.str), 'dice per attack'), tile('Health', known ? `${left}/${cap}` : '?', known ? 'wounds left' : `${c.wounds} wound${c.wounds === 1 ? '' : 's'} dealt`)];
-  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', q(E.armourOf(st, c)), 'skulls cancelled'));
+  const tiles = [tile('Strength', q(stt.str, 'str'), 'dice per attack'), tile('Health', hk ? `${left}/${cap}` : '?', hk ? 'wounds left' : `${c.wounds} wound${c.wounds === 1 ? '' : 's'} dealt`)];
+  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', q(E.armourOf(st, c), 'armour'), 'skulls cancelled'));
   else if (st.variants.defense === 'block_dodge') tiles.push(tile('Fortitude', q(stt.fort), 'blocks'), tile('Speed', q(stt.speed), 'dodge dice'));
   else if (st.variants.defense === 'fort_roll') tiles.push(tile('Fortitude', q(stt.fort), 'defence dice'));
   tiles.push(tile('Actions', q(CREATURES[c.type].playLimit || 2), 'per activation'));
@@ -8524,7 +8542,7 @@ function contextOptions(st, tap, onlyUid = null) {
 
 function tapTitle(st, tap) {
   const hero = st.heroes[st.activeHero];
-  if (tap.kind === 'creature') { const c = st.creatures[tap.id]; return `${CREATURES[c.type].name}${c.asleep ? ' (asleep)' : ''} · ${c.wounds}/${E.woundCap(st, c)} wounds`; }
+  if (tap.kind === 'creature') { const c = st.creatures[tap.id]; return `${CREATURES[c.type].name}${c.asleep ? ' (asleep)' : ''} · ${foeWounds(st, c)}`; }
   if (tap.kind === 'prop') return `A ${st.props[tap.id].kind}`;
   if (tap.kind === 'hero') return HEROES[tap.id].name;
   if (tap.kind === 'door') return 'A door';
@@ -8653,7 +8671,7 @@ function sheetFor(st, sh) {
       const { options, why } = contextOptions(st, sh.tap);
       const body = options.length ? optionList(st, options) : h('p', { class: 'muted' }, why || 'Nothing your cards can do there right now.');
       const extra = [];
-      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || st.journal?.[c.type] ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : 'Not sized up yet: stats unknown.')); }
+      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || st.journal?.[c.type] ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : `Not sized up yet · ${foeWounds(st, c)}`)); }
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
     case 'card': return floatingCard(st, sh.uid);
@@ -8784,6 +8802,8 @@ function cardWhy(st, uid) {
   return '';
 }
 
+// a creature, prop or door grabs the drop only when the finger is this close (px); elsewhere the room under the finger wins (Brent: smaller hit boxes)
+const UNIT_SNAP = 34;
 // ---- drag a card onto the map: a line and reticle snap to what the card can reach,
 // the actions preview there while you hover, and turn solid when you let go.
 function dragBlockedReason(st, uid, targets) {
@@ -9054,17 +9074,19 @@ function enableCardDrag(card, uid) {
     };
     const snapAt = (d, x, y) => {
       const inArea = d.board.areaAt(x, y);
+      // the finger right on a pawn, prop or door: that's the target
+      const onObj = d.board.objectAt ? d.board.objectAt(x, y) : null;
       let best = null;
       for (const c of d.cands) {
         if (c.kind === 'area') {
           if (c.key !== inArea) continue;
           const t = d.targets.get(c.key); const [ax, ay] = tapPoint(st, t.tap.kind === 'self' ? { kind: 'self' } : t.tap);
           const sp = d.board.screen(ax, ay);
-          if (!best || 60 < best.score) best = { key: c.key, score: 60, x: sp.x, y: sp.y, sx: ax, sy: ay };
+          if (!best || UNIT_SNAP < best.score) best = { key: c.key, score: UNIT_SNAP, x: sp.x, y: sp.y, sx: ax, sy: ay };
         } else {
           const sp = d.board.screen(c.x, c.y);
-          const dist = Math.hypot(sp.x - x, sp.y - y);
-          if (dist < 64 && (!best || dist < best.score)) best = { key: c.key, score: dist, x: sp.x, y: sp.y, sx: c.x, sy: c.y };
+          const dist = c.key === onObj ? 0 : Math.hypot(sp.x - x, sp.y - y);
+          if (dist < UNIT_SNAP && (!best || dist < best.score)) best = { key: c.key, score: dist, x: sp.x, y: sp.y, sx: c.x, sy: c.y };
         }
       }
       return best;
@@ -9200,7 +9222,7 @@ function roomInfo(st) {
   const facts = [];
   const fact = (icon, text, cls = '') => facts.push(h('li', { class: cls }, h('span', { class: 'ri-ic' }, icon), text));
   const here = Object.values(st.creatures).filter((c) => !c.dead && c.area === id);
-  for (const c of here) fact(CREATURES[c.type].abbr, `${CREATURES[c.type].name} · ${E.woundCap(st, c) - c.wounds}/${E.woundCap(st, c)} health${c.asleep ? ' · asleep' : ''}`, 'ri-foe');
+  for (const c of here) fact(CREATURES[c.type].abbr, `${CREATURES[c.type].name} · ${kn(st, c, 'health') ? `${E.woundCap(st, c) - c.wounds}/${E.woundCap(st, c)} health` : foeWounds(st, c)}${c.asleep ? ' · asleep' : ''}`, 'ri-foe');
   for (const x of Object.values(st.heroes).filter((x) => x.area === id)) fact('★', `${HEROES[x.id].short}${x.downed ? ' (downed)' : ''}`);
   for (const p of Object.values(st.props).filter((p) => p.area === id && !p.destroyed)) {
     const powder = p.powder && (dm || st.flags.powderKnown);
@@ -9245,6 +9267,7 @@ function creatureInfo(st) {
   const d = CREATURES[c.type]; const stt = E.statsOf(st, c); const cap = E.woundCap(st, c);
   const known = ui.dmSees || (st.journal && st.journal[c.type]);
   const lore = known && ENEMY_LORE[c.type] ? ENEMY_LORE[c.type].text : null;
+  const hk = known || kn(st, c, 'health');
   const pips = h('span', { class: 'ci-wounds', title: `${c.wounds} of ${cap} wounds` }, ...Array.from({ length: cap }, (_, i) => h('i', { class: i < c.wounds ? 'hit' : '' })));
   const close = () => { ui.inspect = null; ui.inspectMore = false; render(); };
   const more = !!ui.inspectMore;
@@ -9254,7 +9277,7 @@ function creatureInfo(st) {
       h('div', { class: 'ci-title' }, h('b', {}, d.name), h('small', {}, `${c.asleep ? 'Asleep · ' : ''}${d.boss ? 'Boss · ' : ''}${AREAS[c.area].name}`)),
       h('button', { class: 'ci-x', title: 'Close', onclick: close }, '×')),
     creatureStatTiles(st, c, known),
-    h('div', { class: 'ci-stats' }, known ? h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`) : h('span', { class: 'ci-hint' }, 'Not sized up yet'),
+    h('div', { class: 'ci-stats' }, hk ? h('span', {}, 'Wounds ', pips, ` ${c.wounds}/${cap}`) : h('span', { class: 'ci-hint' }, known ? '' : 'Not sized up yet'),
       h('button', { class: 'ci-more', onclick: () => { ui.inspectMore = !more; render(); } }, more ? 'Less ▴' : known ? 'Skills & lore ▾' : 'What do we know? ▾')),
     more ? h('div', { class: 'ci-body' },
       d.description ? h('p', { class: 'ci-desc' }, d.description) : null,
@@ -9311,6 +9334,20 @@ function textTexture(text, { font = '700 64px "Alegreya Sans", sans-serif', colo
   return { tex: t, aspect: c.width / c.height };
 }
 // Health over a pawn: one pip per point of health, lit for what is left
+// Unknown Health: only the wounds dealt so far, as dark struck pips
+function woundsTexture(n, asleep) {
+  const pip = 22, gap = 6, w = Math.max(1, n) * pip + Math.max(0, n - 1) * gap + 16 + (asleep ? 52 : 0) - (n ? 0 : pip), hgt = 40;
+  const c = document.createElement('canvas'); c.width = Math.max(w, 60); c.height = hgt; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(15,12,10,.78)'; x.beginPath(); x.roundRect(0, 0, c.width, hgt, 12); x.fill();
+  for (let i = 0; i < n; i++) {
+    const px = 8 + i * (pip + gap);
+    x.fillStyle = '#3a2d28'; x.beginPath(); x.roundRect(px, 9, pip, hgt - 18, 5); x.fill();
+    x.strokeStyle = '#e0453a'; x.lineWidth = 3; x.beginPath(); x.moveTo(px + 5, 13); x.lineTo(px + pip - 5, hgt - 13); x.moveTo(px + pip - 5, 13); x.lineTo(px + 5, hgt - 13); x.stroke();
+  }
+  if (asleep) { x.fillStyle = '#cfd8f2'; x.font = '700 26px "Alegreya Sans", sans-serif'; x.textBaseline = 'middle'; x.fillText('Zz', c.width - 46, hgt / 2 + 1); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return { tex: t, aspect: c.width / hgt };
+}
 function healthTexture(left, cap, asleep) {
   const pip = 22, gap = 6, w = cap * pip + (cap - 1) * gap + 16 + (asleep ? 52 : 0), hgt = 40;
   const c = document.createElement('canvas'); c.width = w; c.height = hgt; const x = c.getContext('2d');
@@ -9749,14 +9786,17 @@ function createMap3d() {
   function woundTag(p, u) {
     // enemies always show their health; heroes only once hurt (their hearts are in the hero chip)
     const cap = E.woundCap(st0, u); const left = Math.max(0, cap - u.wounds); const hero = !u.type;
-    const key = `${left}|${cap}|${u.asleep ? 1 : 0}`;
+    // an enemy's full Health stays hidden until it is sized up or one of its kind is knocked out: show only the wounds dealt
+    const capKnown = hero || ui.dmSees || E.knows(st0, u.type, 'health');
+    const key = `${left}|${cap}|${u.asleep ? 1 : 0}|${capKnown ? 1 : 0}`;
     if (p.userData.woundKey === key) return; p.userData.woundKey = key;
     if (p.userData.wound) { p.remove(p.userData.wound); p.userData.wound.material.map.dispose(); p.userData.wound.material.dispose(); p.userData.wound = null; }
     if (hero && !u.wounds) return;
-    const { tex, aspect } = healthTexture(left, cap, !!u.asleep);
+    if (!capKnown && !u.wounds && !u.asleep) { p.userData.health = { left: null, cap: null }; return; }
+    const { tex, aspect } = capKnown ? healthTexture(left, cap, !!u.asleep) : woundsTexture(u.wounds, !!u.asleep);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
     const hh = 0.105; sp.scale.set(hh * aspect, hh, 1); sp.position.set(0, 0.9, 0); sp.renderOrder = 5;
-    p.add(sp); p.userData.wound = sp; p.userData.health = { left, cap };
+    p.add(sp); p.userData.wound = sp; p.userData.health = capKnown ? { left, cap } : { left: null, cap: null, dealt: u.wounds };
   }
 
   const pickList = () => boardPicks.concat(Object.values(pawns).flatMap((p) => [p.userData.body, p.userData.head]));
@@ -10017,6 +10057,8 @@ function createMap3d() {
     },
     screen: (x, y) => project(x, y),
     areaAt: (cx, cy) => { const d = pick(cx, cy, true); return d ? d.key : null; },
+    // the pawn, prop or door drawn under the finger (not floors)
+    objectAt: (cx, cy) => { const d = pick(cx, cy); return d && !d.floor ? d.key : null; },
     ownReticle: true,
     mark: (keys, cls, on) => { for (const k of keys) { if (on) marked[cls].add(k); else marked[cls].delete(k); } kick(); },
     unmarkAll: () => { marked['drag-target'].clear(); marked['drag-snap'].clear(); kick(); },

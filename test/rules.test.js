@@ -280,3 +280,34 @@ test('"every skull is a wound" (default): skulls minus Armour; spells ignore Arm
   s.pending.spell = true;
   assert.equal(E.previewDamage(s)[0].wounds, P.skulls, 'a spell ignores Armour');
 });
+
+test('enemy knowledge: Strength from its Strength attacks, Armour from a hero hit, full Health once one is knocked out; size-up teaches all', () => {
+  const s = game(); only(s, ['bw-hall', 'bw-rec']);
+  place(s, 'troll', 'hallway');
+  assert.equal(E.knows(s, 'brewzur', 'str'), false);
+  // a hero hit shows how many skulls its Armour cancels
+  const h = startTurn(s, 'troll'); h.hand = [];
+  E.playCard(s, 'troll', give(s, 'troll', 'basic'), { mode: 'attack', target: 'bw-hall' }); E.resolveAttack(s);
+  assert.equal(E.knows(s, 'brewzur', 'armour'), true);
+  assert.equal(E.knows(s, 'brewzur', 'health'), false);
+  s.creatures['bw-hall'].wounds = E.woundCap(s, s.creatures['bw-hall']) - 1;
+  h.played = 0;
+  while (!s.creatures['bw-hall'].dead) { h.played = 0; E.playCard(s, 'troll', give(s, 'troll', 'basic'), { mode: 'attack', target: 'bw-hall' }); E.resolveAttack(s); }
+  assert.equal(E.knows(s, 'brewzur', 'health'), true, 'a knockout shows its full Health');
+  assert.equal(E.knows(s, 'brewzur', 'str'), false, 'Strength still unknown');
+  // sizing up teaches everything about a kind
+  place(s, 'troll', 'receiving'); s.doors['d-hall-rec'].springArmed = false;
+  h.played = 0; E.discardFor(s, 'troll', give(s, 'troll', 'basic'), 'investigate', { creature: 'bw-rec' });
+  assert.equal(E.knows(s, 'brewzur', 'str'), true);
+});
+
+test('enemy knowledge: a creature attacking with Strength dice shows its Strength; fixed-dice skills do not', () => {
+  const s = game({ special: 'off' }); only(s, ['bw-hall']);
+  place(s, 'troll', 'hallway'); s.zones.green.active = true;
+  s.phase = 'dm'; s.dm.activationsLeft = 1;
+  E.dmActivate(s, 'bw-hall');
+  E.dmPlayCard(s, giveDm(s, 'slot1'), { target: 'troll' }); E.resolveAttack(s);
+  assert.equal(E.knows(s, 'brewzur', 'str'), false, 'Mug Smash rolls a fixed 4 dice');
+  E.dmPlayCard(s, giveDm(s, 'dmAttack'), { target: 'troll' });
+  assert.equal(E.knows(s, 'brewzur', 'str'), true);
+});

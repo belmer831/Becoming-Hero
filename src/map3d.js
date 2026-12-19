@@ -38,6 +38,20 @@ function textTexture(text, { font = '700 64px "Alegreya Sans", sans-serif', colo
   return { tex: t, aspect: c.width / c.height };
 }
 // Health over a pawn: one pip per point of health, lit for what is left
+// Unknown Health: only the wounds dealt so far, as dark struck pips
+function woundsTexture(n, asleep) {
+  const pip = 22, gap = 6, w = Math.max(1, n) * pip + Math.max(0, n - 1) * gap + 16 + (asleep ? 52 : 0) - (n ? 0 : pip), hgt = 40;
+  const c = document.createElement('canvas'); c.width = Math.max(w, 60); c.height = hgt; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(15,12,10,.78)'; x.beginPath(); x.roundRect(0, 0, c.width, hgt, 12); x.fill();
+  for (let i = 0; i < n; i++) {
+    const px = 8 + i * (pip + gap);
+    x.fillStyle = '#3a2d28'; x.beginPath(); x.roundRect(px, 9, pip, hgt - 18, 5); x.fill();
+    x.strokeStyle = '#e0453a'; x.lineWidth = 3; x.beginPath(); x.moveTo(px + 5, 13); x.lineTo(px + pip - 5, hgt - 13); x.moveTo(px + pip - 5, 13); x.lineTo(px + 5, hgt - 13); x.stroke();
+  }
+  if (asleep) { x.fillStyle = '#cfd8f2'; x.font = '700 26px "Alegreya Sans", sans-serif'; x.textBaseline = 'middle'; x.fillText('Zz', c.width - 46, hgt / 2 + 1); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return { tex: t, aspect: c.width / hgt };
+}
 function healthTexture(left, cap, asleep) {
   const pip = 22, gap = 6, w = cap * pip + (cap - 1) * gap + 16 + (asleep ? 52 : 0), hgt = 40;
   const c = document.createElement('canvas'); c.width = w; c.height = hgt; const x = c.getContext('2d');
@@ -476,14 +490,17 @@ function createMap3d() {
   function woundTag(p, u) {
     // enemies always show their health; heroes only once hurt (their hearts are in the hero chip)
     const cap = E.woundCap(st0, u); const left = Math.max(0, cap - u.wounds); const hero = !u.type;
-    const key = `${left}|${cap}|${u.asleep ? 1 : 0}`;
+    // an enemy's full Health stays hidden until it is sized up or one of its kind is knocked out: show only the wounds dealt
+    const capKnown = hero || ui.dmSees || E.knows(st0, u.type, 'health');
+    const key = `${left}|${cap}|${u.asleep ? 1 : 0}|${capKnown ? 1 : 0}`;
     if (p.userData.woundKey === key) return; p.userData.woundKey = key;
     if (p.userData.wound) { p.remove(p.userData.wound); p.userData.wound.material.map.dispose(); p.userData.wound.material.dispose(); p.userData.wound = null; }
     if (hero && !u.wounds) return;
-    const { tex, aspect } = healthTexture(left, cap, !!u.asleep);
+    if (!capKnown && !u.wounds && !u.asleep) { p.userData.health = { left: null, cap: null }; return; }
+    const { tex, aspect } = capKnown ? healthTexture(left, cap, !!u.asleep) : woundsTexture(u.wounds, !!u.asleep);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
     const hh = 0.105; sp.scale.set(hh * aspect, hh, 1); sp.position.set(0, 0.9, 0); sp.renderOrder = 5;
-    p.add(sp); p.userData.wound = sp; p.userData.health = { left, cap };
+    p.add(sp); p.userData.wound = sp; p.userData.health = capKnown ? { left, cap } : { left: null, cap: null, dealt: u.wounds };
   }
 
   const pickList = () => boardPicks.concat(Object.values(pawns).flatMap((p) => [p.userData.body, p.userData.head]));
@@ -744,6 +761,8 @@ function createMap3d() {
     },
     screen: (x, y) => project(x, y),
     areaAt: (cx, cy) => { const d = pick(cx, cy, true); return d ? d.key : null; },
+    // the pawn, prop or door drawn under the finger (not floors)
+    objectAt: (cx, cy) => { const d = pick(cx, cy); return d && !d.floor ? d.key : null; },
     ownReticle: true,
     mark: (keys, cls, on) => { for (const k of keys) { if (on) marked[cls].add(k); else marked[cls].delete(k); } kick(); },
     unmarkAll: () => { marked['drag-target'].clear(); marked['drag-snap'].clear(); kick(); },
