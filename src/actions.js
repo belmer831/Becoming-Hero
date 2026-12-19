@@ -37,7 +37,7 @@ export function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) =>
       if (k === 'basic' && adj) add(c, 'play', `Move to ${nm}`, P(c.uid, { mode: 'move', to: dest }));
       if ((k === 'move' || k === 'moveAttack') && path && path.length <= def.impl.areas) add(c, 'play', `Move to ${nm}`, P(c.uid, { to: path[0], path }));
       if (adj) add(c, 'discard', `Discard to move to ${nm}`, D(c.uid, 'move', { to: dest }));
-      if (adj && st.variants.investigateRange === 'sight') add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
+      if (adj && st.variants.investigateRange !== 'here') add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
     }
     if (tap.door || tap.kind === 'door') {
       const door = tap.door; const dc = CONNECTIONS.find((x) => x.id === door);

@@ -5067,10 +5067,10 @@ const VARIANTS = {
   },
   investigateRange: {
     label: 'Which areas you can investigate',
-    default: 'here',
+    default: 'sight',
     options: {
-      here:  { label: 'Only the area you are in', source: "Brent's call, Dec 19 2026 (V1 Rules just says \"investigate an area\")" },
-      sight: { label: 'Your area or an adjacent one you can see through an open door', source: 'Prototype bridge, Dec 2026' },
+      sight: { label: 'Your area or an adjacent one through an open door', source: 'No Grid Notes.docx: "You can investigate adjacent areas, only if the door is open" (Brent confirmed as default, Dec 19 2026)' },
+      here:  { label: 'Only the area you are in', source: 'Prototype option, Dec 19 2026' },
     },
   },
   zoneClearHeals: {
@@ -6345,7 +6345,7 @@ function investigate(s, h, params) {
     return;
   }
   const area = params.area || h.area;
-  if (area !== h.area && s.variants.investigateRange !== 'sight') fail('You can only investigate the area you are in.');
+  if (area !== h.area && s.variants.investigateRange === 'here') fail('You can only investigate the area you are in.');
   if (area !== h.area && !hasLOS(s, h.area, area)) fail('You can only investigate your area or an adjacent area through an open door.');
   const roomKey = AREAS[area].room;
   const room = ROOMS[roomKey];
@@ -7152,7 +7152,7 @@ function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) => AREAS[
       if (k === 'basic' && adj) add(c, 'play', `Move to ${nm}`, P(c.uid, { mode: 'move', to: dest }));
       if ((k === 'move' || k === 'moveAttack') && path && path.length <= def.impl.areas) add(c, 'play', `Move to ${nm}`, P(c.uid, { to: path[0], path }));
       if (adj) add(c, 'discard', `Discard to move to ${nm}`, D(c.uid, 'move', { to: dest }));
-      if (adj && st.variants.investigateRange === 'sight') add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
+      if (adj && st.variants.investigateRange !== 'here') add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
     }
     if (tap.door || tap.kind === 'door') {
       const door = tap.door; const dc = CONNECTIONS.find((x) => x.id === door);
@@ -8211,7 +8211,7 @@ function modal() {
     body = h('div', { class: 'help' }, h('h2', {}, 'How to play this prototype'),
       h('p', {}, 'You run both sides. Pick a hero, play cards, end the turn; then the Dungeon Master activates one creature. Repeat. The goal: bring a lock of the sleeping Honor Guard\'s beard out of the Distillery, or wake him and beat him, before the 42-card Sun Tracker runs out.'),
       h('ul', {},
-        h('li', {}, 'Any card can be discarded to move one area, investigate the area you are in, disarm a known trap, or size up an enemy.'),
+        h('li', {}, 'Any card can be discarded to move one area, investigate your area or an adjacent one through an open door, disarm a known trap, or size up an enemy.'),
         h('li', {}, 'Leaving an area that holds an enemy costs an extra discard. Choose it in "Extra discard".'),
         h('li', {}, 'Attacks roll, then wait so the defender can answer with instants, Evade, or Forcefield. Press "Apply damage".'),
         h('li', {}, 'Every card played in, into or out of the Distillery rolls to wake the Honor Guard.'),

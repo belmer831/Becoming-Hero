@@ -19,8 +19,9 @@ test('a card that can move by playing or by discarding shows Move once, as the p
   assert.deepEqual(verbs(options), ['Move/play']);
   assert.equal(releasePlan(options).kind, 'auto', 'one action left, so the drop moves at once');
   s.doors['d-ent-hall'].open = true;
+  s.variants.investigateRange = 'here';
   const open = optionsAt(s, { kind: 'area', area: 'hallway' }, { uid }).options;
-  assert.deepEqual(verbs(open), ['Move/play'], 'by default you can only investigate the area you are in');
+  assert.deepEqual(verbs(open), ['Move/play'], 'the "here" variant only investigates your own area');
   s.variants.investigateRange = 'sight';
   const seen = optionsAt(s, { kind: 'area', area: 'hallway' }, { uid }).options;
   assert.deepEqual(verbs(seen), ['Investigate/discard', 'Move/play'], 'the "sight" variant offers the next room through an open door');

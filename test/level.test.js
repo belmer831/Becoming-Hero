@@ -319,8 +319,8 @@ test('DM draw (default, Brent Dec 18): hand limit is 2 per creature in an active
   assert.equal(s.dm.hand.length, 2);
 });
 
-test('investigate: only the area you are in by default; the "sight" variant also allows an adjacent area through an open door', () => {
-  const s = game(); only(s, []);
+test('investigate: by default your area or an adjacent one through an open door (No Grid Notes); the "here" variant only your area', () => {
+  const s = game({ investigateRange: 'here' }); only(s, []);
   place(s, 'thief', 'entrance');
   const h = startTurn(s, 'thief');
   assert.throws(() => E.discardFor(s, 'thief', h.hand[0].uid, 'investigate', { area: 'hallway' }), /only investigate the area you are in/);

@@ -898,7 +898,7 @@ function modal() {
     body = h('div', { class: 'help' }, h('h2', {}, 'How to play this prototype'),
       h('p', {}, 'You run both sides. Pick a hero, play cards, end the turn; then the Dungeon Master activates one creature. Repeat. The goal: bring a lock of the sleeping Honor Guard\'s beard out of the Distillery, or wake him and beat him, before the 42-card Sun Tracker runs out.'),
       h('ul', {},
-        h('li', {}, 'Any card can be discarded to move one area, investigate the area you are in, disarm a known trap, or size up an enemy.'),
+        h('li', {}, 'Any card can be discarded to move one area, investigate your area or an adjacent one through an open door, disarm a known trap, or size up an enemy.'),
         h('li', {}, 'Leaving an area that holds an enemy costs an extra discard. Choose it in "Extra discard".'),
         h('li', {}, 'Attacks roll, then wait so the defender can answer with instants, Evade, or Forcefield. Press "Apply damage".'),
         h('li', {}, 'Every card played in, into or out of the Distillery rolls to wake the Honor Guard.'),

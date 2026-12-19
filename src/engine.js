@@ -549,7 +549,7 @@ function investigate(s, h, params) {
     return;
   }
   const area = params.area || h.area;
-  if (area !== h.area && s.variants.investigateRange !== 'sight') fail('You can only investigate the area you are in.');
+  if (area !== h.area && s.variants.investigateRange === 'here') fail('You can only investigate the area you are in.');
   if (area !== h.area && !hasLOS(s, h.area, area)) fail('You can only investigate your area or an adjacent area through an open door.');
   const roomKey = AREAS[area].room;
   const room = ROOMS[roomKey];

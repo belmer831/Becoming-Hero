@@ -114,10 +114,10 @@ export const VARIANTS = {
   },
   investigateRange: {
     label: 'Which areas you can investigate',
-    default: 'here',
+    default: 'sight',
     options: {
-      here:  { label: 'Only the area you are in', source: "Brent's call, Dec 19 2026 (V1 Rules just says \"investigate an area\")" },
-      sight: { label: 'Your area or an adjacent one you can see through an open door', source: 'Prototype bridge, Dec 2026' },
+      sight: { label: 'Your area or an adjacent one through an open door', source: 'No Grid Notes.docx: "You can investigate adjacent areas, only if the door is open" (Brent confirmed as default, Dec 19 2026)' },
+      here:  { label: 'Only the area you are in', source: 'Prototype option, Dec 19 2026' },
     },
   },
   zoneClearHeals: {
