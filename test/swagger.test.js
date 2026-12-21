@@ -16,7 +16,7 @@ function heroAttack(seed = 7) {
 test('swagger die: three skulls, two blanks, one Oops; off by default', () => {
   assert.equal(COMBAT_DICE.swagger.filter((f) => f.skull).length, 3);
   assert.equal(COMBAT_DICE.swagger.filter((f) => f.oops).length, 1);
-  assert.equal(game().variants.swagger, 'off');
+  assert.equal(E.createGame({ seed: 1 }).variants.swagger, 'on', 'the default since Dec 21 (Brent)');
   const s = heroAttack();
   assert.ok(s.pending.canSwagger);
   assert.ok(s.pending.roll.every((f) => COMBAT_DICE.swagger.includes(f) || f.skull || f.oops || !Object.keys(f).length));

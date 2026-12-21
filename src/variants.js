@@ -12,10 +12,10 @@ export const VARIANTS = {
   },
   swagger: {
     label: 'Swagger Dice',
-    default: 'off',
+    default: 'on',
     options: {
-      off: { label: 'Off: the dice, stats and Armour chosen above', source: 'Before Dec 20 2026' },
-      on:  { label: 'On: skull ×3, blank ×2, Oops die; after a throw you may reroll the blanks once. Oopses outnumber skulls = faceplant (no damage; a hero\'s turn ends and the DM draws a card; a creature skips its next activation). Uses the rebalanced stats (Leah Health 4; Terrence Armour 1; Brew-zur Health 3; Wolf Hound Health 2; Packmaster Str 4 Health 6; Honor Guard Health 8 Armour 1).', source: "Combat engine doc, Option 1 (Brent, Dec 20 2026)" },
+      off: { label: 'Off: the dice, stats and Armour chosen below', source: 'The default before Dec 21 2026' },
+      on:  { label: 'On: skull ×3, blank ×2, Oops die; after a throw you may reroll the blanks once. Oopses outnumber skulls = faceplant (no damage; a hero\'s turn ends and the DM draws a card; a creature skips its next activation). Uses the rebalanced stats (Leah Health 4; Terrence Armour 1; Brew-zur Health 3; Wolf Hound Health 2; Packmaster Str 4 Health 6; Honor Guard Health 8 Armour 1).', source: "Combat engine doc, Option 1 (Brent, Dec 20 2026); the default since Dec 21" },
     },
   },
   defense: {

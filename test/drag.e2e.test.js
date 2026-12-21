@@ -690,7 +690,7 @@ test('enemy stats stay hidden until sized up; the DM always sees them', { skip }
   await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.journal = { ...(s.journal || {}), brewzur: true }; localStorage.setItem('bh-proto', JSON.stringify(s)); });
   await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hcard'); await settle(g);
   const bw2 = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw2.x, bw2.y); await g.p.waitForSelector('.creature-info');
-  assert.deepEqual(await g.p.locator('.ci-tiles .stat-tile b').allInnerTexts(), ['3', '4/4', '1', '2'], 'Str 3, Health 4, Armour 1, 2 actions');
+  assert.deepEqual(await g.p.locator('.ci-tiles .stat-tile b').allInnerTexts(), ['3', '3/3', '1', '2'], 'Str 3, Health 3 (Swagger Dice rebalance), Armour 1, 2 actions');
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
 
