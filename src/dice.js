@@ -4,7 +4,11 @@ export const COMBAT_DICE = {
   sep:   [{ skull: 1 }, { skull: 2 }, { skull: 2 }, { shield: 1 }, { shield: 1 }, { shield: 1 }],
   aug:   [{ skull: 1 }, { skull: 2 }, { skull: 3 }, { shield: 1 }, { shield: 1 }, { shield: 1 }],
   aug17: [{ skull: 1 }, { skull: 2 }, { shield: 1 }, { shield: 1 }, { shield: 1 }, { shield: 1 }],
+  // Swagger Dice (Dec 20 2026): the Oct die with one blank turned into an Oops. On a straight throw an Oops is a blank.
+  swagger: [{ skull: 1 }, { skull: 1 }, { skull: 1 }, {}, {}, { oops: 1 }],
 };
+export const isBlank = (f) => !f.skull && !f.shield && !f.oops;
+export const oopsTotal = (roll) => roll.filter((f) => f.oops).length;
 
 export const SPECIAL_DICE = {
   runes: ['triangle', 'square', 'star', 'crescent', 'sun', 'blank'],
@@ -17,6 +21,7 @@ export const SPECIAL_DICE_BRIDGED = {
 export function faceLabel(f) {
   if (f.skull) return `skull ${f.skull}`;
   if (f.shield) return `shield ${f.shield}`;
+  if (f.oops) return 'oops';
   return 'blank';
 }
 

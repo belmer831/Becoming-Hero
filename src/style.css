@@ -704,3 +704,12 @@ button.discard-pile{background:none;border:0;padding:0;cursor:pointer}
 .dp-sheet{margin:4px 8px;padding:8px 10px;border-radius:10px;background:#1d1530;border:1px solid #7a4fc0;color:#eee;text-align:center}
 .dp-sheet .dp-text{font-size:13px;margin:4px 0}
 .dp-sheet .tm-opts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.dp-sheet .fc-opt{min-height:40px;padding:0 12px}
+
+/* Swagger Dice (Dec 20 2026) */
+.die3.oops{background:#f7d64a;color:#4a3500}
+.cstage.settled .die3.oops{box-shadow:inset 0 -4px 0 rgba(0,0,0,.22),0 0 0 2px #e0a800}
+.cs-faceplant{margin:8px 0;padding:8px 10px;border-radius:10px;background:#5a1f12;color:#ffd9c9;font-size:15px;animation:faceplantPop .45s ease-out both}
+.cs-faceplant b{letter-spacing:.06em}
+@keyframes faceplantPop{0%{transform:scale(.6) rotate(-6deg);opacity:0}70%{transform:scale(1.06) rotate(2deg);opacity:1}100%{transform:none}}
+button.big.swag{background:#e0a800;color:#2a1c00;border-color:#b98a00;margin-bottom:4px}
+.swag-note{opacity:.75;margin-bottom:8px}

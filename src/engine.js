@@ -2,7 +2,7 @@
 // so the UI can snapshot it for undo and tests can drive it deterministically.
 import { makeRng } from './rng.js';
 import { defaultVariants } from './variants.js';
-import { COMBAT_DICE, SPECIAL_DICE, rollCombat, skullTotal, shieldTotal, nonSkullCount } from './dice.js';
+import { COMBAT_DICE, SPECIAL_DICE, rollCombat, skullTotal, shieldTotal, nonSkullCount, isBlank, oopsTotal } from './dice.js';
 import { HEROES, HERO_ORDER, CREATURES, CREATURE_RUNES, INT_VALUE } from './data/units.js';
 import { HERO_CARDS, STARTING_DECKS, DM_CARDS, DM_DECK, DUNGEON_POWERS, GEAR, STORY_GEAR } from './data/cards.js';
 import { LEVEL, AREAS, CONNECTIONS, PROPS, ENEMIES, ROOMS, WIN_TEXT, ENEMY_LORE } from './data/cellars.js';
@@ -66,22 +66,32 @@ export function log(s, text, kind = 'info') { s.log.push({ round: s.round, text,
 
 // ------------------------------------------------------------------ stats
 
+// Swagger Dice (variant swagger 'on', Dec 20 2026): its own dice, the swagger reroll, faceplants and the rebalanced stats.
+export const swaggerOn = (s) => s.variants.swagger === 'on';
+export const diceKey = (s) => (swaggerOn(s) ? 'swagger' : s.variants.dice);
+const statBase = (s, stats) => (swaggerOn(s) ? { ...stats.sep, ...stats.oct, ...stats.swag } : { ...stats.sep, ...stats[s.variants.stats] });
+
 export function statsOf(s, unit) {
-  const set = s.variants.stats;
+  const set = swaggerOn(s) ? 'swag' : s.variants.stats;
   if (unit.type) {
     const d = CREATURES[unit.type];
-    const base = { ...d.stats.sep, ...d.stats[set] };
-    const st = { str: base.str + (unit.strBonus || 0), health: set === 'oct' ? base.health : base.fort, fort: base.fort ?? base.health, speed: base.speed, int: base.int ?? INT_VALUE[d.intelligence] };
+    const base = statBase(s, d.stats);
+    const st = { str: base.str + (unit.strBonus || 0), health: set !== 'sep' ? base.health : base.fort, fort: base.fort ?? base.health, speed: base.speed, int: base.int ?? INT_VALUE[d.intelligence] };
     return st;
   }
   const d = HEROES[unit.id];
-  const base = { ...d.stats.sep, ...d.stats[set] };
-  return { str: base.str, health: set === 'oct' ? base.health : base.fort, fort: base.fort ?? base.health, speed: base.speed, int: base.int };
+  const base = statBase(s, d.stats);
+  return { str: base.str, health: set !== 'sep' ? base.health : base.fort, fort: base.fort ?? base.health, speed: base.speed, int: base.int };
 }
 // Wounds a unit can take before going down.
 export const woundCap = (s, u) => (['health', 'skulls'].includes(s.variants.defense) ? statsOf(s, u).health : statsOf(s, u).fort);
 // Armour ("every skull is a wound" rule): skulls cancelled per hit; spells ignore it. Heroes have none (gear adds its own).
-export const armourOf = (s, u) => (u && u.type ? CREATURES[u.type].armour || 0 : 0);
+// Under Swagger Dice heroes have Armour too (Brent, Dec 20: Terrence starts with 1) and the rebalance can override a creature's.
+export const armourOf = (s, u) => {
+  if (!u) return 0;
+  if (swaggerOn(s)) { const sw = (u.type ? CREATURES[u.type] : HEROES[u.id]).stats.swag || {}; if (sw.armour != null) return sw.armour; }
+  return u.type ? CREATURES[u.type].armour || 0 : 0;
+};
 // What the heroes know about a kind of creature. Sizing one up teaches everything (stats and skills);
 // fighting teaches one stat at a time: Strength when it attacks with Strength dice, Armour when a hero's
 // hit is cancelled (or not), and its full Health once one of its kind is knocked out.
@@ -949,7 +959,7 @@ function attackObject(s, unit, def, spec, p, dice) {
   const d = s.doors[p.door]; const conn = CONNECTIONS.find((c) => c.id === p.door);
   if (!d || (conn.a !== unit.area && conn.b !== unit.area)) fail('Pick a door next to you.');
   if (!d.hidden && !d.locked) fail('That door is not barred.');
-  const roll = withRng(s, (rng) => rollCombat(rng, dice, s.variants.dice));
+  const roll = withRng(s, (rng) => rollCombat(rng, dice, diceKey(s)));
   const dmg = (s.variants.defense === 'health' ? spec.base : 0) + skullTotal(roll);
   d.damage += dmg;
   log(s, `Attack on the door: ${dmg} damage (${d.damage}/${d.health}).`, 'roll');
@@ -960,14 +970,14 @@ function attackObject(s, unit, def, spec, p, dice) {
 function rollAttack(s, attacker, targets, opts) {
   const v = s.variants;
   withRng(s, (rng) => {
-    let roll = rollCombat(rng, opts.dice, v.dice);
+    let roll = rollCombat(rng, opts.dice, diceKey(s));
     const attUnit = attacker.kind === 'hero' ? s.heroes[attacker.id] : attacker.kind === 'creature' ? s.creatures[attacker.id] : null;
     const specialFace = opts.noSpecial || v.special === 'off' ? null : SPECIAL_DICE[v.special][rng.int(6)];
     const atkSpecial = attUnit && specialSucceeds(s, attUnit, specialFace, opts.extraSpecial) ? specialOf(s, attUnit, 'atk') : null;
     const notes = [];
     if (atkSpecial) {
-      if (atkSpecial.key === 'bash') { roll = roll.map((f) => (f.skull ? f : COMBAT_DICE[v.dice][rng.int(6)])); notes.push('Bash: rerolled non-skulls'); }
-      if (atkSpecial.key === 'stumble') { roll = roll.map((f) => (f.skull && (v.stats === 'sep' || f.skull <= 2) ? COMBAT_DICE[v.dice][rng.int(6)] : f)); notes.push('Stumble: rerolled skulls'); }
+      if (atkSpecial.key === 'bash') { roll = roll.map((f) => (f.skull ? f : COMBAT_DICE[diceKey(s)][rng.int(6)])); notes.push('Bash: rerolled non-skulls'); }
+      if (atkSpecial.key === 'stumble') { roll = roll.map((f) => (f.skull && (v.stats === 'sep' || f.skull <= 2) ? COMBAT_DICE[diceKey(s)][rng.int(6)] : f)); notes.push('Stumble: rerolled skulls'); }
     }
     let skulls = skullTotal(roll);
     if (atkSpecial && atkSpecial.key === 'confuse') { const alt = nonSkullCount(roll); if (alt > skulls) { skulls = alt; notes.push('Confuse: counted the other faces'); } }
@@ -977,19 +987,44 @@ function rollAttack(s, attacker, targets, opts) {
       const entry = { ...t, defSpecial: defSucc ? specialOf(s, u, 'def') : null };
       if (v.defense === 'block_dodge') {
         const st = statsOf(s, u);
-        entry.defenseRoll = opts.spell ? [] : rollCombat(rng, Math.max(0, st.speed - (u.weakness === 2 ? 1 : 0)), v.dice);
+        entry.defenseRoll = opts.spell ? [] : rollCombat(rng, Math.max(0, st.speed - (u.weakness === 2 ? 1 : 0)), diceKey(s));
       } else if (v.defense === 'fort_roll') {
         const st = statsOf(s, u);
-        entry.defenseRoll = rollCombat(rng, opts.spell ? st.int : st.fort, v.dice);
+        entry.defenseRoll = rollCombat(rng, opts.spell ? st.int : st.fort, diceKey(s));
       }
       return entry;
     });
-    s.pending = { attacker, targets: tgts, roll, skulls, base: opts.base, spell: opts.spell, ignoreHealth: opts.ignoreHealth, specialFace, atkSpecial, notes, opts };
+    // Swagger Dice: the attacker may reroll the blanks once (heroes and creatures; not explosions)
+    const canSwagger = swaggerOn(s) && !!attUnit;
+    s.pending = { attacker, targets: tgts, roll, skulls, base: opts.base, spell: opts.spell, ignoreHealth: opts.ignoreHealth, specialFace, atkSpecial, notes, opts, canSwagger, swaggered: false, faceplant: false };
     const who = attacker.kind === 'hero' ? HEROES[attacker.id].short : attacker.kind === 'creature' ? CREATURES[s.creatures[attacker.id].type].name : 'The explosion';
     log(s, `${who} attacks with ${opts.cardName}: rolls ${roll.map(faceShort).join(' ')}${specialFace != null ? ` | special die: ${specialFace}` : ''}${atkSpecial ? ` (${atkSpecial.name}!)` : ''}${notes.length ? ' | ' + notes.join('; ') : ''}`, 'roll');
   });
 }
-const faceShort = (f) => (f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : '·');
+const faceShort = (f) => (f.skull ? `☠${f.skull}` : f.shield ? `⛨${f.shield}` : f.oops ? 'Oops' : '·');
+
+// Swagger (once per attack): reroll every blank; skulls and Oopses stay. If the Oopses now outnumber the skulls
+// (a tie is safe, Brent Dec 20), the attacker faceplants: the attack deals nothing. A hero's turn then ends and the
+// DM draws a card; a creature skips its next activation and plays no more cards now.
+export function swaggerAvailable(s) {
+  const P = s.pending;
+  return !!(P && P.canSwagger && !P.swaggered && P.roll.some(isBlank));
+}
+export function swagger(s) {
+  const P = s.pending;
+  if (!P) fail('No attack to swagger.');
+  if (!P.canSwagger) fail('Swagger is only part of Swagger Dice (⚙).');
+  if (P.swaggered) fail('You can only swagger once per attack.');
+  if (!P.roll.some(isBlank)) fail('No blanks to reroll.');
+  withRng(s, (rng) => { P.roll = P.roll.map((f) => (isBlank(f) ? COMBAT_DICE.swagger[rng.int(6)] : f)); });
+  P.swaggered = true;
+  P.skulls = skullTotal(P.roll);
+  const oops = oopsTotal(P.roll);
+  const who = P.attacker.kind === 'hero' ? HEROES[P.attacker.id].short : CREATURES[s.creatures[P.attacker.id].type].name;
+  if (oops > P.skulls) { P.faceplant = true; log(s, `${who} swaggers: ${P.roll.map(faceShort).join(' ')}. ${oops} Oops against ${P.skulls} skull(s): FACEPLANT!`, 'roll'); }
+  else log(s, `${who} swaggers: ${P.roll.map(faceShort).join(' ')}.`, 'roll');
+  return s;
+}
 
 export function specialOf(s, u, which) {
   if (u.type) { const d = CREATURES[u.type]; const sp = which === 'atk' ? d.atkSpecial : d.defSpecial; return sp ? sp[s.variants.stats] : null; }
@@ -1004,6 +1039,7 @@ export function previewDamage(s, choices = {}) {
     const ch = choices[i] || {};
     const u = t.kind === 'hero' ? s.heroes[t.id] : s.creatures[t.id];
     const st = statsOf(s, u);
+    if (P.faceplant) return { target: t, wounds: 0, healOne: false, parts: ['0 skulls', 'Faceplant'] };
     let raw = (v.defense === 'health' ? P.base || 0 : 0) + P.skulls;
     const parts = [v.defense === 'skulls' ? `${raw} skulls` : `${raw} damage`];
     let reduce = 0; let negate = false; let healOne = false;
@@ -1036,10 +1072,10 @@ export function previewDamage(s, choices = {}) {
     else if (v.defense === 'skulls') { soak = P.spell || P.ignoreHealth ? 0 : armourOf(s, u); if (soak) parts.push(`-${soak} Armour`); }
     else if (v.defense === 'block_dodge') {
       soak = P.spell ? st.int : st.fort;
-      const dodge = t.defenseRoll ? t.defenseRoll.reduce((n, f) => n + (f.shield ? f.shield : (!f.skull && (COMBAT_DICE[v.dice].every((x) => !x.shield) || (u.gear && u.gear.includes('highTail'))) ? 1 : 0)), 0) : 0;
+      const dodge = t.defenseRoll ? t.defenseRoll.reduce((n, f) => n + (f.shield ? f.shield : (!f.skull && (COMBAT_DICE[diceKey(s)].every((x) => !x.shield) || (u.gear && u.gear.includes('highTail'))) ? 1 : 0)), 0) : 0;
       soak += dodge; if (dodge) parts.push(`-${dodge} dodge`);
     } else if (v.defense === 'fort_roll') {
-      soak = t.defenseRoll ? t.defenseRoll.reduce((n, f) => n + (f.shield || (!f.skull && COMBAT_DICE[v.dice].every((x) => !x.shield) ? 1 : 0)), 0) : 0;
+      soak = t.defenseRoll ? t.defenseRoll.reduce((n, f) => n + (f.shield || (!f.skull && COMBAT_DICE[diceKey(s)].every((x) => !x.shield) ? 1 : 0)), 0) : 0;
       if (soak) parts.push(`-${soak} shields`);
     }
     if (v.defense === 'health' && soak) parts.push(`-${soak} ${P.ignoreHealth ? '' : 'Health'}`);
@@ -1096,7 +1132,17 @@ export function resolveAttack(s, choices = {}) {
     }
     if (u.type && P.opts.pullIn && !u.dead) {}
   }
-  if (P.atkSpecial && P.atkSpecial.key === 'rebound' && P.attacker.kind === 'hero' && P.spell && P.opts.dice > 1) {
+  if (P.faceplant) {
+    if (P.attacker.kind === 'hero') {
+      log(s, `${HEROES[P.attacker.id].short} faceplants: the turn ends and the Dungeon Master draws a card.`, 'story');
+      dmDraw(s, 1);
+    } else if (P.attacker.kind === 'creature') {
+      const c = s.creatures[P.attacker.id];
+      if (c && !c.dead) { c.stunned = true; log(s, `${CREATURES[c.type].name} faceplants: it skips its next activation.`, 'story'); }
+      if (s.dm.active === P.attacker.id) s.dm.playsLeft = 0;
+    }
+  }
+  if (!P.faceplant && P.atkSpecial && P.atkSpecial.key === 'rebound' && P.attacker.kind === 'hero' && P.spell && P.opts.dice > 1) {
     s.rebound = { heroId: P.attacker.id, dice: P.opts.dice - 1, base: P.base, cardName: P.opts.cardName };
     log(s, 'Rebound! Warren may cast the spell again with one fewer die at a new target.', 'roll');
   }
@@ -1114,6 +1160,7 @@ export function resolveAttack(s, choices = {}) {
   }
   if (P.opts.pullIn && P.attacker.kind === 'creature') for (const t of P.targets) if (t.kind === 'hero') { const h = s.heroes[t.id]; h.area = s.creatures[P.attacker.id].area; log(s, `${HEROES[h.id].short} is dragged into ${AREAS[h.area].name}.`); }
   checkWin(s);
+  if (P.faceplant && P.attacker.kind === 'hero' && !s.result && s.phase === 'hero' && s.activeHero === P.attacker.id && !s.prompt && !s.pending) endHeroTurn(s, P.attacker.id, []);
   return s;
 }
 
@@ -1361,6 +1408,7 @@ export function act(s, a) {
     case 'endHeroTurn': return endHeroTurn(s, a.hero, a.discard || []);
     case 'answerPrompt': return answerPrompt(s, a.index);
     case 'resolveAttack': return resolveAttack(s, a.choices || {});
+    case 'swagger': return swagger(s);
     case 'rebound': return rebound(s, a.target);
     case 'skipRebound': return skipRebound(s);
     case 'buyCard': return buyCard(s, a.hero, a.key);

@@ -1,10 +1,12 @@
 // Hero and creature stat blocks. `oct` = No Grid/Stats_V1.xlsx, `sep` = character cards + Stats_V7.xlsx.
+// `swag` = Swagger Dice rebalance (Dec 20 2026, simulated in the combat engine doc); its armour overrides.
 // Fields: str, health (wound cap / soak in the Oct model), fort, speed, int, runes, size.
 export const HEROES = {
   troll: {
     id: 'troll', name: 'Terrence the Troll', short: 'Terrence', vp: 3, color: '#b5452f',
     stats: {
       oct: { str: 4, health: 4 },
+      swag: { str: 4, health: 4, armour: 1 },
       sep: { str: 5, fort: 4, speed: 2, int: 1 },
     },
     // Oct sheet drops Speed and Intelligence; the room text still checks "Moronic", so we borrow the Sep value.
@@ -23,6 +25,7 @@ export const HEROES = {
     id: 'thief', name: 'Leah the Thief', short: 'Leah', vp: 2, color: '#5b5b7a',
     stats: {
       oct: { str: 3, health: 3 },
+      swag: { str: 3, health: 4 },
       sep: { str: 4, fort: 3, speed: 4, int: 2 },
     },
     moronic: false,
@@ -40,6 +43,7 @@ export const HEROES = {
     id: 'wizard', name: 'Warren the Wizard', short: 'Warren', vp: 2, color: '#3a7ca5',
     stats: {
       oct: { str: 2, health: 3 },
+      swag: { str: 2, health: 3 },
       sep: { str: 3, fort: 2, speed: 3, int: 4 },
     },
     moronic: false,
@@ -61,7 +65,7 @@ export const HERO_ORDER = ['troll', 'thief', 'wizard'];
 export const CREATURES = {
   brewzur: {
     name: 'Brew-zur', abbr: 'BW', armour: 1, intelligence: 'moronic',
-    stats: { oct: { str: 3, health: 4 }, sep: { str: 5, fort: 3, speed: 3, int: 1 } },
+    stats: { oct: { str: 3, health: 4 }, sep: { str: 5, fort: 3, speed: 3, int: 1 }, swag: { str: 3, health: 3 } },
     skills: [
       { name: 'Mug Smash', kind: 'attack', base: 2, dice: 4, range: 0, onHit: 'discard', text: 'If this attack deals damage, target discards a card.' },
       { name: 'Barge', kind: 'attack', base: 2, dice: 3, range: 0, targets: 'allInArea', thenMove: true, text: 'Attack all enemies in your area. Move to an adjacent area. Do not discard a card to leave a fight.' },
@@ -70,14 +74,14 @@ export const CREATURES = {
   },
   hound: {
     name: 'Wolf Hound', abbr: 'WH', armour: 0, intelligence: 'moronic',
-    stats: { oct: { str: 2, health: 3 }, sep: { str: 4, fort: 2, speed: 4, int: 1 } },
+    stats: { oct: { str: 2, health: 3 }, sep: { str: 4, fort: 2, speed: 4, int: 1 }, swag: { str: 2, health: 2 } },
     skills: [
       { name: 'Pursue', kind: 'pursue', text: "If hound has line of sight to an enemy, move to that target's area." },
     ],
   },
   packmaster: {
     name: 'Dwarf Packmaster', abbr: 'DP', armour: 1, intelligence: 'dull', boss: 'midway', playLimit: 3, reach: 1,
-    stats: { oct: { str: 5, health: 4 }, sep: { str: 6, fort: 4, speed: 2, int: 2 } },
+    stats: { oct: { str: 5, health: 4 }, sep: { str: 6, fort: 4, speed: 2, int: 2 }, swag: { str: 4, health: 6 } },
     skills: [
       { name: 'Whip Crack', kind: 'whip', text: "Target a Wolf Hound. Crack your whip menacingly over the Wolf Hound. Target's strength is permanently increased by 1." },
     ],
@@ -85,7 +89,7 @@ export const CREATURES = {
   },
   meadeater: {
     name: 'Mead Eater', abbr: 'ME', armour: 1, intelligence: 'dull',
-    stats: { oct: { str: 2, health: 2 }, sep: { str: 4, fort: 2, speed: 3, int: 2 } },
+    stats: { oct: { str: 2, health: 2 }, sep: { str: 4, fort: 2, speed: 3, int: 2 }, swag: { str: 2, health: 2 } },
     skills: [
       { name: 'Buuuurp!', kind: 'attack', base: 3, dice: 4, range: 1, targets: 'allInTargetArea', text: 'Target an adjacent area. Belch a fantastic fiery blast into the target area. All enemies in the target area roll to defend.' },
     ],
@@ -93,7 +97,7 @@ export const CREATURES = {
   },
   trapper: {
     name: 'Dwarf Trapper', abbr: 'DT', armour: 0, intelligence: 'clever',
-    stats: { oct: { str: 3, health: 3 }, sep: { str: 4, fort: 2, speed: 3, int: 3 } },
+    stats: { oct: { str: 3, health: 3 }, sep: { str: 4, fort: 2, speed: 3, int: 3 }, swag: { str: 3, health: 3 } },
     skills: [
       { name: 'Lasso', kind: 'lasso', range: 2, text: 'Target a creature up to two areas away. Move target one area closer to you. Requires line of sight.' },
       { name: 'Snare', kind: 'snare', text: 'Target a creature in your area. Target cannot move or play Basic Attacks next turn.' },
@@ -102,7 +106,7 @@ export const CREATURES = {
   },
   hunter: {
     name: 'Hunter', abbr: 'H', armour: 0, intelligence: 'clever',
-    stats: { oct: { str: 3, health: 2 }, sep: { str: 4, fort: 2, speed: 3, int: 3 } },
+    stats: { oct: { str: 3, health: 2 }, sep: { str: 4, fort: 2, speed: 3, int: 3 }, swag: { str: 3, health: 2 } },
     skills: [
       { name: 'Bow Shot', kind: 'attack', base: 2, dice: 3, range: 'los', notOwnArea: true, text: "Fire a deadly shot from a longbow at a target. You may not attack a target in your area. You must have line of sight with the target's area." },
       { name: 'Take Aim', kind: 'takeAim', text: 'Roll one additional dice on your next Bow Shot this turn.' },
@@ -110,7 +114,7 @@ export const CREATURES = {
   },
   honorguard: {
     name: 'Drunken Honor Guard', abbr: 'DHG', armour: 2, intelligence: 'dull', boss: 'final', playLimit: 3,
-    stats: { oct: { str: 5, health: 4 }, sep: { str: 6, fort: 4, speed: 2, int: 2 } },
+    stats: { oct: { str: 5, health: 4 }, sep: { str: 6, fort: 4, speed: 2, int: 2 }, swag: { str: 5, health: 8, armour: 1 } },
     skills: [
       { name: 'Whirling Strike', kind: 'attack', base: 2, dice: 5, range: 0, targets: 'allInArea', destroyProps: true, text: 'Lash out, striking all enemies in your area. Destroy all props.' },
       { name: 'Flail Strike', kind: 'attack', base: 3, dice: 5, range: 1, onlyAdjacent: true, pullIn: true, text: 'Attack a target in an adjacent area. Move target into your area.' },

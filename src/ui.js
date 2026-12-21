@@ -806,12 +806,17 @@ function attackPanel(st) {
       if (e.target.checked) { if (x.owner !== 'dm' && HERO_CARDS[x.c.key].impl.kind === 'status') { dispatchStatus(x.owner, x.c.uid); return; } ch.instants.push({ owner: x.owner, uid: x.c.uid }); } else ch.instants = ch.instants.filter((y) => y.uid !== x.c.uid); render(); } }), x.label, ' '))));
     if (row.childNodes.length) { row.prepend(h('b', {}, unitName(u) + ': ')); box.append(row); }
   });
-  box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'resolveAttack', choices: ui.defense }) }, 'Apply damage'));
+  if (E.swaggerAvailable(st)) {
+    const n = P.roll.filter((f) => !f.skull && !f.shield && !f.oops).length;
+    box.append(h('button', { class: 'big swag', onclick: () => dispatch({ type: 'swagger' }) }, `Swagger! Reroll ${n} blank${n === 1 ? '' : 's'}`),
+      h('div', { class: 'small swag-note' }, 'More Oopses than skulls after the reroll = faceplant.'));
+  }
+  box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'resolveAttack', choices: ui.defense }) }, P.faceplant ? (P.attacker.kind === 'hero' ? 'Faceplant: end turn' : 'Faceplant') : 'Apply damage'));
   return box;
 }
 // ---- the dice, step by step: roll, keep the skulls, add the base, take off the defence, wounds
-const dieFace = (f) => (f.skull ? h('span', { class: 'df' }, '☠', f.skull > 1 ? h('sub', {}, String(f.skull)) : null) : f.shield ? h('span', { class: 'df' }, '⛨', f.shield > 1 ? h('sub', {}, String(f.shield)) : null) : h('span', { class: 'df' }, ''));
-const dieCls = (f) => 'die3 ' + (f.skull ? 'skull' : f.shield ? 'shield' : 'blank');
+const dieFace = (f) => (f.skull ? h('span', { class: 'df' }, '☠', f.skull > 1 ? h('sub', {}, String(f.skull)) : null) : f.shield ? h('span', { class: 'df' }, '⛨', f.shield > 1 ? h('sub', {}, String(f.shield)) : null) : f.oops ? h('span', { class: 'df' }, '🍌') : h('span', { class: 'df' }, ''));
+const dieCls = (f) => 'die3 ' + (f.skull ? 'skull' : f.shield ? 'shield' : f.oops ? 'oops' : 'blank');
 const RUNE = { triangle: '▲', square: '■', star: '★', crescent: '☾', sun: '☀', blank: '·' };
 // The one rune die is checked against BOTH sides: the attacker's attack special and each defender's defence special
 // can trigger off the same face. Show each side's runes, whether the face matches, and what the special does.
@@ -847,9 +852,10 @@ function combatStage(st, P, preview) {
   const box = h('div', { class: 'cstage' + (settled ? ' settled' : '') });
   // 1. the attacker's dice
   const skullN = P.roll.filter((f) => f.skull).length;
-  box.append(h('div', { class: 'cs-line cs-say' }, `${attName} rolls ${P.roll.length} ${P.roll.length === 1 ? 'die' : 'dice'}`, h('small', {}, skullModel ? ' · each ☠ is a wound' : healthModel ? ' · each ☠ adds 1' : ' · ☠ hits, ⛨ blocks')));
+  box.append(h('div', { class: 'cs-line cs-say' }, `${attName} ${P.swaggered ? 'swaggers' : 'rolls'} ${P.roll.length} ${P.roll.length === 1 ? 'die' : 'dice'}`, h('small', {}, (skullModel ? ' · each ☠ is a wound' : healthModel ? ' · each ☠ adds 1' : ' · ☠ hits, ⛨ blocks') + (P.canSwagger ? ' · 🍌 Oops' : ''))));
   box.append(h('div', { class: 'cs-dice' }, P.roll.map((f, i) => h('span', { class: dieCls(f), ...D(i) }, dieFace(f))),
     P.specialFace != null ? h('span', { class: 'die3 rune', ...D(P.roll.length), title: 'Special die' }, h('span', { class: 'df' }, RUNE[P.specialFace] ?? String(P.specialFace))) : null));
+  if (P.faceplant) box.append(h('div', { class: 'cs-faceplant' }, h('b', {}, 'FACEPLANT!'), h('small', {}, P.attacker.kind === 'hero' ? ' No damage, the turn ends, and the Dungeon Master draws a card.' : ' No damage, and it skips its next activation.')));
   if (P.specialFace != null) box.append(runeCheck(st, P, att, attName));
   else if (P.notes.length) box.append(h('div', { class: 'cs-note' }, P.notes.join('; ')));
   // 2. damage = base + skulls
@@ -906,7 +912,7 @@ function manualTools(st) {
     h('div', {}, h('button', { onclick: () => dispatch({ type: 'manual', op: 'wake' }) }, 'Wake the Honor Guard'),
       select('mZone', Object.keys(st.zones).map((z) => [z, z])), h('button', { onclick: () => dispatch({ type: 'manual', op: 'activateZone', zone: val('mZone') }) }, 'Activate zone')),
     h('div', {}, h('button', { onclick: () => { const r = 1 + Math.floor(Math.random() * 6); E.log(ui.s, `[Manual] d6 roll: ${r}`, 'roll'); render(); } }, 'Roll a d6'),
-      select('mDice', [1,2,3,4,5,6,7,8].map((n) => [String(n), `${n} dice`])), h('button', { onclick: () => { const n = Number(val('mDice')) || 1; const f = COMBAT_DICE[ui.s.variants.dice]; const r = Array.from({ length: n }, () => f[Math.floor(Math.random() * 6)]); E.log(ui.s, `[Manual] ${n} dice: ${r.map((x) => (x.skull ? '☠' + x.skull : x.shield ? '⛨' + x.shield : '·')).join(' ')}`, 'roll'); render(); } }, 'Roll combat dice')));
+      select('mDice', [1,2,3,4,5,6,7,8].map((n) => [String(n), `${n} dice`])), h('button', { onclick: () => { const n = Number(val('mDice')) || 1; const f = COMBAT_DICE[E.diceKey(ui.s)]; const r = Array.from({ length: n }, () => f[Math.floor(Math.random() * 6)]); E.log(ui.s, `[Manual] ${n} dice: ${r.map((x) => (x.skull ? '☠' + x.skull : x.shield ? '⛨' + x.shield : '·')).join(' ')}`, 'roll'); render(); } }, 'Roll combat dice')));
 }
 
 function logView(st) {
@@ -1157,7 +1163,8 @@ function heroStatTiles(st, u) {
     tile('Strength', String(stt.str), 'dice per attack'),
     tile('Health', `${left}/${cap}`, u.downed ? 'downed' : 'wounds left'),
   ];
-  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', String(phys), phys || mag ? `skulls cancelled${mag ? ` · +${mag} vs magic` : ''}` : 'none: gear adds it'));
+  const own = E.armourOf(st, u);
+  if (st.variants.defense === 'skulls') tiles.push(tile('Armour', String(own + phys), own || phys || mag ? `skulls cancelled${mag ? ` · +${mag} vs magic` : ''}` : 'none: gear adds it'));
   else if (st.variants.defense === 'block_dodge') tiles.push(tile('Fortitude', String(stt.fort), 'blocks'), tile('Speed', String(stt.speed), 'dodge dice'));
   else if (st.variants.defense === 'fort_roll') tiles.push(tile('Fortitude', String(stt.fort), 'defence dice'));
   tiles.push(tile('Cards', String(E.playLimit(st, u)), 'per turn'));

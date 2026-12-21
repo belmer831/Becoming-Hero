@@ -10,6 +10,14 @@ export const VARIANTS = {
       aug17: { label: 'Sep 19: skull 1, skull 2, four shields', source: 'Notes.docx 8/17 "Solution 1"; Dice Probability_V4.xlsx Atk_3-8 and Def tabs' },
     },
   },
+  swagger: {
+    label: 'Swagger Dice',
+    default: 'off',
+    options: {
+      off: { label: 'Off: the dice, stats and Armour chosen above', source: 'Before Dec 20 2026' },
+      on:  { label: 'On: skull ×3, blank ×2, Oops die; after a throw you may reroll the blanks once. Oopses outnumber skulls = faceplant (no damage; a hero\'s turn ends and the DM draws a card; a creature skips its next activation). Uses the rebalanced stats (Leah Health 4; Terrence Armour 1; Brew-zur Health 3; Wolf Hound Health 2; Packmaster Str 4 Health 6; Honor Guard Health 8 Armour 1).', source: "Combat engine doc, Option 1 (Brent, Dec 20 2026)" },
+    },
+  },
   defense: {
     label: 'Defense model',
     default: 'skulls',
