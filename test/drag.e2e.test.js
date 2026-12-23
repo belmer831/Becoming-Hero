@@ -895,3 +895,23 @@ test('shared DM on a phone can trim, switch and spend the second action with a d
     assert.deepEqual(g.errors, []);
   } finally { await g.ctx.close(); }
 });
+
+test('3D: a slow frame rate leaves an enemy still under the finger after the camera settles', { skip }, async () => {
+  const g = await openGame({ flat: false });
+  try {
+    // Delay the WebGL loop alone. Card drags still receive ordinary pointer events.
+    await g.p.evaluate(() => {
+      const request = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (f) => f.name === 'frame' ? setTimeout(() => request(f), 100) : request(f);
+    });
+    await g.drag(g.basic(), await at(g, 'area:hallway'));
+    await settle(g);
+    const key = 'creature:bw-hall';
+    const start = await at(g, key);
+    await g.p.waitForTimeout(800);
+    const end = await at(g, key);
+    const drift = Math.hypot(start.x - end.x, start.y - end.y);
+    assert.ok(drift < 6, `Brew-zur moved ${drift.toFixed(1)}px after settling`);
+    assert.deepEqual(g.errors, []);
+  } finally { await g.ctx.close(); }
+});
