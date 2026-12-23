@@ -84,15 +84,16 @@ export const VARIANTS = {
     label: 'Turn order',
     default: 'free',
     options: {
-      free:  { label: 'Heroes in any order; DM activates one creature after each hero', source: 'V1 Rules.docx' },
-      fixed: { label: 'Fixed Troll, Thief, Wizard; DM activates one creature after each', source: 'Notes.docx 8/17 "Recommended turn order"' },
-      round: { label: 'All heroes, then a full DM turn activating every active creature', source: 'Decks_V1B.xlsx Proposed Rules' },
+      free:  { label: 'Heroes in any order, DM turn after each hero', source: 'V1 Rules.docx' },
+      fixed: { label: 'Fixed Troll, Thief, Wizard; DM turn after each', source: 'Notes.docx 8/17 "Recommended turn order"' },
+      round: { label: 'All heroes, then a single DM turn (all creatures under legacy draw rules)', source: 'Decks_V1B.xlsx Proposed Rules' },
     },
   },
   dmDraw: {
     label: 'DM card draw',
-    default: 'limit',
+    default: 'shared',
     options: {
+      shared: { label: 'Two shared actions · hand limit 2 + active creatures, up to 6', source: 'Dec 23 playtest · one action next turn after two or more' },
       limit:     { label: 'Hand limit 2 per active creature: refill to it at the start of the DM turn, keep cards; the activated creature plays up to 2 (boss 3)', source: "Brent's call, Dec 18 2026 (from Decks_V1B Proposed Rules)" },
       v1:        { label: 'Refill hand to 3 per activation (+1 for a boss); creature plays up to 2', source: 'V1 Rules.docx' },
       oct:       { label: 'Draw 3 per activation, play 2, discard the rest', source: 'No Grid Notes.docx, 10/10 plan' },

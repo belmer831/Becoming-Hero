@@ -46,7 +46,7 @@ export function createGame({ seed = 1, variants = {} } = {}) {
   log(s, LEVEL.intro, 'story');
   enterArea(s, null, LEVEL.heroStart);
   // hand-limit rule (Brent, Dec 18): the DM starts empty-handed and first draws on its first turn
-  if (s.variants.dmDraw !== 'limit') dmDraw(s, 3);
+  if (!sharedDM(s) && s.variants.dmDraw !== 'limit') dmDraw(s, 3);
   return s;
 }
 
@@ -288,7 +288,7 @@ function spendPlay(s, h, def) {
 
 export function endHeroTurn(s, id, discardUids = []) {
   if (s.pending || s.prompt) fail('Resolve the open roll or question first.');
-  const h = s.heroes[id];
+  const h = requireActive(s, id);
   h.moveLeft = null;
   for (const uid of discardUids) h.discard.push(takeFromHand(h, uid));
   withRng(s, (rng) => drawCards(s, rng, h, Math.max(0, 3 - h.hand.length)));
@@ -310,11 +310,56 @@ function activatable(s) {
   return liveCreatures(s).filter((c) => creatureCanAct(s, c));
 }
 
+export const sharedDM = (s) => s.variants.dmDraw === 'shared';
+export function dmHandLimit(s) {
+  const n = activatable(s).length;
+  if (sharedDM(s)) return n ? Math.min(6, 2 + n) : null;
+  return s.variants.dmDraw === 'limit' ? 2 * n : null;
+}
+
+export function dmTrim(s, uid) {
+  const dm = s.dm;
+  if (s.phase !== 'dm' || !sharedDM(s) || !dm.excess || dm.active || s.pending) fail('No discard required.');
+  dm.discard.push(takeFromHand(dm, uid));
+  dm.excess--;
+  return s;
+}
+
+function checkTrim(s) {
+  if (s.dm.excess) fail('Choose which excess cards to discard first.');
+}
+
+// activationsLeft tracks the shared pool. playsLeft tracks what this creature can spend.
+// Only two consecutive actions by the same fresh boss unlock its personal third play.
+function spendDmAction(s, c) {
+  const dm = s.dm;
+  dm.playsLeft--;
+  if (!sharedDM(s)) return;
+  dm.activationsLeft = Math.max(0, dm.activationsLeft - 1);
+  dm.used++;
+  if (dm.used >= 2) dm.nextFatigue = c.id;
+  if (dm.used === 2 && CREATURES[c.type].boss && dm.fatigued !== c.id) {
+    dm.playsLeft = 1;
+    log(s, 'Both actions went to the boss. It can play one more card.', 'dm');
+  }
+}
+
 function beginDmPhase(s, count) {
   s.phase = 'dm'; s.dm.active = null; s.dm.drewThisPhase = false;
   const handBefore = s.dm.hand.length;
   const act = activatable(s);
   s.dm.activationsLeft = count === 'all' ? act.length : count;
+  if (sharedDM(s)) {
+    const dm = s.dm;
+    dm.activationsLeft = act.length ? 2 : 0;
+    dm.playsLeft = dm.used = 0;
+    dm.activatedThisPhase = [];
+    dm.nextFatigue = null;
+    dm.limit = dmHandLimit(s);
+    dm.excess = dm.limit ? Math.max(0, dm.hand.length - dm.limit) : 0;
+    if (dm.limit) dmDraw(s, Math.max(0, dm.limit - dm.hand.length));
+    dm.drewThisPhase = true;
+  }
   if (s.variants.dmDraw === 'perCreature') { dmDraw(s, 2 * act.length + 1); s.dm.drewThisPhase = true; }
   if (s.variants.dmDraw === 'limit' && act.length) {
     // hand limit = 2 per creature in an active zone; refill up to it, keep cards between turns, discard down if over
@@ -336,14 +381,19 @@ function beginDmPhase(s, count) {
 export function dmActivate(s, creatureId) {
   if (s.result) fail('The game is over.');
   if (s.phase !== 'dm' || s.dm.active) fail('Not time to activate a creature.');
+  checkTrim(s);
   if (s.dm.activationsLeft <= 0) fail('No activations left this turn.');
   const c = s.creatures[creatureId];
   if (!c || !creatureCanAct(s, c)) fail('That creature cannot be activated.');
-  if (s.variants.turnOrder !== 'round' && s.dm.last === creatureId) fail('The same creature cannot be activated two turns in a row. It is resting this cycle.');
-  if (s.variants.turnOrder === 'round' && (s.dm.activatedThisPhase || []).includes(creatureId)) fail('That creature already acted this turn.');
-  if (c.stunned) { c.stunned = false; log(s, `${CREATURES[c.type].name} is stunned and cannot act.`, 'dm'); s.dm.activationsLeft--; s.dm.last = creatureId; s.dm.activatedThisPhase = [...(s.dm.activatedThisPhase || []), creatureId]; return s; }
+  if (!sharedDM(s) && s.variants.turnOrder !== 'round' && s.dm.last === creatureId) fail('The same creature cannot be activated two turns in a row. It is resting this cycle.');
+  if ((sharedDM(s) || s.variants.turnOrder === 'round') && (s.dm.activatedThisPhase || []).includes(creatureId)) fail('That creature already acted this turn.');
+  if (c.stunned) { c.stunned = false; log(s, `${CREATURES[c.type].name} is stunned and cannot act.`, 'dm'); s.dm.activationsLeft--; if (!sharedDM(s)) s.dm.last = creatureId; s.dm.activatedThisPhase = [...(s.dm.activatedThisPhase || []), creatureId]; return s; }
   const d = CREATURES[c.type];
   s.dm.active = creatureId; s.dm.playsLeft = d.playLimit || 2;
+  if (sharedDM(s)) {
+    s.dm.used = 0;
+    s.dm.playsLeft = s.dm.fatigued === c.id ? 1 : s.dm.activationsLeft;
+  }
   s.dm.activatedThisPhase = [...(s.dm.activatedThisPhase || []), creatureId];
   const boss = !!d.boss;
   if (s.variants.dmDraw === 'v1') dmDraw(s, Math.max(0, 3 - s.dm.hand.length) + (boss ? 1 : 0));
@@ -370,13 +420,25 @@ export function dmEndActivation(s) {
   if (s.dm.thenMove) fail('Finish the move first: pick an adjacent area.');
   if (s.phase !== 'dm' || !s.dm.active) fail('No creature is active.');
   if (s.pending) fail('Resolve the open roll first.');
+  finishCreature(s);
+  if (s.dm.activationsLeft <= 0 || !activatable(s).some(u =>
+      !sharedDM(s) || !s.dm.activatedThisPhase.includes(u.id))) return dmEndPhase(s);
+  return s;
+}
+
+function finishCreature(s) {
   const c = s.creatures[s.dm.active];
-  if (c && c.poisoned && !c.dead) applyWounds(s, c, 1, null, 'poison');
+  if (c && c.poisoned && !c.dead && (!sharedDM(s) || s.dm.used)) applyWounds(s, c, 1, null, 'poison');
   if (c) c.takeAim = 0;
   if (s.variants.dmDraw === 'oct') { s.dm.discard.push(...s.dm.hand); s.dm.hand = []; }
+  if (sharedDM(s)) {
+    // A selection with no plays can be changed without losing an action.
+    if (!s.dm.used) s.dm.activatedThisPhase = s.dm.activatedThisPhase.filter(id => id !== s.dm.active);
+    s.dm.active = null;
+    s.dm.playsLeft = 0;
+    return;
+  }
   s.dm.last = s.dm.active; s.dm.active = null; s.dm.activationsLeft--;
-  if (s.dm.activationsLeft <= 0 || !activatable(s).length) return dmEndPhase(s);
-  return s;
 }
 
 // Zones the Black Spot can be placed on: active, not cleared, and with creatures still in them.
@@ -387,6 +449,7 @@ export function blackSpotZones(s) { return Object.entries(s.zones).filter(([k, z
 export function dmPlayPower(s, key, params = {}) {
   if (s.phase !== 'dm') fail('Dungeon Powers are played on the Dungeon Master\'s turn.');
   if (s.pending) fail('Resolve the open roll first.');
+  checkTrim(s);
   const hand = s.dm.powerHand || [];
   const i = hand.indexOf(key); if (i < 0) fail('That Dungeon Power is not in your hand.');
   const P = DUNGEON_POWERS[key];
@@ -411,6 +474,15 @@ export function dmPlayPower(s, key, params = {}) {
 export function dmEndPhase(s) {
   if (s.phase !== 'dm') fail('It is not the Dungeon Master\'s turn.');
   if (s.pending) fail('Resolve the open roll first.');
+  checkTrim(s);
+  if (s.dm.thenMove) fail('Finish the move first.');
+  if (sharedDM(s)) {
+    if (s.dm.active) finishCreature(s);
+    s.dm.fatigued = s.dm.nextFatigue || null;
+    s.dm.nextFatigue = null;
+    s.dm.last = null;
+    s.dm.playsLeft = s.dm.activationsLeft = 0;
+  }
   if (s.dm.active) { const id = s.dm.active; s.dm.active = null; s.dm.last = id; }
   // a DM turn with no activation means the resting creature has sat out its cycle (Brent, Dec 18)
   if (!(s.dm.activatedThisPhase || []).length) s.dm.last = null;
@@ -428,6 +500,8 @@ function newRound(s) {
 
 export function dmSummon(s, area) {
   if (s.phase !== 'dm') fail('Only on the Dungeon Master\'s turn.');
+  checkTrim(s);
+  if (s.dm.active || s.pending || s.dm.thenMove || (sharedDM(s) && s.dm.limit != null)) fail('Summon only at the start of an empty DM turn.');
   if (!area || !AREAS[area]) fail("Pick an area to summon into first.");
   if (activatable(s).length) fail('Summoning is only allowed when the Dungeon Master has no active creatures.');
   if (s.dm.hand.length < 3) fail('The Dungeon Master needs three cards in hand to summon.');
@@ -436,7 +510,7 @@ export function dmSummon(s, area) {
   s.dm.discard.push(...s.dm.hand.splice(0, 3));
   const id = `summon-${++s.uid}`;
   s.creatures[id] = newCreature({ id, type: LEVEL.summonCreature, area, summoned: true });
-  s.dm.activationsLeft = Math.max(1, s.dm.activationsLeft);
+  s.dm.activationsLeft = sharedDM(s) ? 2 : Math.max(1, s.dm.activationsLeft);
   log(s, `The Dungeon Master summons a ${CREATURES[LEVEL.summonCreature].name} in ${AREAS[area].name}.`, 'dm');
   return s;
 }
@@ -1195,13 +1269,13 @@ export function resolveAttack(s, choices = {}) {
     if (P.opts.ifMovedDraw && h.moved) withRng(s, (rng) => drawCards(s, rng, h, 1));
     if (P.opts.thenMoveWithTargets && P.opts.moveTo) {}
   }
-  if (P.opts.thenMove && P.attacker.kind === 'creature') {
+  if (s.phase === 'dm' && P.opts.thenMove && P.attacker.kind === 'creature') {
     const c = s.creatures[P.attacker.id];
     if (P.opts.moveTo) moveCreature(s, c, P.opts.moveTo);
     // no area picked up front (phone UI): the DM now picks where the creature moves (Barge)
     else if (c && !c.dead && thenMoveOptions(s, c).length) { s.dm.thenMove = c.id; log(s, `${CREATURES[c.type].name} moves on: pick an adjacent area.`, 'dm'); }
   }
-  if (P.opts.pullIn && P.attacker.kind === 'creature') for (const t of P.targets) if (t.kind === 'hero') { const h = s.heroes[t.id]; h.area = s.creatures[P.attacker.id].area; log(s, `${HEROES[h.id].short} is dragged into ${AREAS[h.area].name}.`); }
+  if (s.phase === 'dm' && P.opts.pullIn && P.attacker.kind === 'creature') for (const t of P.targets) if (t.kind === 'hero') { const h = s.heroes[t.id]; h.area = s.creatures[P.attacker.id].area; log(s, `${HEROES[h.id].short} is dragged into ${AREAS[h.area].name}.`); }
   checkWin(s);
   if (P.faceplant && !watchThis(s) && P.attacker.kind === 'hero' && !s.result && s.phase === 'hero' && s.activeHero === P.attacker.id && !s.prompt && !s.pending) endHeroTurn(s, P.attacker.id, []);
   return s;
@@ -1269,6 +1343,8 @@ function tko(s) {
   for (const id of Object.keys(s.creatures)) if (s.creatures[id].summoned) delete s.creatures[id];
   for (const h of Object.values(s.heroes)) { h.downed = false; h.wounds = 0; h.area = s.checkpoint; h.poisoned = false; h.skipNext = false; }
   s.pending = null; s.activeHero = null; s.dm.active = null;
+  s.dm.thenMove = null;
+  if (sharedDM(s)) Object.assign(s.dm, { fatigued: null, nextFatigue: null, excess: 0, activatedThisPhase: [] });
   s.phase = 'hero'; s.acted = [];
   log(s, `The Heroes regroup in ${AREAS[s.checkpoint].name}. The zone that beat them resets.`, 'story');
   checkActivation(s);
@@ -1301,6 +1377,8 @@ function activeCreature(s) {
   if (s.result) fail('The game is over.');
   if (s.pending) fail('Resolve the open roll first.');
   if (s.phase !== 'dm' || !s.dm.active) fail('Activate a creature first.');
+  if (s.dm.thenMove) fail('Finish the move first.');
+  if (sharedDM(s) && !creatureCanAct(s, s.creatures[s.dm.active])) fail('This creature cannot act here.');
   if (s.dm.playsLeft <= 0) fail('This creature has played all its cards.');
   return s.creatures[s.dm.active];
 }
@@ -1316,7 +1394,7 @@ export function dmPlayCard(s, uid, params = {}) {
   try {
     dmResolve(s, c, def, params);
   } catch (e) { s.dm.hand.push(cd); throw e; }
-  s.dm.discard.push(cd); s.dm.playsLeft--;
+  s.dm.discard.push(cd); spendDmAction(s, c);
   log(s, `${CREATURES[c.type].name} plays ${def.name}.`, 'play');
   return s;
 }
@@ -1327,7 +1405,7 @@ export function dmDiscardMove(s, uid, to, extraUid) {
   const cd = takeFromHand(s.dm, uid); s.dm.discard.push(cd);
   if (inFight(s, c)) { if (!extraUid) { s.dm.hand.push(s.dm.discard.pop()); fail('Leaving a fight costs a second card.'); } s.dm.discard.push(takeFromHand(s.dm, extraUid)); }
   try { moveCreature(s, c, to); } catch (e) { s.dm.hand.push(s.dm.discard.pop()); throw e; }
-  s.dm.playsLeft--;
+  spendDmAction(s, c);
   log(s, `${CREATURES[c.type].name} moves to ${AREAS[to].name}.`);
   return s;
 }
@@ -1457,6 +1535,7 @@ export function act(s, a) {
     case 'buyCard': return buyCard(s, a.hero, a.key);
     case 'trainOut': return trainOut(s, a.hero, a.uid);
     case 'useConsumable': return useConsumable(s, a.hero, a.key, a.params);
+    case 'dmTrim': return dmTrim(s, a.uid);
     case 'dmActivate': return dmActivate(s, a.creature);
     case 'dmPlayCard': return dmPlayCard(s, a.uid, a.params);
     case 'dmDiscardMove': return dmDiscardMove(s, a.uid, a.to, a.extra);

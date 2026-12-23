@@ -411,6 +411,9 @@ select,input{font-size:16px}
 .dm-chip{border-color:#8f2f25!important}
 .dm-badge{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#5a1f19;color:#f8ecd2;font-weight:700;flex:none}
 .dm-chip .ci-token{width:44px;height:44px;font-size:16px;flex:none}
+.dm-trim{padding:12px 0 0;color:#f8ecd2;text-align:center}
+.dm-trim .dm-pick{padding-top:12px}
+.dm-trim .dm-pick-c{min-height:44px;padding:8px 16px}
 .dm-tip{padding:0 12px 6px;font-size:14px;color:#e8dcc4}
 .dm-legend{display:block;font-size:12px;color:#a99c86;margin-top:2px}
 .dm-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 8px;vertical-align:-1px}

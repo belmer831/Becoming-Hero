@@ -5,7 +5,7 @@
   "scripts": {
     "pretest": "node build.mjs",
     "test": "node --test test/*.test.js",
-    "test:unit": "node --test test/actions.test.js test/level.test.js test/rules.test.js test/swagger.test.js test/streamlined.test.js test/watch.test.js test/fuzz.test.js",
+    "test:unit": "node --test test/actions.test.js test/level.test.js test/rules.test.js test/swagger.test.js test/streamlined.test.js test/watch.test.js test/dm-shared.test.js test/fuzz.test.js",
     "build": "node build.mjs",
     "fuzz": "node tools/fuzz.mjs 300 600",
     "e2e": "node --test test/drag.e2e.test.js",
