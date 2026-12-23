@@ -38,7 +38,8 @@ const CHARGE_SEED = (() => { for (let seed = 1; seed < 500; seed++) { const s = 
 if (browser) execFileSync('node', ['build.mjs'], { cwd: root });
 const url = 'file://' + path.join(root, 'dist/index.html') + '#seed=' + SEED;
 
-async function openGame({ touchAction, flat = true, seed = SEED, investigateRange = 'sight', variants = {} } = {}) {
+async function openGame({ touchAction, flat = true, seed = SEED, investigateRange = 'sight', variants = {}, classic = true } = {}) {
+  if (classic) variants = { swagger: 'on', special: 'runes', ...variants };
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p = await ctx.newPage();
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
@@ -826,6 +827,34 @@ test('paused investigation on a phone moves through the door and shows the sprin
     assert.match(await g.p.locator('.find-body').innerText(), /spring/);
     await g.p.locator('.find-ok').tap();
     assert.equal(await g.area(), 'Hallway');
+    assert.deepEqual(g.errors, []);
+  } finally { await g.ctx.close(); }
+});
+
+test('Watch This! on a phone shows the shared Sun, loses damage and returns to Terrence', { skip }, async () => {
+  const g = await openGame({ classic: false, investigateRange: 'paused' });
+  try {
+    const s = E.createGame({ seed: 10 });
+    s.heroes.troll.area = 'hallway';
+    E.startHeroTurn(s, 'troll');
+    const c = s.heroes.troll.hand.find(x => x.key === 'basic');
+    E.act(s, { type: 'playCard', hero: 'troll', uid: c.uid, params: { mode: 'attack', target: 'bw-hall' } });
+    s.pending.roll = [{ skull: 1 }, { skull: 1 }, { skull: 1 }, {}];
+    s.pending.skulls = 3;
+    s.rng = 4;
+    await g.p.evaluate((state) => localStorage.setItem('bh-proto', JSON.stringify(state)), s);
+    await g.p.goto('about:blank');
+    await g.p.goto(url.replace(/#.*/, '#flat'));
+    assert.match(await g.p.locator('.rc-row.atk .rc-runes').innerText(), /☀/);
+    const push = g.p.locator('button.swag');
+    assert.match(await push.innerText(), /Watch This!/);
+    await push.tap();
+    assert.match(await g.p.locator('.cs-faceplant').innerText(), /turn continues/);
+    await g.p.locator('.attack button.primary').tap();
+    const after = await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')));
+    assert.equal(after.activeHero, 'troll');
+    assert.equal(after.pending, null);
+    assert.equal(after.creatures['bw-hall'].wounds, 0);
     assert.deepEqual(g.errors, []);
   } finally { await g.ctx.close(); }
 });
