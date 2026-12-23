@@ -7,7 +7,8 @@ The rules in force, newest call wins. The 2014 design files contradict each othe
 **Board and movement**
 - Areas, not squares. An area is a room or part of a room. The October 2014 "No Grid" Cellars is the canonical first level.
 - Heroes act in any order. After each hero's turn, the DM activates one creature.
-- You can investigate your own area or any adjacent one, even through a closed door, by playing a card on the door without moving (Dec 19, 2026). Looking in opens the door. Locked doors block it.
+- Dec 23 playtest. Pause Investigate, Size Up, the extra die and search rewards. Show stats and skills on visible enemies. Warn at trap approaches and reveal the objective on entering the Distillery. Players can still walk through doors or disarm from the approach. Existing games keep their rules.
+- With investigation enabled you can investigate your own area or any adjacent one, even through a closed door, by playing a card on the door without moving (Dec 19, 2026). Looking in opens the door. Locked doors block it.
 
 **Combat**
 - Every skull is a wound. Armour cancels that many skulls per hit. Spells ignore Armour. Health is the number of wounds to a knockout. The defender doesn't roll (Dec 18).
@@ -23,7 +24,7 @@ The rules in force, newest call wins. The 2014 design files contradict each othe
 - A hero knockout puts a Dungeon Power in the DM's hand.
 
 **Information**
-- Enemy stats show "?" until learned by sizing up or fighting. Sizing up has three tiers: stats and lore; first skill; the rest, plus 1 attack die against that kind.
+- With investigation enabled, enemy stats show "?" until learned by sizing up or fighting. Sizing up has three tiers: stats and lore; first skill; the rest, plus 1 attack die against that kind.
 
 **Interface**
 - iPhone first and immersive: victory track, map, hero chip and a swipeable hand. Debug tools stay in the ⚙ menu.
