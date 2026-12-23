@@ -552,15 +552,27 @@ function createMap3d() {
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const smooth = (a, b, t) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
   const revealing = (id) => ui.revealAt[id] != null && performance.now() - ui.revealAt[id] < REVEAL_MS;
+  let previousFrame = 0;
   function frame() {
     if (!canvas.isConnected) { running = false; return; }
     const now = performance.now(); let busy = now < until;
     resize();
-    // while a pawn is carried the camera holds still, so the move reads; then it follows
-    // while a pawn is carried, frame the trip (halfway between the rooms), then settle on the new room
+    // Match the original 60 Hz ease in real time. A frame can straddle the
+    // landing, so spend only the part before landing tracking the midpoint.
+    const elapsed = Math.max(0, now - previousFrame);
+    previousFrame = now;
     const carry = Object.values(glides).find((g) => g.hop);
-    if (carry) { const mid = carry.from.clone().lerp(carry.to, 0.5); mid.y = 0; cam.target.lerp(mid, 0.08); busy = true; }
-    else { cam.target.lerp(cam.want, 0.1); cam.dist += (cam.wantDist - cam.dist) * 0.1; }
+    let followMs = elapsed;
+    if (carry) {
+      followMs = Math.min(elapsed, Math.max(0, now - (carry.t0 + carry.dur)));
+      const mid = carry.from.clone().lerp(carry.to, 0.5);
+      mid.y = 0;
+      cam.target.lerp(mid, 1 - Math.pow(0.92, (elapsed - followMs) * 60 / 1000));
+      busy = true;
+    }
+    const follow = 1 - Math.pow(0.9, followMs * 60 / 1000);
+    cam.target.lerp(cam.want, follow);
+    cam.dist += (cam.wantDist - cam.dist) * follow;
     if (cam.target.distanceTo(cam.want) > 0.002 || Math.abs(cam.dist - cam.wantDist) > 0.002) busy = true;
     placeCamera();
     for (const [id, g] of Object.entries(glides)) {
@@ -671,7 +683,7 @@ function createMap3d() {
     renderer.render(scene, camera);
     if (busy) requestAnimationFrame(frame); else running = false;
   }
-  function kick(ms = 0) { until = Math.max(until, performance.now() + ms); if (!running) { running = true; requestAnimationFrame(frame); } }
+  function kick(ms = 0) { until = Math.max(until, performance.now() + ms); if (!running) { previousFrame = performance.now(); running = true; requestAnimationFrame(frame); } }
 
   // ---- input: tap to select or inspect, drag to pan, pinch or wheel to zoom
   const ray = new THREE.Raycaster();
