@@ -67,7 +67,8 @@ export function log(s, text, kind = 'info') { s.log.push({ round: s.round, text,
 // ------------------------------------------------------------------ stats
 
 // Swagger Dice (variant swagger 'on', Dec 20 2026): its own dice, the swagger reroll, faceplants and the rebalanced stats.
-export const swaggerOn = (s) => s.variants.swagger === 'on';
+export const watchThis = (s) => s.variants.swagger === 'watch';
+export const swaggerOn = (s) => watchThis(s) || s.variants.swagger === 'on';
 export const diceKey = (s) => (swaggerOn(s) ? 'swagger' : s.variants.dice);
 const statBase = (s, stats) => (swaggerOn(s) ? { ...stats.sep, ...stats.oct, ...stats.swag } : { ...stats.sep, ...stats[s.variants.stats] });
 
@@ -118,6 +119,10 @@ export function heroSpecials(s, id) {
 }
 
 export function runesFor(s, unit) {
+  if (s.variants.special === 'affinity') {
+    if (unit.type) return [CREATURES[unit.type].affinity || s.variants.enemyAffinity || 'sun'];
+    return [{ troll: 'sun', thief: 'moon', wizard: 'star' }[unit.id]];
+  }
   if (unit.type) return CREATURE_RUNES;
   const r = HEROES[unit.id].runes;
   return Array.isArray(r) ? r : r[s.variants.thiefRunes];
@@ -126,7 +131,7 @@ export function runesFor(s, unit) {
 export function specialSucceeds(s, unit, face, extraSpecial = false) {
   const v = s.variants.special;
   if (v === 'off' || face === 'blank' || face == null) return false;
-  if (v === 'runes') return runesFor(s, unit).includes(face) || (extraSpecial && face === 'star');
+  if (v === 'runes' || v === 'affinity') return runesFor(s, unit).includes(face) || (extraSpecial && face === 'star');
   if (v === 'intelligence') return statsOf(s, unit).int >= face;
   return false;
 }
@@ -1019,7 +1024,7 @@ function rollAttack(s, attacker, targets, opts) {
       return entry;
     });
     // Swagger Dice: the attacker may reroll the blanks once (heroes and creatures; not explosions)
-    const canSwagger = swaggerOn(s) && !!attUnit;
+    const canSwagger = watchThis(s) ? attacker.kind === 'hero' : swaggerOn(s) && !!attUnit;
     s.pending = { attacker, targets: tgts, roll, skulls, base: opts.base, spell: opts.spell, ignoreHealth: opts.ignoreHealth, specialFace, atkSpecial, notes, opts, canSwagger, swaggered: false, faceplant: false };
     const who = attacker.kind === 'hero' ? HEROES[attacker.id].short : attacker.kind === 'creature' ? CREATURES[s.creatures[attacker.id].type].name : 'The explosion';
     log(s, `${who} attacks with ${opts.cardName}: rolls ${roll.map(faceShort).join(' ')}${specialFace != null ? ` | special die: ${specialFace}` : ''}${atkSpecial ? ` (${atkSpecial.name}!)` : ''}${notes.length ? ' | ' + notes.join('; ') : ''}`, 'roll');
@@ -1036,15 +1041,27 @@ export function swaggerAvailable(s) {
 }
 export function swagger(s) {
   const P = s.pending;
-  if (!P) fail('No attack to swagger.');
+  if (!P) fail('No attack to reroll.');
+  if (watchThis(s) && P.attacker.kind !== 'hero') fail('Only heroes can call Watch This!');
   if (!P.canSwagger) fail('Swagger is only part of Swagger Dice (⚙).');
-  if (P.swaggered) fail('You can only swagger once per attack.');
+  if (P.swaggered) fail('You can only reroll blanks once per attack.');
   if (!P.roll.some(isBlank)) fail('No blanks to reroll.');
+  const originalOops = oopsTotal(P.roll);
   withRng(s, (rng) => { P.roll = P.roll.map((f) => (isBlank(f) ? COMBAT_DICE.swagger[rng.int(6)] : f)); });
   P.swaggered = true;
   P.skulls = skullTotal(P.roll);
   const oops = oopsTotal(P.roll);
   const who = P.attacker.kind === 'hero' ? HEROES[P.attacker.id].short : CREATURES[s.creatures[P.attacker.id].type].name;
+  if (watchThis(s)) {
+    P.faceplant = oops > originalOops;
+    if (P.atkSpecial?.key === 'confuse') {
+      P.notes = P.notes.filter((n) => !n.startsWith('Confuse:'));
+      const other = nonSkullCount(P.roll);
+      if (other > P.skulls) { P.skulls = other; P.notes.push('Confuse: counted the other faces'); }
+    }
+    log(s, `${who} calls Watch This! ${P.roll.map(faceShort).join(' ')}${P.faceplant ? ' · Faceplant! No damage.' : ''}`, 'roll');
+    return s;
+  }
   if (oops > P.skulls) { P.faceplant = true; log(s, `${who} swaggers: ${P.roll.map(faceShort).join(' ')}. ${oops} Oops against ${P.skulls} skull(s): FACEPLANT!`, 'roll'); }
   else log(s, `${who} swaggers: ${P.roll.map(faceShort).join(' ')}.`, 'roll');
   return s;
@@ -1113,6 +1130,8 @@ export function previewDamage(s, choices = {}) {
 // choices[i] = { evadeTo, forcefieldDiscard, instants: [{ owner: 'dm'|heroId, uid }] }
 export function resolveAttack(s, choices = {}) {
   const P = s.pending; if (!P) fail('No attack to resolve.');
+  // Defense choices selected before a failed push must never consume a card.
+  if (P.faceplant && watchThis(s)) choices = {};
   // turn instant uids into cards for preview
   const norm = {};
   for (const [i, ch] of Object.entries(choices)) {
@@ -1156,7 +1175,7 @@ export function resolveAttack(s, choices = {}) {
     }
     if (u.type && P.opts.pullIn && !u.dead) {}
   }
-  if (P.faceplant) {
+  if (P.faceplant && !watchThis(s)) {
     if (P.attacker.kind === 'hero') {
       log(s, `${HEROES[P.attacker.id].short} faceplants: the turn ends and the Dungeon Master draws a card.`, 'story');
       dmDraw(s, 1);
@@ -1184,7 +1203,7 @@ export function resolveAttack(s, choices = {}) {
   }
   if (P.opts.pullIn && P.attacker.kind === 'creature') for (const t of P.targets) if (t.kind === 'hero') { const h = s.heroes[t.id]; h.area = s.creatures[P.attacker.id].area; log(s, `${HEROES[h.id].short} is dragged into ${AREAS[h.area].name}.`); }
   checkWin(s);
-  if (P.faceplant && P.attacker.kind === 'hero' && !s.result && s.phase === 'hero' && s.activeHero === P.attacker.id && !s.prompt && !s.pending) endHeroTurn(s, P.attacker.id, []);
+  if (P.faceplant && !watchThis(s) && P.attacker.kind === 'hero' && !s.result && s.phase === 'hero' && s.activeHero === P.attacker.id && !s.prompt && !s.pending) endHeroTurn(s, P.attacker.id, []);
   return s;
 }
 
@@ -1210,7 +1229,7 @@ function applyWounds(s, u, n, by, why, wasFresh = false) {
       learn(s, u.type, 'health', woundCap(s, u));
       if (u.id === 'dhg') s.flags.dhgDefeated = true;
       if (by && !by.type) { by.kills++; log(s, `${HEROES[by.id].short} takes a kill (${by.kills}).`); }
-      if (wasFresh && by && !by.type) unflipSun(s, 'one-shot kill');
+      if (!watchThis(s) && wasFresh && by && !by.type) unflipSun(s, 'one-shot kill');
       checkZoneCleared(s, zoneOf(u.area), by);
       return true;
     }

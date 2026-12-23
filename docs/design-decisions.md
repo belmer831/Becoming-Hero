@@ -12,9 +12,11 @@ The rules in force, newest call wins. The 2014 design files contradict each othe
 
 **Combat**
 - Every skull is a wound. Armour cancels that many skulls per hit. Spells ignore Armour. Health is the number of wounds to a knockout. The defender doesn't roll (Dec 18).
-- Armour is a stat for heroes too: Terrence starts with 1, Leah and Warren with 0. More can come from gear and cards.
-- **Swagger Dice** is the default combat variant (Dec 21), still being playtested. The die has 3 skulls, 2 blanks and 1 Oops. After a throw you may reroll every blank, once.
-- **Faceplant:** only after a swagger, and only when Oopses strictly outnumber skulls. A tie is safe. The attack does nothing. A hero's turn ends and the DM draws 1 card; a creature skips its next activation.
+- Armour is a stat for heroes too: Terrence starts with 1, Leia and Warren with 0. More can come from gear and cards.
+- Dec 23. Watch This! replaces Swagger for new games. A hero may reroll every blank once after attack specials. Keep initial Oopses, skulls and the rune. Only a new Oops causes a faceplant. Lose all damage and keep playing. No DM draw and no automatic daylight refund for a one-shot kill.
+- Roll one die for both sides. Terrence uses Sun (1 face), Leia Moon (2), Warren Star (3). Enemy assignments, creature pushes, area attacks on a faceplant and Confuse timing remain playtest decisions. See Bridged content.
+- **Legacy Swagger Dice** remain selectable (Dec 21). The die has 3 skulls, 2 blanks and 1 Oops. After a throw you may reroll every blank, once.
+- **Legacy Swagger faceplant:** only after a swagger, and only when Oopses strictly outnumber skulls. A tie is safe. The attack does nothing. A hero's turn ends and the DM draws 1 card; a creature skips its next activation.
 - **No accumulating tokens.** Brent dislikes them; Grit and Heckles were dropped for this reason (Dec 20).
 - A downed hero still takes a one-card turn.
 

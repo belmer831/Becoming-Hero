@@ -13,10 +13,10 @@ function heroAttack(seed = 7) {
   return s;
 }
 
-test('swagger die: three skulls, two blanks, one Oops; off by default', () => {
+test('swagger die: three skulls, two blanks, one Oops; available alongside Watch This!', () => {
   assert.equal(COMBAT_DICE.swagger.filter((f) => f.skull).length, 3);
   assert.equal(COMBAT_DICE.swagger.filter((f) => f.oops).length, 1);
-  assert.equal(E.createGame({ seed: 1 }).variants.swagger, 'on', 'the default since Dec 21 (Brent)');
+  assert.equal(E.createGame({ seed: 1 }).variants.swagger, 'watch', 'the default since Dec 23');
   const s = heroAttack();
   assert.ok(s.pending.canSwagger);
   assert.ok(s.pending.roll.every((f) => COMBAT_DICE.swagger.includes(f) || f.skull || f.oops || !Object.keys(f).length));

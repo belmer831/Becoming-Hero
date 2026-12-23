@@ -11,11 +11,12 @@ export const VARIANTS = {
     },
   },
   swagger: {
-    label: 'Swagger Dice',
-    default: 'on',
+    label: 'Combat rolls',
+    default: 'watch',
     options: {
+      watch: { label: 'Watch This! · heroes can reroll every blank once. A new Oops cancels the damage. Keep playing.', source: 'Dec 23 playtest · three skulls, two blanks, one Oops' },
       off: { label: 'Off: the dice, stats and Armour chosen below', source: 'The default before Dec 21 2026' },
-      on:  { label: 'On: skull ×3, blank ×2, Oops die; after a throw you may reroll the blanks once. Oopses outnumber skulls = faceplant (no damage; a hero\'s turn ends and the DM draws a card; a creature skips its next activation). Uses the rebalanced stats (Leah Health 4; Terrence Armour 1; Brew-zur Health 3; Wolf Hound Health 2; Packmaster Str 4 Health 6; Honor Guard Health 8 Armour 1).', source: "Combat engine doc, Option 1 (Brent, Dec 20 2026); the default since Dec 21" },
+      on:  { label: 'Legacy Swagger: skull ×3, blank ×2, Oops die; after a throw you may reroll the blanks once. Oopses outnumber skulls = faceplant (no damage; a hero\'s turn ends and the DM draws a card; a creature skips its next activation). Uses the rebalanced stats (Leia Health 4; Terrence Armour 1; Brew-zur Health 3; Wolf Hound Health 2; Packmaster Str 4 Health 6; Honor Guard Health 8 Armour 1).', source: "Combat engine doc, Option 1 (Brent, Dec 20 2026); the default since Dec 21" },
     },
   },
   defense: {
@@ -38,15 +39,25 @@ export const VARIANTS = {
   },
   special: {
     label: 'Special die',
-    default: 'runes',
+    default: 'affinity',
     options: {
+      affinity: { label: 'Shared rune die · 1 Sun, 2 Moons, 3 Stars', source: 'Dec 23 playtest · Terrence, Leia, Warren' },
       runes:        { label: 'Rune die: each hero succeeds on their own runes', source: 'No Grid Notes.docx "Specials"' },
       intelligence: { label: 'Intelligence die: succeed if Int >= face (1-4, two blanks)', source: 'DiceV2.ai orange die; Notes.docx 6/3' },
       off:          { label: 'No specials', source: 'Baseline for comparison' },
     },
   },
+  enemyAffinity: {
+    label: 'Creature affinity on the shared die',
+    default: 'sun',
+    options: {
+      sun: { label: 'Sun · 1 in 6', source: 'Provisional · preserves the original frequency' },
+      moon: { label: 'Moon · 2 in 6', source: 'Playtest option' },
+      star: { label: 'Star · 3 in 6', source: 'Playtest option' },
+    },
+  },
   thiefRunes: {
-    label: "Leah's runes",
+    label: "Leia’s legacy runes",
     default: 'notes',
     options: {
       notes: { label: 'Triangle, Square (notes)', source: 'No Grid Notes.docx' },
@@ -100,7 +111,7 @@ export const VARIANTS = {
     label: 'Sun Tracker cards flipped when a hero is downed',
     default: 'vp',
     options: {
-      vp:  { label: "The hero's VP value (Terrence 3, Leah 2, Warren 2)", source: 'No Grid Notes.docx, 10/10 plan' },
+      vp:  { label: "The hero's VP value (Terrence 3, Leia 2, Warren 2)", source: 'No Grid Notes.docx, 10/10 plan' },
       one: { label: 'One card', source: 'V1 Rules.docx' },
     },
   },

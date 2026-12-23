@@ -29,7 +29,7 @@ export const HERO_CARDS = {
   steamroll: { hero: 'troll', name: 'Steamroll', type: 'Attack', level: 3, cost: 9, path: 'Movement', text: 'Move through up to two areas. Attack all targets in the areas you move through, rolling dice equal to your strength.', impl: { kind: 'manual' } },
   brickWall: { hero: 'troll', name: 'Brick Wall', type: 'Instant', level: 4, cost: 9, path: 'Tank', text: 'Prevent damage to you or any allies in your area this turn.', impl: { kind: 'status', status: 'brickWall' } },
 
-  // ---------- Leah ----------
+  // ---------- Leia ----------
   backstab: { hero: 'thief', name: 'Backstab', type: 'Skill', level: 1, cost: 4, path: 'Sneak & Scout', keywords: ['Cheap Shot'], text: 'Attack an enemy in your area. Play Backstab only if there is also an ally in your area.', impl: A(4, 'str', { requiresAllyInArea: true }) },
   throwingDagger: { hero: 'thief', name: 'Throwing Dagger', type: 'Skill', level: 1, cost: 4, path: 'Combat', text: 'Throw a dagger at a target in an adjacent area.', impl: A(2, 'str', { range: 1, onlyAdjacent: true }) },
   spotWeakness: { hero: 'thief', name: 'Spot Weakness', type: 'Skill', level: 1, cost: 4, path: 'Debilitate', text: 'Roll a dice and assign the associated effect to a target: 1 - Roll one fewer dice when attacking. 2 - Apply one wound. 3 - Cannot move out of a Fight. 4 - Play one fewer cards per turn. 5 - Cannot use skills. 6 - Wild.', impl: { kind: 'spotWeakness' } },
@@ -86,7 +86,7 @@ export const STARTING_DECKS = {
   },
 };
 export const STARTING_DECK_BRIDGED = {
-  'on.wizard': "There is no printed Wizard card sheet. Warren's Basics deck mirrors Leah's sheet: 4 Basics plus his 5 starting cards.",
+  'on.wizard': "There is no printed Wizard card sheet. Warren's Basics deck mirrors Leia's sheet: 4 Basics plus his 5 starting cards.",
 };
 
 export const SUPPLEMENTAL = {

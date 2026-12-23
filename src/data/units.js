@@ -22,7 +22,7 @@ export const HEROES = {
     },
   },
   thief: {
-    id: 'thief', name: 'Leah the Thief', short: 'Leah', vp: 2, color: '#5b5b7a',
+    id: 'thief', name: 'Leia the Thief', short: 'Leia', vp: 2, color: '#5b5b7a',
     stats: {
       oct: { str: 3, health: 3 },
       swag: { str: 3, health: 4 },

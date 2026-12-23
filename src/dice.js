@@ -11,6 +11,7 @@ export const isBlank = (f) => !f.skull && !f.shield && !f.oops;
 export const oopsTotal = (roll) => roll.filter((f) => f.oops).length;
 
 export const SPECIAL_DICE = {
+  affinity: ['sun', 'moon', 'moon', 'star', 'star', 'star'],
   runes: ['triangle', 'square', 'star', 'crescent', 'sun', 'blank'],
   intelligence: [1, 2, 3, 4, 'blank', 'blank'],
 };

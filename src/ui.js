@@ -785,6 +785,7 @@ function attackPanel(st) {
   const preview = E.previewDamage(st, Object.fromEntries(Object.entries(choices).map(([i, ch]) => [i, { ...ch, instants: (ch.instants || []).map((x) => ({ ...x, card: (x.owner === 'dm' ? st.dm : st.heroes[x.owner]).hand.find((c) => c.uid === x.uid) })) }])));
   box.append(combatStage(st, P, preview));
   P.targets.forEach((t, i) => {
+    if (P.faceplant && E.watchThis(st)) return;
     const u = t.kind === 'hero' ? st.heroes[t.id] : st.creatures[t.id];
     const ch = (choices[i] ||= { instants: [] });
     const row = h('div', { class: 'target' });
@@ -808,16 +809,16 @@ function attackPanel(st) {
   });
   if (E.swaggerAvailable(st)) {
     const n = P.roll.filter((f) => !f.skull && !f.shield && !f.oops).length;
-    box.append(h('button', { class: 'big swag', onclick: () => dispatch({ type: 'swagger' }) }, `Swagger! Reroll ${n} blank${n === 1 ? '' : 's'}`),
-      h('div', { class: 'small swag-note' }, 'More Oopses than skulls after the reroll = faceplant.'));
+    box.append(h('button', { class: 'big swag', onclick: () => dispatch({ type: 'swagger' }) }, `${E.watchThis(st) ? 'Watch This!' : 'Swagger!'} Reroll ${n} blank${n === 1 ? '' : 's'}`),
+      h('div', { class: 'small swag-note' }, E.watchThis(st) ? 'Any new Oops loses all damage. Your turn continues.' : 'More Oopses than skulls after the reroll = faceplant.'));
   }
-  box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'resolveAttack', choices: ui.defense }) }, P.faceplant ? (P.attacker.kind === 'hero' ? 'Faceplant: end turn' : 'Faceplant') : 'Apply damage'));
+  box.append(h('button', { class: 'big primary', onclick: () => dispatch({ type: 'resolveAttack', choices: ui.defense }) }, P.faceplant && E.watchThis(st) ? 'Continue' : P.faceplant ? (P.attacker.kind === 'hero' ? 'Faceplant: end turn' : 'Faceplant') : 'Apply damage'));
   return box;
 }
 // ---- the dice, step by step: roll, keep the skulls, add the base, take off the defence, wounds
 const dieFace = (f) => (f.skull ? h('span', { class: 'df' }, '☠', f.skull > 1 ? h('sub', {}, String(f.skull)) : null) : f.shield ? h('span', { class: 'df' }, '⛨', f.shield > 1 ? h('sub', {}, String(f.shield)) : null) : f.oops ? h('span', { class: 'df' }, '🍌') : h('span', { class: 'df' }, ''));
 const dieCls = (f) => 'die3 ' + (f.skull ? 'skull' : f.shield ? 'shield' : f.oops ? 'oops' : 'blank');
-const RUNE = { triangle: '▲', square: '■', star: '★', crescent: '☾', sun: '☀', blank: '·' };
+const RUNE = { moon: '☾', triangle: '▲', square: '■', star: '★', crescent: '☾', sun: '☀', blank: '·' };
 // The one rune die is checked against BOTH sides: the attacker's attack special and each defender's defence special
 // can trigger off the same face. Show each side's runes, whether the face matches, and what the special does.
 function runeCheck(st, P, att, attName) {
@@ -826,7 +827,7 @@ function runeCheck(st, P, att, attName) {
   const sideRow = (u, name, which, sp, extra) => {
     const def = E.specialOf(st, u, which);
     const hit = !!sp;
-    const req = mode === 'runes'
+    const req = mode === 'runes' || mode === 'affinity'
       ? h('span', { class: 'rc-runes' }, ...E.runesFor(st, u).map((r) => h('i', { class: r === face && def ? 'm' : '' }, RUNE[r] ?? r)))
       : h('span', { class: 'rc-runes' }, `Int ${E.statsOf(st, u).int} ≥ ${face}?`);
     return h('div', { class: 'rc-row ' + (hit ? 'hit' : 'miss') + (which === 'def' ? ' def' : ' atk') },
@@ -852,10 +853,10 @@ function combatStage(st, P, preview) {
   const box = h('div', { class: 'cstage' + (settled ? ' settled' : '') });
   // 1. the attacker's dice
   const skullN = P.roll.filter((f) => f.skull).length;
-  box.append(h('div', { class: 'cs-line cs-say' }, `${attName} ${P.swaggered ? 'swaggers' : 'rolls'} ${P.roll.length} ${P.roll.length === 1 ? 'die' : 'dice'}`, h('small', {}, (skullModel ? ' · each ☠ is a wound' : healthModel ? ' · each ☠ adds 1' : ' · ☠ hits, ⛨ blocks') + (P.canSwagger ? ' · 🍌 Oops' : ''))));
+  box.append(h('div', { class: 'cs-line cs-say' }, `${attName} ${P.swaggered ? (E.watchThis(st) ? 'calls Watch This! ·' : 'swaggers') : 'rolls'} ${P.roll.length} ${P.roll.length === 1 ? 'die' : 'dice'}`, h('small', {}, (skullModel ? ' · each ☠ is a wound' : healthModel ? ' · each ☠ adds 1' : ' · ☠ hits, ⛨ blocks') + (P.canSwagger ? ' · 🍌 Oops' : ''))));
   box.append(h('div', { class: 'cs-dice' }, P.roll.map((f, i) => h('span', { class: dieCls(f), ...D(i) }, dieFace(f))),
     P.specialFace != null ? h('span', { class: 'die3 rune', ...D(P.roll.length), title: 'Special die' }, h('span', { class: 'df' }, RUNE[P.specialFace] ?? String(P.specialFace))) : null));
-  if (P.faceplant) box.append(h('div', { class: 'cs-faceplant' }, h('b', {}, 'FACEPLANT!'), h('small', {}, P.attacker.kind === 'hero' ? ' No damage, the turn ends, and the Dungeon Master draws a card.' : ' No damage, and it skips its next activation.')));
+  if (P.faceplant) box.append(h('div', { class: 'cs-faceplant' }, h('b', {}, 'FACEPLANT!'), h('small', {}, E.watchThis(st) ? ' No damage. Your turn continues.' : P.attacker.kind === 'hero' ? ' No damage, the turn ends, and the Dungeon Master draws a card.' : ' No damage, and it skips its next activation.')));
   if (P.specialFace != null) box.append(runeCheck(st, P, att, attName));
   else if (P.notes.length) box.append(h('div', { class: 'cs-note' }, P.notes.join('; ')));
   // 2. damage = base + skulls
@@ -922,13 +923,13 @@ function logView(st) {
 }
 
 function oddsPanel() {
-  const v = ui.s.variants.dice;
+  const v = E.diceKey(ui.s);
   const rows = [];
   for (let n = 1; n <= 6; n++) {
     const d = skullDistribution(n, v); const at = (k) => [...d].filter(([x]) => x >= k).reduce((a, [, p]) => a + p, 0);
     rows.push(h('tr', {}, h('td', {}, n), [1, 2, 3, 4, 5].map((k) => h('td', {}, Math.round(at(k) * 100) + '%'))));
   }
-  return h('details', { class: 'panel' }, h('summary', {}, `Dice odds (current dice: ${VARIANTS.dice.options[v].label})`),
+  return h('details', { class: 'panel' }, h('summary', {}, `Dice odds (current dice: ${v === 'swagger' ? '3 skulls, 2 blanks, 1 Oops' : VARIANTS.dice.options[v].label})`),
     h('table', { class: 'odds' }, h('tr', {}, h('th', {}, 'Dice'), [1, 2, 3, 4, 5].map((k) => h('th', {}, `≥${k} skulls`))), rows));
 }
 
@@ -1487,8 +1488,8 @@ function sheetFor(st, sh) {
       return sheetView(null, h('div', { class: 'char-card', style: `--hc:${HEROES[sh.id].color}` },
         h('div', { class: 'char-top' }, html(portraitSvg(sh.id, 80)), h('div', {}, h('h2', {}, HEROES[sh.id].name), h('div', { class: 'small' }, `Kills ${u.kills} · VP value ${HEROES[sh.id].vp}`), h('button', { class: 'deck-open', onclick: () => { ui.sheet = { kind: 'deck', id: sh.id, tab: 'deck' }; render(); } }, 'Review deck'))),
         heroStatTiles(st, u),
-        h('div', { class: 'char-sp' }, h('span', { class: 'rc-runes' }, ...(st.variants.special === 'runes' ? E.runesFor(st, u).map((r) => h('i', { class: 'm' }, RUNE[r] ?? r)) : [])), h('div', {}, h('b', {}, `Attack special · ${sp.atk.name}`), h('div', {}, sp.atk.text))),
-        h('div', { class: 'char-sp def' }, h('span', { class: 'rc-runes' }, ...(st.variants.special === 'runes' ? E.runesFor(st, u).map((r) => h('i', { class: 'm' }, RUNE[r] ?? r)) : [])), h('div', {}, h('b', {}, `Defence special · ${sp.def.name}`), h('div', {}, sp.def.text))),
+        h('div', { class: 'char-sp' }, h('span', { class: 'rc-runes' }, ...(['runes', 'affinity'].includes(st.variants.special) ? E.runesFor(st, u).map((r) => h('i', { class: 'm' }, RUNE[r] ?? r)) : [])), h('div', {}, h('b', {}, `Attack special · ${sp.atk.name}`), h('div', {}, sp.atk.text))),
+        h('div', { class: 'char-sp def' }, h('span', { class: 'rc-runes' }, ...(['runes', 'affinity'].includes(st.variants.special) ? E.runesFor(st, u).map((r) => h('i', { class: 'm' }, RUNE[r] ?? r)) : [])), h('div', {}, h('b', {}, `Defence special · ${sp.def.name}`), h('div', {}, sp.def.text))),
         u.gear.length || u.items.length ? h('p', { class: 'small' }, 'Gear: ', [...u.gear.map((g) => (GEAR[g] || STORY_GEAR[g]).name), ...u.items.map((i) => (i === 'treasuryKey' ? 'Treasury key' : i))].join(', ')) : null,
         u.consumables.length && sh.id === st.activeHero ? h('div', {}, 'Use: ', u.consumables.map((k) => h('button', { title: GEAR[k].text, onclick: () => { ui.sheet = null; dispatch({ type: 'useConsumable', hero: sh.id, key: k, params: { target: val('ally') } }); } }, GEAR[k].name))) : null,
         sh.id === st.activeHero ? h('button', { onclick: () => { ui.sheet = null; ui.modal = 'market'; render(); } }, `Market (${u.kills} kills to spend)`) : null));
