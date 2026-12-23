@@ -40,6 +40,7 @@ for (let g = 0; g < games; g++) {
         for (let k = 0; k < 4; k++) cands.push({ type: 'endHeroTurn', hero: h.id, discard: h.hand.filter(() => r() < .3).map((c) => c.uid) });
       }
     } else if (s.phase === 'dm') {
+      if (s.dm.excess) cands.push({ type: 'dmTrim', uid: pick(s.dm.hand).uid });
       const can = crIds.filter((c) => !s.creatures[c].asleep);
       if (!s.dm.active && can.length) cands.push({ type: 'dmActivate', creature: pick(can) }, { type: 'dmActivate', creature: pick(can) });
       for (const c of s.dm.hand) { cands.push({ type: 'dmPlayCard', uid: c.uid, params: params() }); cands.push({ type: 'dmDiscardMove', uid: c.uid, to: pick(areaIds) }); }

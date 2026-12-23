@@ -39,7 +39,7 @@ if (browser) execFileSync('node', ['build.mjs'], { cwd: root });
 const url = 'file://' + path.join(root, 'dist/index.html') + '#seed=' + SEED;
 
 async function openGame({ touchAction, flat = true, seed = SEED, investigateRange = 'sight', variants = {}, classic = true } = {}) {
-  if (classic) variants = { swagger: 'on', special: 'runes', ...variants };
+  if (classic) variants = { swagger: 'on', special: 'runes', dmDraw: 'limit', ...variants };
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p = await ctx.newPage();
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
@@ -855,6 +855,43 @@ test('Watch This! on a phone shows the shared Sun, loses damage and returns to T
     assert.equal(after.activeHero, 'troll');
     assert.equal(after.pending, null);
     assert.equal(after.creatures['bw-hall'].wounds, 0);
+    assert.deepEqual(g.errors, []);
+  } finally { await g.ctx.close(); }
+});
+
+test('shared DM on a phone can trim, switch and spend the second action with a different creature', { skip }, async () => {
+  const g = await openGame({ classic: false, investigateRange: 'paused' });
+  try {
+    const s = E.createGame({ seed: 8 });
+    for (const c of E.liveCreatures(s)) c.dead = !['bw-rec','wh-rec'].includes(c.id);
+    s.zones.yellow.active = true;
+    s.dm.hand = Array.from({ length: 5 }, (_,i) => ({ uid: 500+i, key: 'dmDigIn' }));
+    E.startHeroTurn(s,'troll');
+    E.endHeroTurn(s,'troll');
+    const restore = async () => {
+      await g.p.evaluate((state) => localStorage.setItem('bh-proto', JSON.stringify(state)), s);
+      await g.p.goto('about:blank');
+      await g.p.goto(url.replace(/#.*/, '#flat'));
+    };
+    const read = () => g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')));
+    await restore();
+    await g.p.locator('.dm-trim button').first().tap({ timeout: 9000 });
+    assert.equal((await read()).dm.hand.length, 4);
+    await g.p.locator('.dm-pick-c', { hasText: 'Brew-zur' }).tap();
+    Object.assign(s, await read());
+    assert.equal(s.dm.active, 'bw-rec');
+    E.act(s, { type: 'dmPlayCard', uid: 501, params: { digIn: true } });
+    await restore();
+    assert.equal(await g.p.locator('.end-turn').innerText(), 'Switch');
+    await g.p.locator('.end-turn').tap();
+    await g.p.locator('.dm-pick-c', { hasText: 'Wolf Hound' }).tap();
+    Object.assign(s, await read());
+    assert.equal(s.dm.playsLeft, 1);
+    assert.equal(s.dm.active, 'wh-rec');
+    E.act(s, { type: 'dmPlayCard', uid: 502, params: { digIn: true } });
+    await restore();
+    await g.p.locator('.end-turn').tap();
+    assert.equal((await read()).phase, 'hero');
     assert.deepEqual(g.errors, []);
   } finally { await g.ctx.close(); }
 });

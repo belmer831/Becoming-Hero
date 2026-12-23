@@ -6,7 +6,7 @@ The rules in force, newest call wins. The 2014 design files contradict each othe
 
 **Board and movement**
 - Areas, not squares. An area is a room or part of a room. The October 2014 "No Grid" Cellars is the canonical first level.
-- Heroes act in any order. After each hero's turn, the DM activates one creature.
+- Heroes act in any order. The DM takes a turn after each hero, including the last hero in the round.
 - Dec 23 playtest. Pause Investigate, Size Up, the extra die and search rewards. Show stats and skills on visible enemies. Warn at trap approaches and reveal the objective on entering the Distillery. Players can still walk through doors or disarm from the approach. Existing games keep their rules.
 - With investigation enabled you can investigate your own area or any adjacent one, even through a closed door, by playing a card on the door without moving (Dec 19, 2026). Looking in opens the door. Locked doors block it.
 
@@ -21,8 +21,8 @@ The rules in force, newest call wins. The 2014 design files contradict each othe
 - A downed hero still takes a one-card turn.
 
 **The DM**
-- Hand limit is 2 cards per creature in active zones. The DM refills to it at the start of the DM turn, keeps unused cards, and starts the game with none.
-- The activated creature plays up to 2 cards (a boss plays 3), then rests for the next activation, even if it is the only creature.
+- Dec 23. Start empty. Refill to two plus the living, awake creatures in active zones, capped at six. Count fatigued creatures. Keep unused cards and choose excess discards. With none active, draw one instead. The Cellars allows a three-card summon at an empty area in an active zone without a second refill.
+- Spend up to two actions with one creature or split them. A fresh boss taking both can play a third. Two or more actions limit that creature to one action on the next DM turn only. Reactions do not use actions. The old hand limit and full rest are still selectable.
 - A hero knockout puts a Dungeon Power in the DM's hand.
 
 **Information**
