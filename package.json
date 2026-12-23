@@ -3,10 +3,13 @@
   "name": "becoming-hero-prototype",
   "private": true,
   "scripts": {
+    "pretest": "node build.mjs",
     "test": "node --test test/*.test.js",
+    "test:unit": "node --test test/actions.test.js test/level.test.js test/rules.test.js test/swagger.test.js test/fuzz.test.js",
     "build": "node build.mjs",
     "fuzz": "node tools/fuzz.mjs 300 600",
-    "e2e": "node --test test/drag.e2e.test.js"
+    "e2e": "node --test test/drag.e2e.test.js",
+    "pree2e": "node build.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

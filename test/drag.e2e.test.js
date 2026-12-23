@@ -38,7 +38,7 @@ const CHARGE_SEED = (() => { for (let seed = 1; seed < 500; seed++) { const s = 
 if (browser) execFileSync('node', ['build.mjs'], { cwd: root });
 const url = 'file://' + path.join(root, 'dist/index.html') + '#seed=' + SEED;
 
-async function openGame({ touchAction, flat = true, seed = SEED, investigateRange = 'sight' } = {}) {
+async function openGame({ touchAction, flat = true, seed = SEED, investigateRange = 'sight', variants = {} } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p = await ctx.newPage();
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
@@ -47,8 +47,8 @@ async function openGame({ touchAction, flat = true, seed = SEED, investigateRang
   await p.locator('.hero-pick').first().tap();
   await p.waitForSelector('.stage-bg'); await p.locator('.stage-bg').tap(); await p.waitForSelector('.stage-bg', { state: 'detached' });
   // most tests want a doorway drop to move at once, so they look in only through open doors ('sight')
-  if (investigateRange !== 'adjacent') {
-    await p.evaluate((v) => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.variants.investigateRange = v; localStorage.setItem('bh-proto', JSON.stringify(s)); }, investigateRange);
+  if (investigateRange !== 'adjacent' || Object.keys(variants).length) {
+    await p.evaluate(([v, more]) => { const s = JSON.parse(localStorage.getItem('bh-proto')); Object.assign(s.variants, { investigateRange: v }, more); localStorage.setItem('bh-proto', JSON.stringify(s)); }, [investigateRange, variants]);
     await p.goto('about:blank'); await p.goto(url.replace(/#.*/, '') + (flat ? '#flat' : '')); await p.waitForSelector('.hcard');
   }
   // iOS Safari may not honour touch-action on the cards: emulate that when asked
@@ -474,6 +474,24 @@ test('the attack sheet rolls the dice, then lines up skulls against the defence'
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
 
+test('Swagger Dice (⚙): Oops faces, a Swagger button that rerolls the blanks once, and a faceplant banner', { skip }, async () => {
+  const g = await openGame({ flat: false, variants: { swagger: 'on' } });
+  await g.drag(g.basic(), await at(g, 'area:hallway')); await settle(g);
+  await g.drag(g.basic(), await at(g, 'creature:bw-hall')); await g.p.waitForTimeout(300);
+  await g.p.locator('.radial.solid .rpill', { hasText: 'Attack' }).tap(); await g.p.waitForTimeout(200);
+  assert.match(await g.p.locator('.cstage').innerText(), /Oops/, 'the sheet names the Oops face');
+  // force a known throw with blanks, then swagger
+  await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.pending.roll = [{ skull: 1 }, {}, {}, { oops: 1 }]; s.pending.skulls = 1; localStorage.setItem('bh-proto', JSON.stringify(s)); });
+  await g.p.reload(); await g.p.waitForSelector('.cstage');
+  const btn = g.p.locator('button.swag'); assert.match(await btn.innerText(), /Reroll 2 blanks/);
+  await btn.tap(); await g.p.waitForTimeout(300);
+  assert.equal(await g.p.locator('button.swag').count(), 0, 'only once');
+  assert.match(await g.p.locator('.cstage').innerText(), /swaggers/);
+  const fp = await g.p.evaluate(() => JSON.parse(localStorage.getItem('bh-proto')).pending.faceplant);
+  assert.equal(await g.p.locator('.cs-faceplant').count(), fp ? 1 : 0, 'faceplant banner only on a faceplant');
+  assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
 test('DM turn: sleeping zones are hatched; tapping a room shows what the DM needs to know', { skip }, async () => {
   const g = await openGame({ flat: false });
   await toDmTurn(g);
@@ -672,7 +690,7 @@ test('enemy stats stay hidden until sized up; the DM always sees them', { skip }
   await g.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bh-proto')); s.journal = { ...(s.journal || {}), brewzur: true }; localStorage.setItem('bh-proto', JSON.stringify(s)); });
   await g.p.goto(url.replace(/#.*/, '')); await g.p.waitForSelector('.hcard'); await settle(g);
   const bw2 = await at(g, 'creature:bw-hall'); await g.p.touchscreen.tap(bw2.x, bw2.y); await g.p.waitForSelector('.creature-info');
-  assert.deepEqual(await g.p.locator('.ci-tiles .stat-tile b').allInnerTexts(), ['3', '4/4', '1', '2'], 'Str 3, Health 4, Armour 1, 2 actions');
+  assert.deepEqual(await g.p.locator('.ci-tiles .stat-tile b').allInnerTexts(), ['3', '3/3', '1', '2'], 'Str 3, Health 3 (Swagger Dice rebalance), Armour 1, 2 actions');
   assert.deepEqual(g.errors, []); await g.ctx.close();
 });
 

@@ -24,6 +24,7 @@ for (let g = 0; g < games; g++) {
     if (s.pending) {
       const ch = {}; if (r() < .3) s.pending.targets.forEach((t, k) => { ch[k] = { evadeTo: pick(areaIds) }; });
       cands.push({ type: 'resolveAttack', choices: ch });
+      if (E.swaggerAvailable(s)) cands.push({ type: 'swagger' }, { type: 'swagger' });
     }
     if (s.phase === 'hero') {
       if (!s.activeHero) cands.push({ type: 'startHeroTurn', hero: pick(heroIds) });

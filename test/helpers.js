@@ -1,6 +1,7 @@
 import * as E from '../src/engine.js';
 export { E };
-export const game = (variants = {}, seed = 7) => E.createGame({ seed, variants });
+// The classic rule tests pin Swagger Dice off (its own tests turn it on); the game default is on since Dec 21 2026.
+export const game = (variants = {}, seed = 7) => E.createGame({ seed, variants: { swagger: 'off', ...variants } });
 // Put a specific card into a hero's hand and return its uid.
 export function give(s, heroId, key) {
   const uid = ++s.uid; s.heroes[heroId].hand.push({ uid, key }); return uid;

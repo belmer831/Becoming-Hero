@@ -2,19 +2,24 @@
 
 Digital rules sandbox for **Becoming Hero**, a cooperative-versus-DM dungeon crawl board game. One person plays the Dungeon Master and all three heroes (Terrence the Troll, Leah the Thief, Warren the Wizard) through the first level, **The Cellars**. It is a rapid-iteration tool for testing rules, not a digital edition of the game.
 
-## Run it
+## Play it
 
-Open `dist/index.html` in a browser. No server or install needed.
+**https://belmer831.github.io/Becoming-Hero/** (works on a phone). It updates each time a change is merged into `main`.
 
-## Develop
+<img src="docs/images/prototype.png" alt="The prototype on a phone: the 3D map, the active hero and a hand of cards" width="320">
 
-Plain JavaScript ES modules, Node 22, no dependencies.
+## Contribute
+
+Read [AGENTS.md](AGENTS.md) first, whether you are a person or an AI assistant. The rules in force and the open questions are in [docs/design-decisions.md](docs/design-decisions.md); the rest of the design notes are in [docs/](docs/README.md).
+
+Plain JavaScript modules, Node 22.
 
 ```
-npm test        # faithfulness tests for The Cellars, rules and dice odds, plus a random-play crash test
-npm install     # once: three.js and esbuild, used by the build
-npm run build   # bundles src/ (and three.js) into dist/index.html
-npm run fuzz    # longer random-play run (300 games)
+npm ci            # once: three.js and esbuild, used by the build
+npm run build     # bundles src/ and three.js into dist/index.html, one file you can open directly
+npm test          # builds, then runs all tests (browser tests skip without Playwright)
+npm run test:unit # rules tests only
+npm run fuzz      # longer random-play run (300 games)
 ```
 
 ## Layout
@@ -28,3 +33,7 @@ npm run fuzz    # longer random-play run (300 games)
 - `src/ui.js`, `src/style.css` – the browser interface.
 - `src/map3d.js` – the 3D board (three.js): floors, walls, doors, props and pawns. The flat SVG map is still there: turn off "3D map" in the ⚙ menu, or open with `#flat`.
 - `test/` – unit tests. `tools/fuzz.mjs` – random-play fuzzer.
+
+## Rights
+
+No open-source licence has been chosen, so the game's design, text, art and code remain all rights reserved.
