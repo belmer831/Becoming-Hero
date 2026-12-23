@@ -96,14 +96,15 @@ export const armourOf = (s, u) => {
 // fighting teaches one stat at a time: Strength when it attacks with Strength dice, Armour when a hero's
 // hit is cancelled (or not), and its full Health once one of its kind is knocked out.
 // How many of a creature kind's skills the heroes know: all after a full size-up, else by Size Up tier (variant sizeUp 'tiers').
+export const investigationPaused = (s) => s.variants.investigateRange === 'paused';
 export function skillsKnown(s, type) {
   const n = (CREATURES[type].skills || []).length;
-  if (s.journal && s.journal[type]) return n;
+  if (investigationPaused(s) || (s.journal && s.journal[type])) return n;
   const lvl = (s.sizeUp && s.sizeUp[type]) || 0;
   return lvl >= 3 ? n : lvl === 2 ? Math.min(1, n) : 0;
 }
 export const sizeUpLevel = (s, type) => (s.journal && s.journal[type] ? 3 : (s.sizeUp && s.sizeUp[type]) || 0);
-export const knows = (s, type, field) => !!(s.journal && s.journal[type]) || !!(s.know && s.know[type] && s.know[type][field]);
+export const knows = (s, type, field) => investigationPaused(s) || !!(s.journal && s.journal[type]) || !!(s.know && s.know[type] && s.know[type][field]);
 const STAT_WORD = { str: 'Strength', armour: 'Armour', health: 'Health' };
 function learn(s, type, field, value) {
   if (knows(s, type, field)) return;
@@ -493,11 +494,33 @@ export function revealArea(s, area) {
   }
 }
 
+// The dart fires on entry, so the disarm window has to be on the approach.
+const dartApproach = (area) => area === 'meadEast' || area === 'eastWing';
+function onApproach(s, h, area) {
+  function show(text) {
+    log(s, text, 'story');
+    addFinding(s, { kind: 'room', room: AREAS[area].room, area, hero: h.id, lines: [text] });
+  }
+  if (area === 'hallway' && s.doors['d-hall-rec'].springArmed && !s.flags.springKnown) {
+    s.flags.springKnown = true;
+    show('A spring will lock the Receiving Room behind the first hero through. Drop a card on your hero here to disarm it.');
+  }
+  if (dartApproach(area) && s.flags.dartArmed && !s.flags.dartKnown) {
+    s.flags.dartKnown = true;
+    show('Dart trap ahead in the Overflow. Drop a card on your hero here to disarm it before crossing.');
+  }
+  if (area === 'distillery' && !s.onceUsed.objective) {
+    s.onceUsed.objective = true;
+    show('The keg is empty! Take a lock of the sleeping Honor Guard’s beard and escape the room before he wakes. If he wakes, clear the blue zone.');
+  }
+}
+
 function enterArea(s, h, area) {
   if (h) revealArea(s, area);
   if (h) log(s, `${HEROES[h.id].short} moves to ${AREAS[area].name}.`);
   const z = zoneOf(area);
   if (!s.zones[z].active) { s.zones[z].active = true; if (creaturesInZone(s, z).length) log(s, `The ${z} zone is now active.`, 'dm'); }
+  if (h && investigationPaused(s)) onApproach(s, h, area);
   const room = ROOMS[AREAS[area].room];
   if (h && room.onEntry && area !== 'receiving' && !s.onceUsed['entry-' + area]) { s.onceUsed['entry-' + area] = true; log(s, room.onEntry, 'story'); }
   checkActivation(s);
@@ -562,6 +585,7 @@ function afterHeroAction(s, h, wasInDistillery) {
 export function discardFor(s, id, uid, purpose, params = {}) {
   const h = requireActive(s, id);
   const was = h.area === 'distillery';
+  if (purpose === 'investigate' && investigationPaused(s)) fail('Investigation and Size Up are paused.');
   if (h.downed && !['move', 'investigate', 'disarm'].includes(purpose)) fail('A downed hero can only move, investigate or disarm.');
   spendPlay(s, h, null);
   const c = takeFromHand(h, uid);
@@ -675,7 +699,7 @@ function applyRoomEffect(s, h, e) {
   if (e.springDart) {
     if (!s.flags.dartArmed) { log(s, 'The trap has already been triggered.'); return; }
     s.flags.dartArmed = false;
-    if (HEROES[h.id].moronic) { log(s, `${HEROES[h.id].short} clumsily triggers the trap and is struck. One wound, and the next turn is lost.`, 'trap'); applyWounds(s, h, 1, null, 'dart trap'); h.skipNext = true; }
+    if (HEROES[h.id].moronic) { if (investigationPaused(s)) h.played = 99; log(s, `${HEROES[h.id].short} clumsily triggers the trap and is struck. One wound, and the next turn is lost.`, 'trap'); applyWounds(s, h, 1, null, 'dart trap'); h.skipNext = true; }
     else { for (const c of creaturesIn(s, 'overflow')) applyWounds(s, c, 1, h, 'dart trap'); log(s, 'The dart trap fires harmlessly across the room (striking any enemies in its path).', 'trap'); }
   }
   if (e.revealHiddenDoor) { s.flags.hiddenDoorKnown = true; }
@@ -698,7 +722,7 @@ function drawGear(s, h, tier = null) {
 
 function disarm(s, h, params) {
   if (h.area === 'hallway' && s.doors['d-hall-rec'].springArmed && s.flags.springKnown) return applyRoomEffect(s, h, { disarmSpring: 'd-hall-rec' });
-  if (h.area === 'overflow' && s.flags.dartArmed && s.flags.dartKnown) return applyRoomEffect(s, h, { springDart: true });
+  if ((h.area === 'overflow' || (investigationPaused(s) && dartApproach(h.area))) && s.flags.dartArmed && s.flags.dartKnown) return applyRoomEffect(s, h, { springDart: true });
   fail('There is no known trap here to disarm.');
 }
 
@@ -920,7 +944,7 @@ function heroAttack(s, h, def, spec, p) {
   if (spec.destroyProps) destroyProps(s, spec.targets === 'allInTargetArea' ? p.area : h.area, h, spec.targets === 'allInOwnAndAdjacent');
   if (!targets.length) { log(s, 'No enemies to hit.'); return; }
   // fully sized up (tier 3): one extra die when every target is of a mastered kind
-  if (s.variants.sizeUp === 'tiers' && targets.every((t) => ((s.sizeUp || {})[t.type] || 0) >= 3)) { dice++; log(s, `+1 die: the Heroes know the ${CREATURES[targets[0].type].name}'s weak spots.`); }
+  if (!investigationPaused(s) && s.variants.sizeUp === 'tiers' && targets.every((t) => ((s.sizeUp || {})[t.type] || 0) >= 3)) { dice++; log(s, `+1 die: the Heroes know the ${CREATURES[targets[0].type].name}'s weak spots.`); }
   rollAttack(s, { kind: 'hero', id: h.id }, targets.map((t) => ({ kind: 'creature', id: t.id })), { base: spec.base, dice, spell: !!spec.spell, ignoreHealth: !!spec.ignoreHealth, onHit: spec.onHit, onKill: spec.onKill, ifMovedDraw: spec.ifMovedDraw, extraSpecial: (def.keywords || []).includes('Extra Special'), cardName: def.name, thenMoveWithTargets: spec.thenMoveWithTargets });
 }
 const cardKeyOf = (def) => Object.keys(HERO_CARDS).find((k) => HERO_CARDS[k] === def);

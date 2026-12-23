@@ -47,7 +47,7 @@ async function openGame({ touchAction, flat = true, seed = SEED, investigateRang
   await p.locator('.hero-pick').first().tap();
   await p.waitForSelector('.stage-bg'); await p.locator('.stage-bg').tap(); await p.waitForSelector('.stage-bg', { state: 'detached' });
   // most tests want a doorway drop to move at once, so they look in only through open doors ('sight')
-  if (investigateRange !== 'adjacent' || Object.keys(variants).length) {
+  if (investigateRange !== 'paused' || Object.keys(variants).length) {
     await p.evaluate(([v, more]) => { const s = JSON.parse(localStorage.getItem('bh-proto')); Object.assign(s.variants, { investigateRange: v }, more); localStorage.setItem('bh-proto', JSON.stringify(s)); }, [investigateRange, variants]);
     await p.goto('about:blank'); await p.goto(url.replace(/#.*/, '') + (flat ? '#flat' : '')); await p.waitForSelector('.hcard');
   }
@@ -66,7 +66,7 @@ async function openGame({ touchAction, flat = true, seed = SEED, investigateRang
   return { ctx, p, errors, drag, touch, area, basic: () => p.locator('.hcard', { hasText: 'Basic' }).first() };
 }
 
-test('drag: by default a card on a closed door can open it and look in without moving (Brent, Dec 19)', { skip }, async () => {
+test('drag: with adjacent investigation a card on a closed door can open it and look in without moving (Brent, Dec 19)', { skip }, async () => {
   const g = await openGame({ investigateRange: 'adjacent' });
   assert.equal(await g.area(), 'The Entrance');
   await g.drag(g.basic(), g.p.locator('.ghost-door').first());
@@ -816,4 +816,16 @@ test('DM turn: a held Dungeon Power is played from the dock; The Black Spot asks
   assert.equal(s.blackSpot, 'green'); assert.deepEqual(s.powerHand, []);
   assert.match(await g.p.locator('.dm-powers').innerText(), /In play: The Black Spot \(Green zone\)/);
   assert.deepEqual(g.errors, []); await g.ctx.close();
+});
+
+test('paused investigation on a phone moves through the door and shows the spring warning', { skip }, async () => {
+  const g = await openGame({ investigateRange: 'paused' });
+  try {
+    await g.drag(g.basic(), g.p.locator('.ghost-door').first());
+    await g.p.waitForSelector('.find-ok', { timeout: 8000 });
+    assert.match(await g.p.locator('.find-body').innerText(), /spring/);
+    await g.p.locator('.find-ok').tap();
+    assert.equal(await g.area(), 'Hallway');
+    assert.deepEqual(g.errors, []);
+  } finally { await g.ctx.close(); }
 });

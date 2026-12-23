@@ -1,6 +1,6 @@
 // What a hero's cards can do at a spot on the map, and how the phone UI presents it.
 // Pure rules over the game state (no DOM), so it can be unit tested.
-import { act } from './engine.js';
+import { act, investigationPaused } from './engine.js';
 import { HERO_CARDS, DM_CARDS } from './data/cards.js';
 import { HEROES, CREATURES } from './data/units.js';
 import { AREAS, CONNECTIONS } from './data/cellars.js';
@@ -37,7 +37,7 @@ export function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) =>
       if (k === 'basic' && adj) add(c, 'play', `Move to ${nm}`, P(c.uid, { mode: 'move', to: dest }));
       if ((k === 'move' || k === 'moveAttack') && path && path.length <= def.impl.areas) add(c, 'play', `Move to ${nm}`, P(c.uid, { to: path[0], path }));
       if (adj) add(c, 'discard', `Discard to move to ${nm}`, D(c.uid, 'move', { to: dest }));
-      if (adj && st.variants.investigateRange !== 'here') add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
+      if (adj && !investigationPaused(st) && st.variants.investigateRange !== 'here') add(c, 'discard', `Discard to investigate ${nm}`, D(c.uid, 'investigate', { area: dest }));
     }
     if (tap.door || tap.kind === 'door') {
       const door = tap.door; const dc = CONNECTIONS.find((x) => x.id === door);
@@ -48,7 +48,7 @@ export function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) =>
     }
     if ((tap.kind === 'area' && tap.area === hero.area) || tap.kind === 'self') {
       if (k === 'basic') add(c, 'play', 'Disarm a trap here', P(c.uid, { mode: 'disarm' }));
-      add(c, 'discard', `Discard to investigate ${AREAS[hero.area].name}`, D(c.uid, 'investigate', {}));
+      if (!investigationPaused(st)) add(c, 'discard', `Discard to investigate ${AREAS[hero.area].name}`, D(c.uid, 'investigate', {}));
       add(c, 'discard', 'Discard to disarm a trap here', D(c.uid, 'disarm', {}));
       if (hero.area === 'distillery' && !st.flags.beardBy) add(c, 'discard', "Discard to snip the Honor Guard's beard", D(c.uid, 'snip', {}));
       if (k === 'attack' && /allIn/.test(def.impl.targets || '')) add(c, 'play', `${def.name} the room`, P(c.uid, { area: hero.area }));
@@ -61,7 +61,7 @@ export function optionsAt(s, tap, { uid = null, armed = null, nameOf = (dest) =>
       if (k === 'attack' && /allIn/.test(def.impl.targets || '') && (/Target/.test(def.impl.targets) || cr.area === hero.area)) add(c, 'play', cr.area === hero.area ? `${def.name} the room` : `${def.name}: ${AREAS[cr.area].name}`, P(c.uid, { target: tap.id, area: cr.area }));
       if ((def.keywords || []).includes('Cheap Shot')) add(c, 'play', `Cheap Shot the ${nm}`, P(c.uid, { target: tap.id, cheapShot: true }));
       if (k === 'pullAdjacent' || k === 'spotWeakness') add(c, 'play', `${def.name}: the ${nm}`, P(c.uid, { target: tap.id }));
-      add(c, 'discard', `Discard to size up the ${nm}`, D(c.uid, 'investigate', { creature: tap.id }));
+      if (!investigationPaused(st)) add(c, 'discard', `Discard to size up the ${nm}`, D(c.uid, 'investigate', { creature: tap.id }));
       void attacky;
     }
     if (tap.kind === 'prop') {

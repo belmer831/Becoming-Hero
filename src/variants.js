@@ -116,21 +116,22 @@ export const VARIANTS = {
     label: 'Downed heroes',
     default: 'v1',
     options: {
-      v1:   { label: 'Take a turn with 1 card: move, investigate, disarm or Basic attack', source: 'V1 Rules.docx' },
+      v1:   { label: 'Take a turn with 1 card: move, disarm, Basic attack or investigate if enabled', source: 'V1 Rules.docx' },
       skip: { label: 'Sit out until revived', source: "Prototype option, Dec 19 2026 (Brent's question)" },
     },
   },
   investigateRange: {
-    label: 'Which areas you can investigate',
-    default: 'adjacent',
+    label: 'Investigation and Size Up',
+    default: 'paused',
     options: {
+      paused: { label: 'Paused · show enemy details and flag traps on approach', source: 'Combat playtest, Dec 23 2026' },
       adjacent: { label: 'Your area or any adjacent one, even through a closed door', source: 'Brent, Dec 19 2026: "it should always be possible to investigate a room by using a card on the door and not moving into it"' },
       sight: { label: 'Your area or an adjacent one through an open door', source: 'No Grid Notes.docx: "You can investigate adjacent areas, only if the door is open" (the default until Brent changed it, Dec 19 2026)' },
       here:  { label: 'Only the area you are in', source: 'Prototype option, Dec 19 2026' },
     },
   },
   sizeUp: {
-    label: 'Sizing up an enemy',
+    label: 'Size Up when investigation is enabled',
     default: 'tiers',
     options: {
       all:   { label: 'One look reveals its stats, skills and lore', source: 'Prototype (July script: "Investigate Brew-zur")' },

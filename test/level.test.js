@@ -329,7 +329,7 @@ test('investigate: by default your area or an adjacent one through an open door 
   assert.ok(s.investigated[AREAS.hallway.room] >= 1);
 });
 
-test('investigate: the default looks into an adjacent area through a closed door, opening it without moving (Brent, Dec 19)', () => {
+test('investigate: the adjacent variant looks into an adjacent area through a closed door, opening it without moving (Brent, Dec 19)', () => {
   const s = game(); only(s, []);
   assert.equal(s.variants.investigateRange, 'adjacent');
   place(s, 'thief', 'entrance');

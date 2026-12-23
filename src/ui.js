@@ -718,8 +718,8 @@ function heroControls(st) {
     if ((def.keywords || []).includes('Trade In Value')) actions.push(h('button', { onclick: () => dispatch({ type: 'tradeIn', hero: id, uid: c.uid }) }, 'Trade in'));
     const disc = h('div', { class: 'discard-row' }, 'Discard to: ',
       h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'move', params: params() }) }, 'Move'),
-      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'investigate', params: { area: val('to') && val('to') !== hero.area ? val('to') : undefined } }) }, 'Investigate'),
-      h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'investigate', params: { creature: val('target') } }) }, 'Size up target'),
+      !E.investigationPaused(st) && h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'investigate', params: { area: val('to') && val('to') !== hero.area ? val('to') : undefined } }) }, 'Investigate'),
+      !E.investigationPaused(st) && h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'investigate', params: { creature: val('target') } }) }, 'Size up target'),
       h('button', { onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'disarm', params: {} }) }, 'Disarm'),
       hero.area === 'distillery' && !st.flags.beardBy ? h('button', { class: 'gold', onclick: () => dispatch({ type: 'discardFor', hero: id, uid: c.uid, purpose: 'snip', params: {} }) }, 'Snip beard') : null);
     const keep = h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: ui.endDiscards.has(c.uid) ? true : null, onchange: (e) => { e.target.checked ? ui.endDiscards.add(c.uid) : ui.endDiscards.delete(c.uid); } }), ' discard at end of turn');
@@ -940,7 +940,7 @@ function modal() {
   if (ui.modal === 'rules') {
     const draft = (ui.draftVariants ||= { ...ui.s.variants });
     body = h('div', {}, h('h2', {}, 'Rule variants'),
-      h('p', {}, 'Each switch is a rule the design files leave open. Defaults follow the newest (October 2014) files. Changing rules starts a new game.'),
+      h('p', {}, 'Reset to defaults for the current playtest. Starting a game replaces this save.'),
       Object.entries(VARIANTS).map(([k, def]) => h('div', { class: 'variant' }, h('b', {}, def.label),
         Object.entries(def.options).map(([ok, o]) => h('label', { class: 'opt' }, h('input', { type: 'radio', name: k, checked: draft[k] === ok ? true : null, onchange: () => { draft[k] = ok; } }), ` ${o.label} `, h('span', { class: 'src' }, o.source))))),
       h('div', { class: 'row' },
@@ -961,7 +961,7 @@ function modal() {
     body = h('div', { class: 'help' }, h('h2', {}, 'How to play this prototype'),
       h('p', {}, 'You run both sides. Pick a hero, play cards, end the turn; then the Dungeon Master activates one creature. Repeat. The goal: bring a lock of the sleeping Honor Guard\'s beard out of the Distillery, or wake him and beat him, before the 42-card Sun Tracker runs out.'),
       h('ul', {},
-        h('li', {}, 'Any card can be discarded to move one area, investigate your area or an adjacent one through an open door, disarm a known trap, or size up an enemy.'),
+        h('li', {}, E.investigationPaused(ui.s) ? 'Enemy stats and skills are visible. Discard a card to move or to disarm a trap from its approach.' : 'Any card can be discarded to move one area, investigate your area or an adjacent one through an open door, disarm a known trap, or size up an enemy.'),
         h('li', {}, 'Leaving an area that holds an enemy costs an extra discard. Choose it in "Extra discard".'),
         h('li', {}, 'Attacks roll, then wait so the defender can answer with instants, Evade, or Forcefield. Press "Apply damage".'),
         h('li', {}, 'Every card played in, into or out of the Distillery rolls to wake the Honor Guard.'),
@@ -1471,7 +1471,7 @@ function sheetFor(st, sh) {
       const { options, why } = contextOptions(st, sh.tap);
       const body = options.length ? optionList(st, options) : h('p', { class: 'muted' }, why || 'Nothing your cards can do there right now.');
       const extra = [];
-      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || E.sizeUpLevel(st, c.type) >= 1 ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : `Not sized up yet · ${foeWounds(st, c)}`)); }
+      if (sh.tap.kind === 'creature') { const c = st.creatures[sh.tap.id]; const stt = E.statsOf(st, c); extra.push(h('p', { class: 'small muted' }, ui.dmSees || E.investigationPaused(st) || E.sizeUpLevel(st, c.type) >= 1 ? `Str ${stt.str} · Health ${E.woundCap(st, c)} · ${(ENEMY_LORE[c.type] || {}).text || ''}` : `Not sized up yet · ${foeWounds(st, c)}`)); }
       return sheetView(tapTitle(st, sh.tap), h('div', {}, extra, body));
     }
     case 'card': return floatingCard(st, sh.uid);
@@ -2082,10 +2082,11 @@ function roomInfo(st) {
   const dmNotes = [];
   if (dm) {
     if (room.onEntry) dmNotes.push(h('p', {}, h('b', {}, 'On entry: '), room.onEntry));
-    if (room.investigate && room.investigate.length) dmNotes.push(h('p', {}, h('b', {}, step >= room.investigate.length ? 'Investigate: nothing left' : `Next investigate (${step + 1} of ${room.investigate.length}): `), step < room.investigate.length ? room.investigate[step].text : ''));
+    if (!E.investigationPaused(st) && room.investigate && room.investigate.length) dmNotes.push(h('p', {}, h('b', {}, step >= room.investigate.length ? 'Investigate: nothing left' : `Next investigate (${step + 1} of ${room.investigate.length}): `), step < room.investigate.length ? room.investigate[step].text : ''));
   } else {
     const seen = findingsFor(st, id).filter((f) => f.kind === 'room').length;
-    if (seen) dmNotes.push(h('p', {}, `You investigated here ${seen === 1 ? 'once' : seen + ' times'}: tap the eye to read it again.`));
+    if (seen && E.investigationPaused(st)) dmNotes.push(h('p', {}, 'Tap the eye to review your discoveries.'));
+    else if (seen) dmNotes.push(h('p', {}, `You investigated here ${seen === 1 ? 'once' : seen + ' times'}: tap the eye to read it again.`));
   }
   const box = h('div', { class: 'creature-info room-info', role: 'dialog', 'aria-label': a.name },
     h('div', { class: 'ci-head' },
@@ -2106,8 +2107,8 @@ function creatureInfo(st) {
   const c = ui.inspect && st.creatures[ui.inspect];
   if (!c || c.dead || !visibleFn(st)(c.area)) { ui.inspect = null; return null; }
   const d = CREATURES[c.type]; const stt = E.statsOf(st, c); const cap = E.woundCap(st, c);
-  const lvl = E.sizeUpLevel(st, c.type); const tiers = st.variants.sizeUp === 'tiers';
-  const known = ui.dmSees || lvl >= 1;
+  const lvl = E.sizeUpLevel(st, c.type); const tiers = !E.investigationPaused(st) && st.variants.sizeUp === 'tiers';
+  const known = ui.dmSees || E.investigationPaused(st) || lvl >= 1;
   const nSk = ui.dmSees ? (d.skills || []).length : E.skillsKnown(st, c.type);
   const lore = known && ENEMY_LORE[c.type] ? ENEMY_LORE[c.type].text : null;
   const hk = known || kn(st, c, 'health');
